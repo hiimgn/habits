@@ -1,8 +1,9 @@
 import { useMemo } from 'react';
-import { Ban, Check, Flame, Pause, Plus, RotateCw, Scale, Smile } from 'lucide-react';
-import { getIntensityBarStyle } from '@/components/ui';
+import { Ban, Check, FastForward, Flame, Pause, Plus, RotateCw, Scale, Smile, X } from 'lucide-react';
+import { SegmentedProgressBorder, getIntensityBarStyle } from '@/components/ui';
 import {
   formatDayMonth,
+  getHabitSegmentCount,
   getIntensityLevel,
   getLatestMeasureOnOrBefore,
   getMeasureIntensity,
@@ -10,6 +11,7 @@ import {
   getQuitDayIntensity,
   getYearWeekColumns,
   parseDateKey,
+  type SkipMode,
   type WeekDayInfo,
 } from '@/lib/date';
 import { displayUnit, useI18n } from '@/lib/i18n';
@@ -30,6 +32,7 @@ interface HabitCardProps {
   measureByDate: Map<string, number>;
   habitEntries: HabitEntry[];
   streak: number;
+  skipMode?: SkipMode;
   isTimerRunningHere: boolean;
   onSelectHabit: (habit: Habit) => void;
   onSelectDateKey: (dateKey: string) => void;
@@ -56,6 +59,7 @@ export function HabitCard({
   measureByDate,
   habitEntries,
   streak,
+  skipMode,
   isTimerRunningHere,
   onSelectHabit,
   onSelectDateKey,
@@ -107,8 +111,9 @@ export function HabitCard({
 
   return (
     <div
+      onClick={() => onSelectHabit(habit)}
       className={cn(
-        'rounded-[20px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] transition-colors overflow-hidden',
+        'rounded-[20px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)]/70 transition-colors overflow-hidden cursor-pointer',
         viewMode === 'compact' ? 'px-3 py-2.5' : 'p-3',
       )}
     >
@@ -116,7 +121,10 @@ export function HabitCard({
       <div className="flex items-center justify-between gap-2">
         <button
           type="button"
-          onClick={() => onSelectHabit(habit)}
+          onClick={(e) => {
+            e.stopPropagation();
+            onSelectHabit(habit);
+          }}
           className={cn(
             'flex items-center gap-2 min-w-0 text-left cursor-pointer group',
             habit.type === 'quit' &&
@@ -206,63 +214,109 @@ export function HabitCard({
               </span>
             )
           ) : (
-            <span
-              className={cn(
-                'text-[13px] font-medium tabular-nums',
-                isCompleted ? 'text-[var(--text-primary)]' : 'text-[var(--text-secondary)]',
-              )}
-            >
-              {currentValue} / {habit.target} {displayUnit(habit.unit, lang)}
-            </span>
+            <div className="text-right">
+              <span
+                className={cn(
+                  'text-[13px] font-medium tabular-nums',
+                  isCompleted ? 'text-[var(--text-primary)]' : 'text-[var(--text-secondary)]',
+                )}
+              >
+                {currentValue} / {habit.target} {displayUnit(habit.unit, lang)}
+              </span>
+              {skipMode && !isCompleted ? (
+                <div className="text-[10px] font-medium text-[var(--text-muted)] leading-none mt-0.5">
+                  {skipMode === 'preserve' ? t('skipStatusPreserveBadge') : t('skipStatusFailBadge')}
+                </div>
+              ) : null}
+            </div>
           )}
 
-          <button
-            type="button"
-            onClick={() => onQuickAction(habit)}
-            aria-label={t('quickActionAria', { name: habit.name })}
-            className={cn(
-              'w-11 h-11 rounded-xl flex items-center justify-center shrink-0 transition-all active:scale-95 cursor-pointer',
-              actionDimmed && 'opacity-40',
-              habit.type === 'timer' &&
-                !isTimerRunningHere &&
-                'border-2 border-dashed border-[var(--border-strong)] bg-transparent text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)]',
-              habit.type === 'timer' &&
-                isTimerRunningHere &&
-                'border-2 border-[var(--pill-bg)] bg-[var(--pill-bg)] text-[var(--pill-fg)] animate-pulse',
-              (habit.type === 'count' || habit.type === 'mood' || habit.type === 'weight') &&
-                isCompleted &&
-                'bg-[var(--pill-bg)] text-[var(--pill-fg)] border border-[var(--pill-bg)]',
-              (habit.type === 'count' || habit.type === 'mood' || habit.type === 'weight') &&
-                !isCompleted &&
-                'bg-[var(--bg-surface-2)] text-[var(--text-primary)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)]',
-              habit.type === 'quit' &&
-                'bg-[var(--bg-surface-2)] text-[var(--text-primary)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)]',
-            )}
-          >
-            {habit.type === 'quit' ? (
-              <RotateCw className="w-4 h-4" />
-            ) : habit.type === 'mood' ? (
-              <Smile className="w-5 h-5" />
-            ) : habit.type === 'weight' ? (
-              isCompleted ? (
-                <Check className="w-5 h-5 stroke-[2.5]" />
-              ) : (
-                <Plus className="w-5 h-5" />
-              )
-            ) : isTimerRunningHere ? (
-              <Pause className="w-4 h-4 fill-current" />
-            ) : isCompleted ? (
-              <Check className="w-5 h-5 stroke-[2.5]" />
-            ) : (
-              <Plus className="w-5 h-5" />
-            )}
-          </button>
+          {(() => {
+            const hasProgressRing = habit.type !== 'quit';
+            const segments = getHabitSegmentCount(habit);
+            const progressRatio =
+              habit.type === 'mood' || habit.type === 'weight'
+                ? isCompleted
+                  ? 1
+                  : 0
+                : habit.type === 'quit'
+                  ? 0
+                  : Math.min(1, Math.max(0, currentValue / target));
+
+            return (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onQuickAction(habit);
+                }}
+                aria-label={t('quickActionAria', { name: habit.name })}
+                className={cn(
+                  'relative w-11 h-11 rounded-xl flex items-center justify-center shrink-0 transition-all active:scale-95 cursor-pointer',
+                  actionDimmed && 'opacity-40',
+                  habit.type === 'timer' &&
+                    isTimerRunningHere &&
+                    'bg-[var(--pill-bg)] text-[var(--pill-fg)] animate-pulse',
+                  habit.type === 'timer' &&
+                    !isTimerRunningHere &&
+                    (isCompleted
+                      ? 'bg-[var(--pill-bg)] text-[var(--pill-fg)]'
+                      : 'bg-transparent text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)]'),
+                  (habit.type === 'count' || habit.type === 'mood' || habit.type === 'weight') &&
+                    (isCompleted
+                      ? 'bg-[var(--pill-bg)] text-[var(--pill-fg)]'
+                      : 'bg-[var(--bg-surface-2)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-elevated)]'),
+                  habit.type === 'quit' &&
+                    'bg-[var(--bg-surface-2)] text-[var(--text-primary)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)]',
+                )}
+              >
+                {hasProgressRing && !isTimerRunningHere ? (
+                  <SegmentedProgressBorder
+                    size={44}
+                    radius={10.5}
+                    strokeWidth={2.4}
+                    segments={segments}
+                    ratio={progressRatio}
+                    trackColor={segments > 1 ? 'var(--border-strong)' : 'var(--border-subtle)'}
+                    progressColor={isCompleted ? 'var(--pill-bg)' : 'var(--text-primary)'}
+                    trackOpacity={segments > 1 ? 0.65 : 1}
+                    hideTrackWhenComplete
+                  />
+                ) : null}
+
+                {habit.type === 'quit' ? (
+                  <RotateCw className="w-4 h-4 relative z-10" />
+                ) : habit.type === 'mood' ? (
+                  <Smile className="w-5 h-5 relative z-10" />
+                ) : habit.type === 'weight' ? (
+                  isCompleted ? (
+                    <Check className="w-5 h-5 stroke-[2.5] relative z-10" />
+                  ) : (
+                    <Plus className="w-5 h-5 relative z-10" />
+                  )
+                ) : isTimerRunningHere ? (
+                  <Pause className="w-4 h-4 fill-current relative z-10" />
+                ) : isCompleted ? (
+                  <Check className="w-5 h-5 stroke-[2.5] relative z-10" />
+                ) : skipMode === 'preserve' ? (
+                  <FastForward className="w-4 h-4 relative z-10 text-[var(--text-secondary)]" />
+                ) : skipMode === 'fail' ? (
+                  <X className="w-4 h-4 relative z-10 text-[var(--text-muted)]" />
+                ) : (
+                  <Plus className="w-5 h-5 relative z-10" />
+                )}
+              </button>
+            );
+          })()}
         </div>
       </div>
 
       {/* Mode 2: Weekly 7-bar Strip */}
       {viewMode === 'weekly' ? (
-        <div className="mt-3 pt-2.5 border-t border-[var(--border-subtle)]/70 grid grid-cols-7 gap-2">
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="mt-3 pt-2.5 border-t border-[var(--border-subtle)]/70 grid grid-cols-7 gap-2 cursor-default"
+        >
           {weekDays.map((day) => {
             const level = getCellIntensity(day.dateKey);
             const isSelected = day.dateKey === selectedDateKey;
@@ -271,7 +325,10 @@ export function HabitCard({
               <button
                 key={day.dateKey}
                 type="button"
-                onClick={() => onSelectDateKey(day.dateKey)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSelectDateKey(day.dateKey);
+                }}
                 className="flex flex-col items-center gap-1.5 cursor-pointer group"
                 title={day.dateKey}
               >
@@ -299,7 +356,10 @@ export function HabitCard({
 
       {/* Mode 3: Monthly Full-Month 7-Column Bar Calendar (Image 4) */}
       {viewMode === 'monthly' ? (
-        <div className="mt-3 pt-2.5 border-t border-[var(--border-subtle)]/70 grid grid-cols-7 gap-1">
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="mt-3 pt-2.5 border-t border-[var(--border-subtle)]/70 grid grid-cols-7 gap-1 cursor-default"
+        >
           {monthGrid.map((cell) => {
             if (!cell.inMonth) {
               return (
@@ -335,7 +395,10 @@ export function HabitCard({
 
       {/* Mode 4: Yearly Full-Year Heatmap Strip (Image 1) */}
       {viewMode === 'yearly' ? (
-        <div className="mt-3 pt-2.5 border-t border-[var(--border-subtle)]/70">
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="mt-3 pt-2.5 border-t border-[var(--border-subtle)]/70 cursor-default"
+        >
           <div
             style={{ gridTemplateColumns: `repeat(${yearCols.length}, minmax(0, 1fr))` }}
             className="grid gap-[1.5px] sm:gap-[2px]"

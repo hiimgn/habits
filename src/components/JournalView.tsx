@@ -155,6 +155,10 @@ export function JournalView({
                           ? getMoodLabel(entry.value, lang)
                           : `${entry.value} kg`}
                       </span>
+                    ) : entry.kind === 'skip' ? (
+                      <span className="text-[11px] text-[var(--text-secondary)] border border-[var(--border-subtle)] rounded-md px-1.5 py-0.5">
+                        {entry.value >= 1 ? t('skipStatusPreserveBadge') : t('skipStatusFailBadge')}
+                      </span>
                     ) : entry.kind === 'progress' && entry.value > 0 && habit ? (
                       <span className="text-[11px] text-[var(--text-secondary)] tabular-nums">
                         +{entry.value} {displayUnit(habit.unit, lang)}

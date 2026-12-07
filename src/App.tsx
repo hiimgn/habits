@@ -24,8 +24,10 @@ import { TimerQuickModal } from '@/components/TimerQuickModal';
 import {
   buildMeasureByDate,
   formatDateKey,
+  formatFullDate,
   getEffectiveDateKey,
   getLatestMeasureOnOrBefore,
+  type SkipMode,
 } from '@/lib/date';
 import {
   DEFAULT_SETTINGS,
@@ -83,6 +85,9 @@ export function App() {
   const [quitResetHabitId, setQuitResetHabitId] = useState<string | null>(null);
   const [moodHabitId, setMoodHabitId] = useState<string | null>(null);
   const [weightHabitId, setWeightHabitId] = useState<string | null>(null);
+  const [measureModalDateKey, setMeasureModalDateKey] = useState(() =>
+    getEffectiveDateKey(new Date(), DEFAULT_SETTINGS.dayRolloverHour),
+  );
   const [timerDrawerOpen, setTimerDrawerOpen] = useState(false);
   const [activeTimer, setActiveTimer] = useState<ActiveTimerState | null>(() => loadActiveTimer());
 
@@ -422,12 +427,96 @@ export function App() {
       return;
     }
     if (habit.type === 'mood') {
+      setMeasureModalDateKey(selectedDateKey);
       setMoodHabitId(habit.id);
       return;
     }
     if (habit.type === 'weight') {
+      setMeasureModalDateKey(selectedDateKey);
       setWeightHabitId(habit.id);
     }
+  };
+
+  const subtractProgressFromDay = async (habit: Habit, dateKey: string, amount: number) => {
+    let remaining = Math.max(0, amount);
+    if (remaining <= 0) return;
+    const nowIso = new Date().toISOString();
+    const dayProgress = entries
+      .filter(
+        (e) =>
+          !e.deletedAt &&
+          e.habitId === habit.id &&
+          e.dateKey === dateKey &&
+          e.kind === 'progress',
+      )
+      .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt));
+
+    const updates: HabitEntry[] = [];
+    for (const entry of dayProgress) {
+      if (remaining <= 0) break;
+      if (entry.value <= remaining) {
+        updates.push({ ...entry, deletedAt: nowIso, updatedAt: nowIso });
+        remaining -= entry.value;
+      } else {
+        updates.push({
+          ...entry,
+          value: entry.value - remaining,
+          updatedAt: nowIso,
+        });
+        remaining = 0;
+      }
+    }
+    if (updates.length > 0) {
+      await db.entries.bulkPut(updates);
+      await reloadFromDb();
+    }
+  };
+
+  const handleAdjustDayProgress = async (habit: Habit, dateKey: string, delta: number) => {
+    if (dateKey > todayKey || delta === 0) return;
+    if (delta > 0) {
+      await addProgressEntry(habit, dateKey, delta);
+    } else {
+      await subtractProgressFromDay(habit, dateKey, Math.abs(delta));
+    }
+  };
+
+  const handleSetDayTotal = async (
+    habit: Habit,
+    dateKey: string,
+    newTotal: number,
+    note = '',
+  ) => {
+    if (dateKey > todayKey) return;
+    const safeTarget = Math.max(0, newTotal);
+    const currentTotal = entries
+      .filter(
+        (e) =>
+          !e.deletedAt &&
+          e.habitId === habit.id &&
+          e.dateKey === dateKey &&
+          e.kind === 'progress',
+      )
+      .reduce((s, e) => s + e.value, 0);
+
+    if (safeTarget > currentTotal) {
+      await addProgressEntry(habit, dateKey, safeTarget - currentTotal, note);
+    } else if (safeTarget < currentTotal) {
+      await subtractProgressFromDay(habit, dateKey, currentTotal - safeTarget);
+      if (note.trim()) {
+        await handleAddNote(habit.id, dateKey, note.trim());
+      }
+    } else if (note.trim()) {
+      await handleAddNote(habit.id, dateKey, note.trim());
+    }
+  };
+
+  const handleUpdateEntry = async (entryId: string, value: number, note: string) => {
+    const existing = entries.find((e) => e.id === entryId);
+    if (!existing) return;
+    const nowIso = new Date().toISOString();
+    await db.entries.put({ ...existing, value, note, updatedAt: nowIso });
+    await reloadFromDb();
   };
 
   const handleConfirmQuitReset = async (habit: Habit, elapsedSeconds: number, note: string) => {
@@ -477,6 +566,38 @@ export function App() {
     await reloadFromDb();
   };
 
+  const handleSkipDay = async (
+    habit: Habit,
+    dateKey: string,
+    mode: SkipMode,
+    note: string,
+  ) => {
+    if (dateKey > todayKey) return;
+    const nowIso = new Date().toISOString();
+    const existingSkips = entries.filter(
+      (e) => !e.deletedAt && e.habitId === habit.id && e.dateKey === dateKey && e.kind === 'skip',
+    );
+    const updates: HabitEntry[] = existingSkips.map((e) => ({
+      ...e,
+      deletedAt: nowIso,
+      updatedAt: nowIso,
+    }));
+    updates.push({
+      id: createId(),
+      habitId: habit.id,
+      dateKey,
+      kind: 'skip',
+      value: mode === 'preserve' ? 1 : 0,
+      note: note.trim(),
+      occurredAt: nowIso,
+      updatedAt: nowIso,
+      deletedAt: null,
+    });
+    await db.entries.bulkPut(updates);
+    await reloadFromDb();
+    showToast(t('toastSkippedDay', { date: formatFullDate(dateKey, settings.language) }));
+  };
+
   const handleExportJson = async () => {
     const payload = await exportBackupPayload();
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
@@ -507,10 +628,10 @@ export function App() {
   const weightHabit = habits.find((h) => h.id === weightHabitId) || null;
 
   const moodCurrentValue = moodHabit
-    ? buildMeasureByDate(entries, moodHabit.id).get(selectedDateKey)
+    ? buildMeasureByDate(entries, moodHabit.id).get(measureModalDateKey)
     : undefined;
   const weightLastValue = weightHabit
-    ? getLatestMeasureOnOrBefore(buildMeasureByDate(entries, weightHabit.id), selectedDateKey)?.value
+    ? getLatestMeasureOnOrBefore(buildMeasureByDate(entries, weightHabit.id), measureModalDateKey)?.value
     : undefined;
 
   const timerQuickCurrentVal = timerQuickHabit
@@ -579,11 +700,12 @@ export function App() {
                       type="button"
                       onClick={() => {
                         setNewHabitOpen(false);
+                        setDetailHabitId(null);
                         setActiveTab(item.id);
                       }}
                       className={cn(
                         'w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium transition-colors cursor-pointer',
-                        active && !newHabitOpen
+                        active && !newHabitOpen && !detailHabit
                           ? 'bg-[var(--pill-bg)] text-[var(--pill-fg)] font-semibold'
                           : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]',
                       )}
@@ -645,6 +767,45 @@ export function App() {
                   );
                   setEditingHabit(null);
                   setFormOpen(true);
+                }}
+              />
+            ) : detailHabit ? (
+              <HabitDetailSheet
+                habit={detailHabit}
+                entries={entries}
+                initialDateKey={selectedDateKey}
+                todayKey={todayKey}
+                nowMs={nowMs}
+                dayRolloverHour={settings.dayRolloverHour}
+                onClose={() => setDetailHabitId(null)}
+                onEditHabit={(h) => {
+                  setEditingHabit(h);
+                  setFormOpen(true);
+                }}
+                onDeleteHabit={handleDeleteHabit}
+                onAdjustDayProgress={handleAdjustDayProgress}
+                onSetDayTotal={handleSetDayTotal}
+                onUpdateEntry={handleUpdateEntry}
+                onDeleteEntry={handleDeleteEntry}
+                onAddNote={(h, dk, note) => handleAddNote(h.id, dk, note)}
+                onSkipDay={handleSkipDay}
+                onOpenTimer={(h) => {
+                  if (!activeTimer || activeTimer.habitId !== h.id) {
+                    handleUpdateTimer({
+                      habitId: h.id,
+                      mode: 'stopwatch',
+                      targetSeconds: Math.max(1, h.target) * 60,
+                      startedAtMs: null,
+                      accumulatedSeconds: 0,
+                    });
+                  }
+                  setTimerDrawerOpen(true);
+                }}
+                onOpenQuitReset={(h) => setQuitResetHabitId(h.id)}
+                onOpenMeasureModal={(h, dk) => {
+                  setMeasureModalDateKey(dk);
+                  if (h.type === 'mood') setMoodHabitId(h.id);
+                  if (h.type === 'weight') setWeightHabitId(h.id);
                 }}
               />
             ) : activeTab === 'habits' ? (
@@ -755,6 +916,7 @@ export function App() {
                     aria-label={item.label}
                     onClick={() => {
                       setNewHabitOpen(false);
+                      setDetailHabitId(null);
                       setActiveTab(item.id);
                     }}
                     className={cn(
@@ -803,33 +965,18 @@ export function App() {
 
           <MoodPickerModal
             habit={moodHabit}
-            selectedDateKey={selectedDateKey}
+            selectedDateKey={measureModalDateKey}
             currentValue={moodCurrentValue}
             onClose={() => setMoodHabitId(null)}
-            onSave={(h, val, note) => addMeasureEntry(h, selectedDateKey, val, note)}
+            onSave={(h, val, note) => addMeasureEntry(h, measureModalDateKey, val, note)}
           />
 
           <WeightLogModal
             habit={weightHabit}
-            selectedDateKey={selectedDateKey}
+            selectedDateKey={measureModalDateKey}
             lastValue={weightLastValue}
             onClose={() => setWeightHabitId(null)}
-            onSave={(h, kg, note) => addMeasureEntry(h, selectedDateKey, kg, note)}
-          />
-
-          <HabitDetailSheet
-            habit={detailHabit}
-            entries={entries}
-            todayKey={todayKey}
-            nowMs={nowMs}
-            onClose={() => setDetailHabitId(null)}
-            onEditHabit={(h) => {
-              setEditingHabit(h);
-              setFormOpen(true);
-            }}
-            onToggleOrAdjustDay={toggleDayProgress}
-            onAddNote={(h, dk, note) => handleAddNote(h.id, dk, note)}
-            onDeleteEntry={handleDeleteEntry}
+            onSave={(h, kg, note) => addMeasureEntry(h, measureModalDateKey, kg, note)}
           />
 
           <TimerQuickModal

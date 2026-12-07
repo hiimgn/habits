@@ -1,9 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   BarChart2,
   Calendar,
   ChevronDown,
-  ChevronLeft,
   ChevronRight,
   CircleCheck,
   CircleDashed,
@@ -26,6 +25,7 @@ import { TaskCard } from '@/components/TaskCard';
 import { Input, ModalSheet } from '@/components/ui';
 import {
   addDays,
+  buildHabitSkipsByDate,
   buildHabitTotalsByDate,
   buildMeasureByDate,
   buildQuitResetDates,
@@ -120,11 +120,64 @@ export function HabitsView({
     return () => window.removeEventListener('keydown', handleKey);
   }, [fabOpen, drawerOpen]);
 
+  const weekStripRef = useRef<HTMLDivElement | null>(null);
+  const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
+  const dragAxisRef = useRef<'x' | 'y' | null>(null);
+  const swipedRef = useRef(false);
+  const snapTimerRef = useRef<number | null>(null);
+
+  const [dragOffsetPx, setDragOffsetPx] = useState(0);
+  const [snapTarget, setSnapTarget] = useState<'prev' | 'next' | 'reset' | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (snapTimerRef.current !== null) {
+        window.clearTimeout(snapTimerRef.current);
+      }
+    };
+  }, []);
+
+  const prevWeekAnchor = addDays(selectedDateKey, -7);
+  const nextWeekAnchor = addDays(selectedDateKey, 7);
+  const prevWeekDays = getMondayWeekDays(prevWeekAnchor, lang);
   const weekDays = getMondayWeekDays(selectedDateKey, lang);
+  const nextWeekDays = getMondayWeekDays(nextWeekAnchor, lang);
   const selectedParsed = parseDateKey(selectedDateKey);
   const isTimerActive = Boolean(activeTimer?.startedAtMs);
   const isTodaySelected = selectedDateKey === todayKey;
   const isFutureSelected = selectedDateKey > todayKey;
+
+  const finishWeekSwipe = (dx: number) => {
+    if (snapTimerRef.current !== null) {
+      window.clearTimeout(snapTimerRef.current);
+      snapTimerRef.current = null;
+    }
+    const width = weekStripRef.current?.clientWidth || 320;
+    const threshold = Math.min(54, width * 0.16);
+
+    if (Math.abs(dx) >= threshold) {
+      const dir: 'prev' | 'next' = dx > 0 ? 'prev' : 'next';
+      setSnapTarget(dir);
+      setDragOffsetPx(0);
+      snapTimerRef.current = window.setTimeout(() => {
+        snapTimerRef.current = null;
+        setSnapTarget(null);
+        swipedRef.current = false;
+        onSelectDateKey(dir === 'next' ? nextWeekAnchor : prevWeekAnchor);
+      }, 220);
+    } else if (Math.abs(dx) > 0) {
+      setSnapTarget('reset');
+      setDragOffsetPx(0);
+      snapTimerRef.current = window.setTimeout(() => {
+        snapTimerRef.current = null;
+        setSnapTarget(null);
+        swipedRef.current = false;
+      }, 200);
+    } else {
+      setDragOffsetPx(0);
+      swipedRef.current = false;
+    }
+  };
 
   const activeHabits = habits.filter((h) => !h.deletedAt && !h.archived);
 
@@ -166,10 +219,12 @@ export function HabitsView({
   const nonTaskHabits = activeHabits.filter((h) => h.type !== 'task');
   const enriched = nonTaskHabits.map((habit) => {
     const totalsByDate = buildHabitTotalsByDate(entries, habit.id);
+    const skipByDate = buildHabitSkipsByDate(entries, habit.id);
     const quitResetDates = buildQuitResetDates(entries, habit.id);
     const measureByDate = buildMeasureByDate(entries, habit.id);
     const habitEntries = entries.filter((e) => !e.deletedAt && e.habitId === habit.id);
     const currentValue = totalsByDate.get(selectedDateKey) || 0;
+    const skipToday = skipByDate.get(selectedDateKey);
 
     const isCompleted =
       habit.type === 'mood' || habit.type === 'weight'
@@ -178,7 +233,8 @@ export function HabitsView({
 
     const currentStreak = isFutureSelected
       ? 0
-      : calculateHabitStreaks(habit, totalsByDate, selectedDateKey, nowMs).currentStreak;
+      : calculateHabitStreaks(habit, totalsByDate, selectedDateKey, nowMs, skipByDate)
+          .currentStreak;
 
     let quitLines: { line1: string; line2?: string } | null = null;
     if (habit.type === 'quit') {
@@ -203,6 +259,7 @@ export function HabitsView({
     return {
       habit,
       totalsByDate,
+      skipToday,
       quitResetDates,
       measureByDate,
       habitEntries,
@@ -218,16 +275,28 @@ export function HabitsView({
       (item) => item.habit.section === section && matchesSearch(item.habit.name, searchQuery),
     );
     if (settings.completedBehavior === 'hide') {
-      list = list.filter((item) => !item.isCompleted);
+      list = list.filter((item) => !item.isCompleted && !item.skipToday);
     }
     list.sort((a, b) => {
-      if (settings.completedBehavior === 'bottom' && a.isCompleted !== b.isCompleted) {
-        return a.isCompleted ? 1 : -1;
+      const aDone = a.isCompleted || Boolean(a.skipToday);
+      const bDone = b.isCompleted || Boolean(b.skipToday);
+      if (settings.completedBehavior === 'bottom' && aDone !== bDone) {
+        return aDone ? 1 : -1;
       }
       return a.habit.sortOrder - b.habit.sortOrder;
     });
     return list;
   };
+
+  const allDailyInSection =
+    homeFilter === 'tasks'
+      ? []
+      : enriched.filter(
+          (item) => item.habit.section === 'daily' && matchesSearch(item.habit.name, searchQuery),
+        );
+  const dailyTotalCount = allDailyInSection.length;
+  const dailyCompletedCount = allDailyInSection.filter((item) => item.isCompleted).length;
+  const dailyProgressRatio = dailyTotalCount > 0 ? dailyCompletedCount / dailyTotalCount : 0;
 
   const dailyList = filterAndSort('daily');
   const otherList = filterAndSort('other');
@@ -262,16 +331,16 @@ export function HabitsView({
           </button>
         </div>
 
-        {/* Center Title (with selected non-today date subtitle) */}
+        {/* Center Title (Month/Year on today, full date when another day is selected) */}
         <div className="text-center select-none">
           <h1 className="text-[17px] font-semibold tracking-[-0.01em] leading-tight">
             {t('habits')}
           </h1>
-          {!isTodaySelected ? (
-            <div className="text-[12px] font-medium text-[var(--text-secondary)] mt-0.5 tabular-nums">
-              {formatFullDate(selectedDateKey, lang)}
-            </div>
-          ) : null}
+          <div className="text-[12px] font-medium text-[var(--text-secondary)] mt-0.5 tabular-nums">
+            {isTodaySelected
+              ? formatMonthYear(selectedParsed.getFullYear(), selectedParsed.getMonth(), lang)
+              : formatFullDate(selectedDateKey, lang)}
+          </div>
         </div>
 
         {/* Right Controls: Sync + either Timer (today) or Hôm nay button (other date) */}
@@ -295,9 +364,27 @@ export function HabitsView({
             <button
               type="button"
               onClick={() => onSelectDateKey(todayKey)}
-              className="h-11 px-3.5 rounded-2xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] text-[13px] font-semibold text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer"
+              aria-label={t('today')}
+              title={t('today')}
+              className="h-11 w-11 rounded-2xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer"
             >
-              {t('today')}
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="w-[19px] h-[19px]"
+                aria-hidden="true"
+              >
+                <circle cx="12" cy="12" r="6.5" />
+                <line x1="12" y1="2.5" x2="12" y2="5.5" />
+                <line x1="12" y1="18.5" x2="12" y2="21.5" />
+                <line x1="2.5" y1="12" x2="5.5" y2="12" />
+                <line x1="18.5" y1="12" x2="21.5" y2="12" />
+                <circle cx="12" cy="12" r="3" fill="currentColor" stroke="none" />
+              </svg>
             </button>
           ) : (
             <button
@@ -315,67 +402,166 @@ export function HabitsView({
         </div>
       </header>
 
-      {/* Week Controls + 7-Card Week Date Strip */}
-      <div className="mb-4">
-        <div className="flex items-center justify-between px-1 mb-1.5 text-[11px] text-[var(--text-muted)]">
-          <span>
-            {formatMonthYear(selectedParsed.getFullYear(), selectedParsed.getMonth(), lang)}
-          </span>
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              aria-label={t('prevWeek')}
-              onClick={() => onSelectDateKey(addDays(selectedDateKey, -7))}
-              className="h-5 w-5 rounded-md flex items-center justify-center hover:bg-[var(--bg-surface-2)] cursor-pointer"
-            >
-              <ChevronLeft className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              aria-label={t('nextWeek')}
-              onClick={() => onSelectDateKey(addDays(selectedDateKey, 7))}
-              className="h-5 w-5 rounded-md flex items-center justify-center hover:bg-[var(--bg-surface-2)] cursor-pointer"
-            >
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
+      {/* Swipeable 7-Card Week Date Strip with live sliding track */}
+      <div
+        ref={weekStripRef}
+        className="mb-3 overflow-hidden touch-pan-y select-none"
+        onTouchStart={(e) => {
+          if (snapTarget) return;
+          const touch = e.touches[0];
+          if (!touch) return;
+          swipeStartRef.current = { x: touch.clientX, y: touch.clientY };
+          dragAxisRef.current = null;
+          swipedRef.current = false;
+        }}
+        onTouchMove={(e) => {
+          if (snapTarget) return;
+          const start = swipeStartRef.current;
+          const touch = e.touches[0];
+          if (!start || !touch) return;
+          const dx = touch.clientX - start.x;
+          const dy = touch.clientY - start.y;
 
-        <div className="grid grid-cols-7 gap-1.5">
-          {weekDays.map((day) => {
-            const isSelected = day.dateKey === selectedDateKey;
-            const isToday = day.dateKey === todayKey;
-            return (
-              <button
-                key={day.dateKey}
-                type="button"
-                onClick={() => onSelectDateKey(day.dateKey)}
-                className={cn(
-                  'rounded-xl py-2 flex flex-col items-center justify-center border transition-all cursor-pointer',
-                  isSelected
-                    ? 'bg-[var(--bg-surface-elevated)] border-[var(--border-strong)] text-[var(--text-primary)]'
-                    : 'bg-[var(--bg-surface)] border-[var(--border-subtle)]/50 text-[var(--text-secondary)] hover:border-[var(--border-subtle)]',
-                )}
-              >
-                <span
-                  className={cn(
-                    'text-[11px] leading-none font-medium',
-                    isSelected ? 'text-[var(--text-primary)]' : 'text-[var(--text-muted)]',
-                  )}
-                >
-                  {day.shortTop}
-                </span>
-                <span className="text-[17px] leading-tight font-semibold tabular-nums mt-1">
-                  {day.dayNumber}
-                </span>
-                {isToday ? (
-                  <span className="w-1 h-1 rounded-full bg-[var(--text-primary)] mt-0.5" />
-                ) : (
-                  <span className="w-1 h-1 mt-0.5" />
-                )}
-              </button>
-            );
-          })}
+          if (dragAxisRef.current === null) {
+            if (Math.abs(dx) < 7 && Math.abs(dy) < 7) return;
+            if (Math.abs(dx) > Math.abs(dy)) {
+              dragAxisRef.current = 'x';
+              swipedRef.current = true;
+            } else {
+              dragAxisRef.current = 'y';
+              return;
+            }
+          }
+          if (dragAxisRef.current === 'x') {
+            setDragOffsetPx(dx);
+          }
+        }}
+        onTouchEnd={(e) => {
+          const start = swipeStartRef.current;
+          const axis = dragAxisRef.current;
+          swipeStartRef.current = null;
+          dragAxisRef.current = null;
+          if (axis !== 'x' || !start) {
+            setDragOffsetPx(0);
+            return;
+          }
+          const touch = e.changedTouches[0];
+          const dx = touch ? touch.clientX - start.x : dragOffsetPx;
+          finishWeekSwipe(dx);
+        }}
+        onTouchCancel={() => {
+          const hadDrag = dragAxisRef.current === 'x';
+          swipeStartRef.current = null;
+          dragAxisRef.current = null;
+          if (hadDrag) {
+            finishWeekSwipe(dragOffsetPx);
+          } else {
+            setDragOffsetPx(0);
+          }
+        }}
+        onPointerDown={(e) => {
+          if (snapTarget || e.pointerType === 'touch') return;
+          if (e.pointerType === 'mouse' && e.button !== 0) return;
+          const startX = e.clientX;
+          const startY = e.clientY;
+          let lockedX = false;
+          swipedRef.current = false;
+
+          const handleMove = (ev: PointerEvent) => {
+            const dx = ev.clientX - startX;
+            const dy = ev.clientY - startY;
+            if (!lockedX) {
+              if (Math.abs(dx) < 7 && Math.abs(dy) < 7) return;
+              if (Math.abs(dx) > Math.abs(dy)) {
+                lockedX = true;
+                swipedRef.current = true;
+              } else {
+                cleanup();
+                return;
+              }
+            }
+            setDragOffsetPx(dx);
+          };
+
+          const handleUp = (ev: PointerEvent) => {
+            cleanup();
+            if (lockedX) {
+              finishWeekSwipe(ev.clientX - startX);
+            }
+          };
+
+          const cleanup = () => {
+            window.removeEventListener('pointermove', handleMove);
+            window.removeEventListener('pointerup', handleUp);
+            window.removeEventListener('pointercancel', handleUp);
+          };
+
+          window.addEventListener('pointermove', handleMove);
+          window.addEventListener('pointerup', handleUp);
+          window.addEventListener('pointercancel', handleUp);
+        }}
+      >
+        <div
+          style={{
+            transform:
+              snapTarget === 'prev'
+                ? 'translate3d(0%, 0, 0)'
+                : snapTarget === 'next'
+                  ? 'translate3d(-200%, 0, 0)'
+                  : snapTarget === 'reset'
+                    ? 'translate3d(-100%, 0, 0)'
+                    : `translate3d(calc(-100% + ${dragOffsetPx}px), 0, 0)`,
+            transition: snapTarget
+              ? 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)'
+              : 'none',
+          }}
+          className="flex will-change-transform"
+        >
+          {[
+            { days: prevWeekDays, activeKey: prevWeekAnchor, interactive: false },
+            { days: weekDays, activeKey: selectedDateKey, interactive: true },
+            { days: nextWeekDays, activeKey: nextWeekAnchor, interactive: false },
+          ].map((panel, pIdx) => (
+            <div key={pIdx} className="w-full shrink-0 grid grid-cols-7 gap-1.5">
+              {panel.days.map((day) => {
+                const isSelected = day.dateKey === panel.activeKey;
+                return (
+                  <button
+                    key={day.dateKey}
+                    type="button"
+                    tabIndex={panel.interactive ? 0 : -1}
+                    aria-hidden={!panel.interactive}
+                    onClick={() => {
+                      if (!panel.interactive || snapTarget) return;
+                      if (swipedRef.current) {
+                        swipedRef.current = false;
+                        return;
+                      }
+                      onSelectDateKey(day.dateKey);
+                    }}
+                    className={cn(
+                      'rounded-xl py-1.5 flex flex-col items-center justify-center border transition-colors cursor-pointer',
+                      isSelected
+                        ? 'bg-[var(--bg-surface-elevated)] border-[var(--border-strong)] text-[var(--text-primary)]'
+                        : 'bg-[var(--bg-surface)] border-[var(--border-subtle)]/50 text-[var(--text-secondary)] hover:border-[var(--border-subtle)]',
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        'text-[10px] leading-none font-medium',
+                        isSelected ? 'text-[var(--text-primary)]' : 'text-[var(--text-muted)]',
+                      )}
+                    >
+                      {day.shortTop}
+                    </span>
+                    <span className="text-[15px] leading-none font-semibold tabular-nums mt-1">
+                      {day.dayNumber}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          ))}
         </div>
       </div>
 
@@ -485,10 +671,39 @@ export function HabitsView({
                   <span className="text-sm text-[var(--text-muted)] tabular-nums">
                     {dailyList.length}
                   </span>
-                  <span className="w-7 h-7 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-secondary)]">
+                  <span className="relative w-8 h-8 rounded-full bg-[var(--bg-surface-2)] flex items-center justify-center text-[var(--text-secondary)]">
+                    <svg
+                      viewBox="0 0 32 32"
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 w-full h-full -rotate-90"
+                    >
+                      <circle
+                        cx="16"
+                        cy="16"
+                        r="14.5"
+                        fill="none"
+                        stroke="var(--border-subtle)"
+                        strokeWidth="2.5"
+                      />
+                      {dailyProgressRatio > 0 ? (
+                        <circle
+                          cx="16"
+                          cy="16"
+                          r="14.5"
+                          fill="none"
+                          pathLength={100}
+                          stroke="var(--text-primary)"
+                          strokeWidth="2.5"
+                          strokeLinecap="round"
+                          strokeDasharray="100 100"
+                          strokeDashoffset={100 - Math.round(dailyProgressRatio * 1000) / 10}
+                          className="transition-[stroke-dashoffset] duration-300 ease-out"
+                        />
+                      ) : null}
+                    </svg>
                     <ChevronDown
                       className={cn(
-                        'w-4 h-4 transition-transform',
+                        'w-4 h-4 relative z-10 transition-transform',
                         dailyCollapsed && '-rotate-90',
                       )}
                     />
@@ -518,6 +733,7 @@ export function HabitsView({
                         measureByDate={item.measureByDate}
                         habitEntries={item.habitEntries}
                         streak={item.currentStreak}
+                        skipMode={item.skipToday}
                         isTimerRunningHere={
                           Boolean(activeTimer?.startedAtMs) &&
                           activeTimer?.habitId === item.habit.id
@@ -579,6 +795,7 @@ export function HabitsView({
                       measureByDate={item.measureByDate}
                       habitEntries={item.habitEntries}
                       streak={item.currentStreak}
+                      skipMode={item.skipToday}
                       isTimerRunningHere={
                         Boolean(activeTimer?.startedAtMs) &&
                         activeTimer?.habitId === item.habit.id

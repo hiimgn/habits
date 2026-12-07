@@ -38,7 +38,7 @@ export interface Habit {
   deletedAt: string | null;
 }
 
-export type EntryKind = 'progress' | 'reset' | 'note' | 'measure';
+export type EntryKind = 'progress' | 'reset' | 'note' | 'measure' | 'skip';
 
 export interface HabitEntry {
   id: string;
