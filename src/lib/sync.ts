@@ -32,7 +32,7 @@ export function getEffectiveServerBaseUrl(configuredUrl: string): string | null 
   const { protocol, hostname, port } = window.location;
   const isCapacitorHost =
     protocol === 'capacitor:' ||
-    (hostname === 'localhost' && port !== '1606' && port !== '5173');
+    (hostname === 'localhost' && port !== '1606' && port !== '5173' && port !== '3000');
 
   if (isCapacitorHost) {
     return null;
