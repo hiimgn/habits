@@ -1,0 +1,234 @@
+import Dexie, { type Table } from 'dexie';
+import { addDays, getEffectiveDateKey, getMondayWeekDays } from '@/lib/date';
+import type { ActiveTimerState, AppSettings, Habit, HabitEntry } from '@/types/habit';
+
+export interface MetaRecord {
+  key: string;
+  value: string;
+}
+
+class HabitsDatabase extends Dexie {
+  habits!: Table<Habit, string>;
+  entries!: Table<HabitEntry, string>;
+  meta!: Table<MetaRecord, string>;
+
+  constructor() {
+    super('habits-mono-db');
+    this.version(1).stores({
+      habits: 'id, section, sortOrder, updatedAt, deletedAt',
+      entries: 'id, habitId, dateKey, kind, updatedAt, deletedAt',
+      meta: 'key',
+    });
+  }
+}
+
+export const db = new HabitsDatabase();
+
+export const DEFAULT_SETTINGS: AppSettings = {
+  language: 'vi',
+  theme: 'oled',
+  viewMode: 'weekly',
+  completedBehavior: 'keep',
+  dayRolloverHour: 0,
+  serverUrl: '',
+  syncPin: '',
+  autoSync: true,
+};
+
+const SETTINGS_META_KEY = 'app_settings_v1';
+const SEEDED_META_KEY = 'seeded_demo_v1';
+const TIMER_STORAGE_KEY = 'habits_active_timer_v1';
+
+export async function loadSettings(): Promise<AppSettings> {
+  const row = await db.meta.get(SETTINGS_META_KEY);
+  if (!row) return { ...DEFAULT_SETTINGS };
+  try {
+    return { ...DEFAULT_SETTINGS, ...JSON.parse(row.value) };
+  } catch {
+    return { ...DEFAULT_SETTINGS };
+  }
+}
+
+export async function saveSettings(next: AppSettings): Promise<void> {
+  await db.meta.put({ key: SETTINGS_META_KEY, value: JSON.stringify(next) });
+}
+
+export function loadActiveTimer(): ActiveTimerState | null {
+  try {
+    const raw = localStorage.getItem(TIMER_STORAGE_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw) as ActiveTimerState;
+  } catch {
+    return null;
+  }
+}
+
+export function saveActiveTimer(state: ActiveTimerState | null): void {
+  if (!state) {
+    localStorage.removeItem(TIMER_STORAGE_KEY);
+    return;
+  }
+  localStorage.setItem(TIMER_STORAGE_KEY, JSON.stringify(state));
+}
+
+function buildSeedRecords(now: Date): { habits: Habit[]; entries: HabitEntry[] } {
+  const todayKey = getEffectiveDateKey(now, 0);
+  const weekDays = getMondayWeekDays(todayKey);
+  // Use an earlier updatedAt timestamp so real server data or edits always win in sync.
+  const seedTs = new Date(now.getTime() - 7 * 86400 * 1000).toISOString();
+  const quitStartIso = new Date(now.getTime() - (10 * 3600 + 8 * 60 + 11) * 1000).toISOString();
+
+  const habits: Habit[] = [
+    {
+      id: 'demo-habit-exercise',
+      name: 'Tập thể dục',
+      type: 'count',
+      section: 'daily',
+      target: 1,
+      unit: 'lần',
+      weeklyDays: [0, 1, 2, 3, 4, 5, 6],
+      quitStartedAt: null,
+      sortOrder: 0,
+      archived: false,
+      createdAt: seedTs,
+      updatedAt: seedTs,
+      deletedAt: null,
+    },
+    {
+      id: 'demo-habit-study',
+      name: 'Học bài',
+      type: 'timer',
+      section: 'daily',
+      target: 90,
+      unit: 'phút',
+      weeklyDays: [0, 1, 2, 3, 4, 5, 6],
+      quitStartedAt: null,
+      sortOrder: 1,
+      archived: false,
+      createdAt: seedTs,
+      updatedAt: seedTs,
+      deletedAt: null,
+    },
+    {
+      id: 'demo-habit-quit',
+      name: 'Ngủ trước 12h',
+      type: 'quit',
+      section: 'other',
+      target: 0,
+      unit: 'time',
+      weeklyDays: [0, 1, 2, 3, 4, 5, 6],
+      quitStartedAt: quitStartIso,
+      sortOrder: 2,
+      archived: false,
+      createdAt: seedTs,
+      updatedAt: seedTs,
+      deletedAt: null,
+    },
+  ];
+
+  const entries: HabitEntry[] = [];
+
+  // 6 consecutive prior days completed for "Tập thể dục" -> shows 6 🔥 today!
+  for (let offset = 1; offset <= 6; offset += 1) {
+    const dk = addDays(todayKey, -offset);
+    entries.push({
+      id: `demo-entry-ex-${offset}`,
+      habitId: 'demo-habit-exercise',
+      dateKey: dk,
+      kind: 'progress',
+      value: 1,
+      note: offset === 1 ? 'Chạy bộ quanh sân KTX 30 phút' : '',
+      occurredAt: `${dk}T18:00:00.000Z`,
+      updatedAt: seedTs,
+      deletedAt: null,
+    });
+  }
+
+  // Multi-intensity study minutes across days before today to showcase grayscale bars.
+  const studySamples = [25, 85, 60, 75, 20, 90];
+  weekDays.forEach((wd, idx) => {
+    if (wd.dateKey >= todayKey) return;
+    const mins = studySamples[idx % studySamples.length];
+    entries.push({
+      id: `demo-entry-study-${wd.dateKey}`,
+      habitId: 'demo-habit-study',
+      dateKey: wd.dateKey,
+      kind: 'progress',
+      value: mins,
+      note: idx === 1 ? 'Ôn tập Cấu trúc dữ liệu & Giải thuật' : '',
+      occurredAt: `${wd.dateKey}T21:00:00.000Z`,
+      updatedAt: seedTs,
+      deletedAt: null,
+    });
+  });
+
+  // One historical quit reset so "View All Durations" shows sample streak history.
+  const resetDateKey = addDays(todayKey, -1);
+  entries.push({
+    id: 'demo-entry-quit-reset-1',
+    habitId: 'demo-habit-quit',
+    dateKey: resetDateKey,
+    kind: 'reset',
+    value: 3 * 86400 + 4 * 3600 + 20 * 60,
+    note: 'Làm đồ án môn học hơi trễ, hôm nay ngủ sớm lại',
+    previousQuitStart: new Date(now.getTime() - 4 * 86400 * 1000).toISOString(),
+    occurredAt: quitStartIso,
+    updatedAt: seedTs,
+    deletedAt: null,
+  });
+
+  return { habits, entries };
+}
+
+/** Seed realistic HelloHabit demo records once on a clean first run. */
+export async function ensureSeedData(): Promise<void> {
+  const alreadySeeded = await db.meta.get(SEEDED_META_KEY);
+  if (alreadySeeded) return;
+
+  const existingCount = await db.habits.count();
+  if (existingCount > 0) {
+    await db.meta.put({ key: SEEDED_META_KEY, value: '1' });
+    return;
+  }
+
+  const { habits, entries } = buildSeedRecords(new Date());
+  await db.transaction('rw', db.habits, db.entries, db.meta, async () => {
+    await db.habits.bulkPut(habits);
+    await db.entries.bulkPut(entries);
+    await db.meta.put({ key: SEEDED_META_KEY, value: '1' });
+  });
+}
+
+/** Soft-delete all demo habits/entries or wipe local data cleanly for fresh personal tracking. */
+export async function clearAllLocalData(softDeleteForSync = true): Promise<void> {
+  const nowIso = new Date().toISOString();
+  await db.transaction('rw', db.habits, db.entries, db.meta, async () => {
+    if (softDeleteForSync) {
+      const habits = await db.habits.toArray();
+      const entries = await db.entries.toArray();
+      await db.habits.bulkPut(
+        habits.map((h) => ({ ...h, deletedAt: h.deletedAt ?? nowIso, updatedAt: nowIso })),
+      );
+      await db.entries.bulkPut(
+        entries.map((e) => ({ ...e, deletedAt: e.deletedAt ?? nowIso, updatedAt: nowIso })),
+      );
+    } else {
+      await db.habits.clear();
+      await db.entries.clear();
+      await db.meta.delete('last_server_seq');
+      await db.meta.delete('last_push_at');
+    }
+    await db.meta.put({ key: SEEDED_META_KEY, value: '1' });
+  });
+}
+
+/** Restore sample HelloHabit layout items cleanly. */
+export async function restoreDemoData(): Promise<void> {
+  const { habits, entries } = buildSeedRecords(new Date());
+  const nowIso = new Date().toISOString();
+  await db.transaction('rw', db.habits, db.entries, db.meta, async () => {
+    await db.habits.bulkPut(habits.map((h) => ({ ...h, updatedAt: nowIso, deletedAt: null })));
+    await db.entries.bulkPut(entries.map((e) => ({ ...e, updatedAt: nowIso, deletedAt: null })));
+    await db.meta.put({ key: SEEDED_META_KEY, value: '1' });
+  });
+}

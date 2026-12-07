@@ -1,0 +1,469 @@
+import type { Lang } from '@/lib/i18n';
+import type { Habit, HabitEntry } from '@/types/habit';
+
+export interface WeekDayInfo {
+  dateKey: string;
+  dayNumber: number;
+  shortTop: string;
+  shortBottom: string;
+  jsDay: number;
+}
+
+const VI_WEEKDAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'] as const;
+const EN_WEEKDAYS_TOP = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
+const EN_WEEKDAYS_BOTTOM = ['M', 'T', 'W', 'Th', 'F', 'S', 'Su'] as const;
+const EN_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
+
+export function getWeekdayHeaders(lang: Lang): readonly string[] {
+  return lang === 'vi' ? VI_WEEKDAYS : EN_WEEKDAYS_TOP;
+}
+
+export function getWeekdayPickerOrder(lang: Lang): Array<{ jsDay: number; label: string }> {
+  const labels = lang === 'vi' ? VI_WEEKDAYS : EN_WEEKDAYS_TOP;
+  const jsDays = [1, 2, 3, 4, 5, 6, 0];
+  return jsDays.map((jsDay, i) => ({ jsDay, label: labels[i] }));
+}
+
+/** Format a local Date object into YYYY-MM-DD. */
+export function formatDateKey(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+/** Parse YYYY-MM-DD at local noon to avoid midnight DST edge cases. */
+export function parseDateKey(dateKey: string): Date {
+  const [y, m, d] = dateKey.split('-').map(Number);
+  return new Date(y, (m || 1) - 1, d || 1, 12, 0, 0, 0);
+}
+
+/** Compute effective local Date shifting backward by rolloverHour for late-night studying. */
+export function getEffectiveDate(now: Date, rolloverHour: number): Date {
+  const safeOffset = Math.max(0, Math.min(5, Math.floor(rolloverHour || 0)));
+  return new Date(now.getTime() - safeOffset * 3600 * 1000);
+}
+
+export function getEffectiveDateKey(now: Date, rolloverHour: number): string {
+  return formatDateKey(getEffectiveDate(now, rolloverHour));
+}
+
+export function addDays(dateKey: string, deltaDays: number): string {
+  const dt = parseDateKey(dateKey);
+  dt.setDate(dt.getDate() + deltaDays);
+  return formatDateKey(dt);
+}
+
+/** Return the 7 days (Monday -> Sunday) of the week containing anchorDateKey. */
+export function getMondayWeekDays(anchorDateKey: string, lang: Lang = 'vi'): WeekDayInfo[] {
+  const anchor = parseDateKey(anchorDateKey);
+  const jsDay = anchor.getDay();
+  const mondayOffset = jsDay === 0 ? -6 : 1 - jsDay;
+  const monday = new Date(anchor);
+  monday.setDate(anchor.getDate() + mondayOffset);
+
+  return Array.from({ length: 7 }, (_, idx) => {
+    const dt = new Date(monday);
+    dt.setDate(monday.getDate() + idx);
+    return {
+      dateKey: formatDateKey(dt),
+      dayNumber: dt.getDate(),
+      shortTop: lang === 'vi' ? VI_WEEKDAYS[idx] : EN_WEEKDAYS_TOP[idx],
+      shortBottom: lang === 'vi' ? VI_WEEKDAYS[idx] : EN_WEEKDAYS_BOTTOM[idx],
+      jsDay: dt.getDay(),
+    };
+  });
+}
+
+export function getMonthDays(year: number, monthIndex0: number): string[] {
+  const totalDays = new Date(year, monthIndex0 + 1, 0).getDate();
+  return Array.from({ length: totalDays }, (_, i) =>
+    formatDateKey(new Date(year, monthIndex0, i + 1, 12, 0, 0, 0)),
+  );
+}
+
+export function getMonthCalendarGrid(
+  year: number,
+  monthIndex0: number,
+): Array<{ dateKey: string; inMonth: boolean; dayNumber: number }> {
+  const firstOfMonth = new Date(year, monthIndex0, 1, 12, 0, 0, 0);
+  const firstJsDay = firstOfMonth.getDay();
+  const leadingBlanks = firstJsDay === 0 ? 6 : firstJsDay - 1;
+  const start = new Date(firstOfMonth);
+  start.setDate(firstOfMonth.getDate() - leadingBlanks);
+
+  const daysInMonth = new Date(year, monthIndex0 + 1, 0).getDate();
+  const cellCount = Math.ceil((leadingBlanks + daysInMonth) / 7) * 7;
+
+  return Array.from({ length: cellCount }, (_, idx) => {
+    const dt = new Date(start);
+    dt.setDate(start.getDate() + idx);
+    return {
+      dateKey: formatDateKey(dt),
+      inMonth: dt.getMonth() === monthIndex0,
+      dayNumber: dt.getDate(),
+    };
+  });
+}
+
+/** Map completion ratio (0..1+) onto the 5-step Monochrome Zinc scale. */
+export function getIntensityLevel(ratio: number): 0 | 1 | 2 | 3 | 4 {
+  if (ratio <= 0) return 0;
+  if (ratio < 0.4) return 1;
+  if (ratio < 0.75) return 2;
+  if (ratio < 1) return 3;
+  return 4;
+}
+
+/** Aggregate progress entry totals by dateKey for one habit. */
+export function buildHabitTotalsByDate(entries: HabitEntry[], habitId: string): Map<string, number> {
+  const totals = new Map<string, number>();
+  for (const entry of entries) {
+    if (entry.deletedAt || entry.habitId !== habitId || entry.kind !== 'progress') continue;
+    totals.set(entry.dateKey, Math.max(0, (totals.get(entry.dateKey) || 0) + entry.value));
+  }
+  return totals;
+}
+
+/** Collect dateKeys where a quit habit experienced a reset. */
+export function buildQuitResetDates(entries: HabitEntry[], habitId: string): Set<string> {
+  const resetDates = new Set<string>();
+  for (const entry of entries) {
+    if (entry.deletedAt || entry.habitId !== habitId || entry.kind !== 'reset') continue;
+    resetDates.add(entry.dateKey);
+  }
+  return resetDates;
+}
+
+/** Map dateKey -> latest measure value (mood 1..5 or weight kg) by occurredAt. */
+export function buildMeasureByDate(entries: HabitEntry[], habitId: string): Map<string, number> {
+  const latestByDate = new Map<string, { occurredAt: string; value: number }>();
+  for (const entry of entries) {
+    if (entry.deletedAt || entry.habitId !== habitId || entry.kind !== 'measure') continue;
+    const prev = latestByDate.get(entry.dateKey);
+    if (!prev || entry.occurredAt >= prev.occurredAt) {
+      latestByDate.set(entry.dateKey, { occurredAt: entry.occurredAt, value: entry.value });
+    }
+  }
+  const result = new Map<string, number>();
+  for (const [dk, rec] of latestByDate.entries()) {
+    result.set(dk, rec.value);
+  }
+  return result;
+}
+
+/** Find the most recent measure entry on or before dateKey. */
+export function getLatestMeasureOnOrBefore(
+  map: Map<string, number>,
+  dateKey: string,
+): { dateKey: string; value: number } | null {
+  let bestKey = '';
+  let bestValue = 0;
+  let found = false;
+  for (const [dk, val] of map.entries()) {
+    if (dk <= dateKey && (!found || dk > bestKey)) {
+      bestKey = dk;
+      bestValue = val;
+      found = true;
+    }
+  }
+  return found ? { dateKey: bestKey, value: bestValue } : null;
+}
+
+/** Map mood (1..5) or weight entry onto the 5-step Monochrome Zinc scale. */
+export function getMeasureIntensity(
+  type: Habit['type'],
+  value: number | undefined,
+): 0 | 1 | 2 | 3 | 4 {
+  if (value === undefined) return 0;
+  if (type === 'mood') {
+    if (value <= 2) return 1;
+    if (value === 3) return 2;
+    if (value === 4) return 3;
+    return 4;
+  }
+  return 4;
+}
+
+/** True for habits tracked against a daily numeric target (count or timer). */
+export function isTargetHabit(habit: Habit): boolean {
+  return habit.type === 'count' || habit.type === 'timer';
+}
+
+/** Format YYYY-MM-DD as dd/MM. */
+export function formatDayMonth(dateKey: string): string {
+  const parts = dateKey.split('-');
+  if (parts.length !== 3) return dateKey;
+  return `${parts[2]}/${parts[1]}`;
+}
+
+/**
+ * Determine whether a quit habit had a clean day, reset day, or inactive day for bar visuals.
+ * Level 4 = clean active day, Level 1 = day with a reset, Level 0 = future or before start.
+ */
+export function getQuitDayIntensity(
+  habit: Habit,
+  dateKey: string,
+  todayKey: string,
+  resetDates: Set<string>,
+  allQuitEntries: HabitEntry[],
+): 0 | 1 | 4 {
+  if (dateKey > todayKey) return 0;
+  if (resetDates.has(dateKey)) return 1;
+
+  // Earliest known start date between createdAt, quitStartedAt, and any reset history.
+  let earliestKey = formatDateKey(new Date(habit.createdAt));
+  if (habit.quitStartedAt) {
+    const startKey = formatDateKey(new Date(habit.quitStartedAt));
+    if (startKey < earliestKey) earliestKey = startKey;
+  }
+  for (const e of allQuitEntries) {
+    if (e.deletedAt || e.habitId !== habit.id) continue;
+    if (e.dateKey < earliestKey) earliestKey = e.dateKey;
+  }
+  if (dateKey < earliestKey) return 0;
+  return 4;
+}
+
+/** Calculate current & best streak for a habit up to todayKey. */
+export function calculateHabitStreaks(
+  habit: Habit,
+  totalsByDate: Map<string, number>,
+  todayKey: string,
+  nowMs: number,
+): { currentStreak: number; bestStreak: number } {
+  if (habit.type === 'task' || habit.type === 'mood' || habit.type === 'weight') {
+    return { currentStreak: 0, bestStreak: 0 };
+  }
+  if (habit.type === 'quit') {
+    const startMs = habit.quitStartedAt ? new Date(habit.quitStartedAt).getTime() : nowMs;
+    const currentDays = Math.max(0, Math.floor((nowMs - startMs) / 86400000));
+    return { currentStreak: currentDays, bestStreak: currentDays };
+  }
+
+  const target = Math.max(1, habit.target);
+  const scheduled = new Set(habit.weeklyDays?.length ? habit.weeklyDays : [0, 1, 2, 3, 4, 5, 6]);
+
+  // Walk backward for current streak: if today isn't completed yet, start checking from yesterday
+  // so yesterday's unbroken streak remains visible (matching HelloHabit behavior).
+  const todayTotal = totalsByDate.get(todayKey) || 0;
+  let cursor = todayTotal >= target ? todayKey : addDays(todayKey, -1);
+  let currentStreak = 0;
+
+  for (let guard = 0; guard < 1200; guard += 1) {
+    const dt = parseDateKey(cursor);
+    const isScheduled = scheduled.has(dt.getDay());
+    const val = totalsByDate.get(cursor) || 0;
+
+    if (val >= target) {
+      currentStreak += 1;
+    } else if (isScheduled) {
+      break;
+    }
+    cursor = addDays(cursor, -1);
+  }
+
+  // Compute best streak across the recorded window.
+  let earliestKey = formatDateKey(new Date(habit.createdAt));
+  for (const k of totalsByDate.keys()) {
+    if (k < earliestKey) earliestKey = k;
+  }
+  let bestStreak = currentStreak;
+  let running = 0;
+  let scan = earliestKey;
+  for (let guard = 0; guard < 1500 && scan <= todayKey; guard += 1) {
+    const dt = parseDateKey(scan);
+    const isScheduled = scheduled.has(dt.getDay());
+    const val = totalsByDate.get(scan) || 0;
+
+    if (val >= target) {
+      running += 1;
+      if (running > bestStreak) bestStreak = running;
+    } else if (isScheduled) {
+      running = 0;
+    }
+    scan = addDays(scan, 1);
+  }
+
+  return { currentStreak, bestStreak };
+}
+
+/** Format quit elapsed time into 2 compact lines matching the HelloHabit card layout. */
+export function formatQuitDuration(
+  quitStartedAt: string | null,
+  nowMs: number,
+  lang: Lang = 'vi',
+): { line1: string; line2: string; totalSeconds: number } {
+  const startMs = quitStartedAt ? new Date(quitStartedAt).getTime() : nowMs;
+  const totalSeconds = Math.max(0, Math.floor((nowMs - startMs) / 1000));
+  const days = Math.floor(totalSeconds / 86400);
+  const hours = Math.floor((totalSeconds % 86400) / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  const minUnit = lang === 'vi' ? 'ph' : 'm';
+
+  if (days > 0) {
+    return {
+      line1: lang === 'vi' ? `${days} ngày, ${hours}h` : `${days}d, ${hours}h`,
+      line2: `${minutes}${minUnit} ${seconds}s`,
+      totalSeconds,
+    };
+  }
+  if (hours > 0) {
+    return {
+      line1: `${hours}h, ${minutes}${minUnit}`,
+      line2: `${seconds}s`,
+      totalSeconds,
+    };
+  }
+  return {
+    line1: `${minutes}${minUnit}`,
+    line2: `${seconds}s`,
+    totalSeconds,
+  };
+}
+
+/** Human-readable duration for quit history lists. */
+export function formatDurationVerbose(totalSeconds: number, lang: Lang = 'vi'): string {
+  const safe = Math.max(0, Math.floor(totalSeconds));
+  const days = Math.floor(safe / 86400);
+  const hours = Math.floor((safe % 86400) / 3600);
+  const minutes = Math.floor((safe % 3600) / 60);
+  const seconds = safe % 60;
+
+  const parts: string[] = [];
+  if (lang === 'vi') {
+    if (days > 0) parts.push(`${days} ngày`);
+    if (hours > 0) parts.push(`${hours} giờ`);
+    if (minutes > 0) parts.push(`${minutes} phút`);
+    if (parts.length === 0) parts.push(`${seconds} giây`);
+  } else {
+    if (days > 0) parts.push(`${days}d`);
+    if (hours > 0) parts.push(`${hours}h`);
+    if (minutes > 0) parts.push(`${minutes}m`);
+    if (parts.length === 0) parts.push(`${seconds}s`);
+  }
+  return parts.join(' ');
+}
+
+export function formatMonthYear(year: number, monthIndex0: number, lang: Lang): string {
+  if (lang === 'vi') {
+    return `Thg ${monthIndex0 + 1} ${year}`;
+  }
+  return `${EN_MONTHS[monthIndex0] || 'Jan'} ${year}`;
+}
+
+const EN_FULL_MONTHS = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+] as const;
+
+export function formatFullMonthYear(year: number, monthIndex0: number, lang: Lang): string {
+  if (lang === 'vi') {
+    return `Tháng ${monthIndex0 + 1} ${year}`;
+  }
+  return `${EN_FULL_MONTHS[monthIndex0] || 'January'} ${year}`;
+}
+
+export function formatWeekRange(mondayKey: string, sundayKey: string, lang: Lang): string {
+  const [, m1, d1] = mondayKey.split('-').map(Number);
+  const [, m2, d2] = sundayKey.split('-').map(Number);
+  if (lang === 'vi') {
+    return m1 === m2 ? `Thg ${m1} ${d1} - ${d2}` : `Thg ${m1} ${d1} - Thg ${m2} ${d2}`;
+  }
+  const em1 = EN_MONTHS[(m1 || 1) - 1] || 'Jan';
+  const em2 = EN_MONTHS[(m2 || 1) - 1] || 'Jan';
+  return m1 === m2 ? `${em1} ${d1} - ${d2}` : `${em1} ${d1} - ${em2} ${d2}`;
+}
+
+/** Build Monday-first 52–53 week columns covering the entire calendar year. */
+export function getYearWeekColumns(
+  year: number,
+): Array<Array<{ dateKey: string; inYear: boolean }>> {
+  const jan1 = new Date(year, 0, 1, 12, 0, 0, 0);
+  const jan1Day = jan1.getDay();
+  const mondayOffset = jan1Day === 0 ? -6 : 1 - jan1Day;
+  const cursor = new Date(jan1);
+  cursor.setDate(jan1.getDate() + mondayOffset);
+
+  const dec31Key = formatDateKey(new Date(year, 11, 31, 12, 0, 0, 0));
+  const columns: Array<Array<{ dateKey: string; inYear: boolean }>> = [];
+
+  for (let weekGuard = 0; weekGuard < 54 && formatDateKey(cursor) <= dec31Key; weekGuard += 1) {
+    const col: Array<{ dateKey: string; inYear: boolean }> = [];
+    for (let dayIdx = 0; dayIdx < 7; dayIdx += 1) {
+      const dt = new Date(cursor);
+      dt.setDate(cursor.getDate() + dayIdx);
+      col.push({
+        dateKey: formatDateKey(dt),
+        inYear: dt.getFullYear() === year,
+      });
+    }
+    columns.push(col);
+    cursor.setDate(cursor.getDate() + 7);
+  }
+  return columns;
+}
+
+export function formatFullDate(dateKey: string, lang: Lang): string {
+  const [y, m, d] = dateKey.split('-').map(Number);
+  if (!y || !m || !d) return dateKey;
+  if (lang === 'vi') {
+    return `${d} Thg ${m} ${y}`;
+  }
+  return `${EN_MONTHS[m - 1] || 'Jan'} ${d}, ${y}`;
+}
+
+/** End timestamp (ms) of the effective local dateKey given rolloverHour. */
+export function getDayEndMs(dateKey: string, rolloverHour: number): number {
+  const [y, m, d] = dateKey.split('-').map(Number);
+  const safeOffset = Math.max(0, Math.min(5, Math.floor(rolloverHour || 0)));
+  return new Date(y, (m || 1) - 1, (d || 1) + 1, safeOffset, 0, 0, 0).getTime() - 1;
+}
+
+/** Compute whole days elapsed in a quit streak as of a past dateKey (0 on reset days). */
+export function getQuitDaysOnDate(
+  habit: Habit,
+  habitEntries: HabitEntry[],
+  dateKey: string,
+  rolloverHour: number,
+  resetDates: Set<string>,
+): number | null {
+  if (resetDates.has(dateKey)) return 0;
+
+  const atMs = getDayEndMs(dateKey, rolloverHour);
+  const resets = habitEntries.filter((e) => !e.deletedAt && e.kind === 'reset');
+  const candidateStarts: number[] = [];
+
+  if (habit.quitStartedAt) {
+    candidateStarts.push(new Date(habit.quitStartedAt).getTime());
+  }
+  for (const r of resets) {
+    candidateStarts.push(new Date(r.occurredAt).getTime());
+    if (r.previousQuitStart) {
+      candidateStarts.push(new Date(r.previousQuitStart).getTime());
+    }
+  }
+  if (resets.length === 0) {
+    candidateStarts.push(new Date(habit.createdAt).getTime());
+  }
+
+  let latestStart = -Infinity;
+  for (const ts of candidateStarts) {
+    if (Number.isFinite(ts) && ts <= atMs && ts > latestStart) {
+      latestStart = ts;
+    }
+  }
+  if (latestStart === -Infinity) return null;
+  return Math.max(0, Math.floor((atMs - latestStart) / 86400000));
+}

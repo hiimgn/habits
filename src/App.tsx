@@ -1,0 +1,891 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  BarChart2,
+  Calendar,
+  CheckSquare,
+  FileText,
+  RefreshCw,
+  SlidersHorizontal,
+  Timer,
+} from 'lucide-react';
+import { HabitDetailSheet } from '@/components/HabitDetailSheet';
+import { HabitFormModal } from '@/components/HabitFormModal';
+import { HabitsView } from '@/components/HabitsView';
+import { JournalView } from '@/components/JournalView';
+import { MoodPickerModal, WeightLogModal } from '@/components/MeasureModals';
+import { MonthlyView } from '@/components/MonthlyView';
+import { NewHabitPage } from '@/components/NewHabitPage';
+import { QuitResetModal } from '@/components/QuitResetModal';
+import { SettingsView } from '@/components/SettingsView';
+import { StatsView } from '@/components/StatsView';
+import { TaskFormModal } from '@/components/TaskFormModal';
+import { TimerDrawer } from '@/components/TimerDrawer';
+import { TimerQuickModal } from '@/components/TimerQuickModal';
+import {
+  buildMeasureByDate,
+  formatDateKey,
+  getEffectiveDateKey,
+  getLatestMeasureOnOrBefore,
+} from '@/lib/date';
+import {
+  DEFAULT_SETTINGS,
+  clearAllLocalData,
+  db,
+  ensureSeedData,
+  loadActiveTimer,
+  loadSettings,
+  restoreDemoData,
+  saveActiveTimer,
+  saveSettings,
+} from '@/lib/db';
+import { I18nContext, displayUnit, translate, type TKey } from '@/lib/i18n';
+import {
+  exportBackupPayload,
+  getEffectiveServerBaseUrl,
+  getLastSyncedAt,
+  importBackupJsonText,
+  syncWithServer,
+} from '@/lib/sync';
+import { cn, createId } from '@/lib/utils';
+import type {
+  ActiveTimerState,
+  AppSettings,
+  Habit,
+  HabitDraft,
+  HabitEntry,
+  NavTab,
+  SyncStatusInfo,
+} from '@/types/habit';
+
+export function App() {
+  const [ready, setReady] = useState(false);
+  const [activeTab, setActiveTab] = useState<NavTab>('habits');
+  const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
+  const [habits, setHabits] = useState<Habit[]>([]);
+  const [entries, setEntries] = useState<HabitEntry[]>([]);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [selectedDateKey, setSelectedDateKey] = useState(() =>
+    getEffectiveDateKey(new Date(), DEFAULT_SETTINGS.dayRolloverHour),
+  );
+
+  // Modals & Drawers
+  const [newHabitOpen, setNewHabitOpen] = useState(false);
+  const [formOpen, setFormOpen] = useState(false);
+  const [editingHabit, setEditingHabit] = useState<Habit | null>(null);
+  const [formInitial, setFormInitial] = useState<HabitDraft | null>(null);
+  const [taskFormOpen, setTaskFormOpen] = useState(false);
+  const [editingTask, setEditingTask] = useState<Habit | null>(null);
+  const [taskDefaultDueKey, setTaskDefaultDueKey] = useState(() =>
+    getEffectiveDateKey(new Date(), DEFAULT_SETTINGS.dayRolloverHour),
+  );
+  const [detailHabitId, setDetailHabitId] = useState<string | null>(null);
+  const [timerQuickHabitId, setTimerQuickHabitId] = useState<string | null>(null);
+  const [quitResetHabitId, setQuitResetHabitId] = useState<string | null>(null);
+  const [moodHabitId, setMoodHabitId] = useState<string | null>(null);
+  const [weightHabitId, setWeightHabitId] = useState<string | null>(null);
+  const [timerDrawerOpen, setTimerDrawerOpen] = useState(false);
+  const [activeTimer, setActiveTimer] = useState<ActiveTimerState | null>(() => loadActiveTimer());
+
+  const [syncStatus, setSyncStatus] = useState<SyncStatusInfo>({
+    state: 'idle',
+    message: '',
+    lastSyncedAt: null,
+  });
+  const [toast, setToast] = useState<string | null>(null);
+
+  const todayKey = getEffectiveDateKey(new Date(nowMs), settings.dayRolloverHour);
+
+  const t = useMemo(
+    () => (key: TKey, params?: Record<string, string | number>) =>
+      translate(settings.language, key, params),
+    [settings.language],
+  );
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    window.setTimeout(() => {
+      setToast((curr) => (curr === msg ? null : curr));
+    }, 3000);
+  }, []);
+
+  const reloadFromDb = useCallback(async () => {
+    const [allHabits, allEntries, loadedSettings, lastSyncedAt] = await Promise.all([
+      db.habits.toArray(),
+      db.entries.toArray(),
+      loadSettings(),
+      getLastSyncedAt(),
+    ]);
+    setHabits(allHabits);
+    setEntries(allEntries);
+    setSettings(loadedSettings);
+    setSyncStatus((prev) => ({ ...prev, lastSyncedAt }));
+  }, []);
+
+  // Sync document language and title
+  useEffect(() => {
+    document.title = t('appTitle');
+    document.documentElement.lang = settings.language;
+  }, [settings.language, t]);
+
+  // Apply theme attribute cleanly for OLED / Dark / Light modes.
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', settings.theme);
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute(
+        'content',
+        settings.theme === 'light' ? '#ffffff' : settings.theme === 'dark' ? '#09090b' : '#000000',
+      );
+    }
+  }, [settings.theme]);
+
+  // Initial seed + load
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      await ensureSeedData();
+      const [allHabits, allEntries, loadedSettings, lastSyncedAt] = await Promise.all([
+        db.habits.toArray(),
+        db.entries.toArray(),
+        loadSettings(),
+        getLastSyncedAt(),
+      ]);
+      if (cancelled) return;
+      setHabits(allHabits);
+      setEntries(allEntries);
+      setSettings(loadedSettings);
+      const effToday = getEffectiveDateKey(new Date(), loadedSettings.dayRolloverHour);
+      setSelectedDateKey(effToday);
+      setTaskDefaultDueKey(effToday);
+      setSyncStatus((prev) => ({ ...prev, lastSyncedAt }));
+      setReady(true);
+
+      if (loadedSettings.autoSync && getEffectiveServerBaseUrl(loadedSettings.serverUrl) !== null) {
+        try {
+          const res = await syncWithServer(loadedSettings, false);
+          if (!cancelled) {
+            await reloadFromDb();
+            setSyncStatus({
+              state: 'success',
+              message: translate(loadedSettings.language, 'toastAutoSynced', {
+                pulled: res.pulled,
+              }),
+              lastSyncedAt: res.syncedAt,
+            });
+          }
+        } catch {
+          // Silently stay offline when away from dorm LAN.
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [reloadFromDb]);
+
+  // 1-second live tick for quit counters & active timers.
+  useEffect(() => {
+    const hasQuit = habits.some((h) => !h.deletedAt && !h.archived && h.type === 'quit');
+    if (!hasQuit && !activeTimer?.startedAtMs) return;
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [habits, activeTimer?.startedAtMs]);
+
+  const handleUpdateSettings = async (patch: Partial<AppSettings>) => {
+    const next = { ...settings, ...patch };
+    setSettings(next);
+    await saveSettings(next);
+    if (patch.dayRolloverHour !== undefined) {
+      setSelectedDateKey(getEffectiveDateKey(new Date(), next.dayRolloverHour));
+    }
+  };
+
+  const handleUpdateTimer = (next: ActiveTimerState | null) => {
+    setActiveTimer(next);
+    saveActiveTimer(next);
+  };
+
+  const handleManualSync = async (forceFull = false) => {
+    setSyncStatus((prev) => ({ ...prev, state: 'syncing', message: t('toastSyncing') }));
+    try {
+      const res = await syncWithServer(settings, forceFull);
+      await reloadFromDb();
+      const msg = t('toastSyncDone', { pushed: res.pushed, pulled: res.pulled });
+      setSyncStatus({ state: 'success', message: msg, lastSyncedAt: res.syncedAt });
+      showToast(msg);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : t('toastSyncFailed');
+      setSyncStatus((prev) => ({ ...prev, state: 'error', message: msg }));
+      showToast(msg);
+    }
+  };
+
+  const handleSaveHabit = async (values: HabitDraft, existingId?: string) => {
+    const nowIso = new Date().toISOString();
+    if (existingId) {
+      const existing = habits.find((h) => h.id === existingId);
+      if (!existing) return;
+      const updated: Habit = {
+        ...existing,
+        ...values,
+        quitStartedAt: values.type === 'quit' ? existing.quitStartedAt || nowIso : null,
+        updatedAt: nowIso,
+      };
+      await db.habits.put(updated);
+      showToast(t('toastUpdated', { name: values.name }));
+    } else {
+      const maxOrder = habits.reduce((m, h) => Math.max(m, h.sortOrder), -1);
+      const created: Habit = {
+        id: createId(),
+        name: values.name,
+        type: values.type,
+        section: values.section,
+        target: values.target,
+        unit: values.unit,
+        weeklyDays: values.weeklyDays,
+        quitStartedAt: values.type === 'quit' ? nowIso : null,
+        sortOrder: maxOrder + 1,
+        archived: false,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+        deletedAt: null,
+      };
+      await db.habits.put(created);
+      showToast(t('toastAdded', { name: values.name }));
+    }
+    await reloadFromDb();
+  };
+
+  const handleSaveTask = async (name: string, dueDateKey: string | null, existingId?: string) => {
+    const nowIso = new Date().toISOString();
+    if (existingId) {
+      const existing = habits.find((h) => h.id === existingId);
+      if (!existing) return;
+      await db.habits.put({ ...existing, name, dueDateKey, updatedAt: nowIso });
+      showToast(t('toastUpdated', { name }));
+    } else {
+      const maxOrder = habits.reduce((m, h) => Math.max(m, h.sortOrder), -1);
+      await db.habits.put({
+        id: createId(),
+        name,
+        type: 'task',
+        section: 'other',
+        target: 1,
+        unit: 'task',
+        weeklyDays: [0, 1, 2, 3, 4, 5, 6],
+        quitStartedAt: null,
+        dueDateKey,
+        sortOrder: maxOrder + 1,
+        archived: false,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+        deletedAt: null,
+      });
+      showToast(t('toastAdded', { name }));
+    }
+    await reloadFromDb();
+  };
+
+  const handleToggleTask = async (task: Habit, dateKey = selectedDateKey) => {
+    const nowIso = new Date().toISOString();
+    const progressEntries = entries.filter(
+      (e) => !e.deletedAt && e.habitId === task.id && e.kind === 'progress',
+    );
+    const done = progressEntries.reduce((s, e) => s + e.value, 0) >= 1;
+    if (done) {
+      await db.entries.bulkPut(
+        progressEntries.map((e) => ({ ...e, deletedAt: nowIso, updatedAt: nowIso })),
+      );
+      await reloadFromDb();
+    } else {
+      await addProgressEntry(task, dateKey, 1);
+    }
+  };
+
+  const addMeasureEntry = async (
+    habit: Habit,
+    dateKey: string,
+    value: number,
+    note = '',
+  ) => {
+    const nowIso = new Date().toISOString();
+    await db.entries.put({
+      id: createId(),
+      habitId: habit.id,
+      dateKey,
+      kind: 'measure',
+      value,
+      note,
+      occurredAt: nowIso,
+      updatedAt: nowIso,
+      deletedAt: null,
+    });
+    await reloadFromDb();
+  };
+
+  const handleDeleteHabit = async (habit: Habit) => {
+    const nowIso = new Date().toISOString();
+    await db.habits.put({ ...habit, deletedAt: nowIso, updatedAt: nowIso });
+    await reloadFromDb();
+    showToast(t('toastDeleted', { name: habit.name }));
+  };
+
+  const addProgressEntry = async (
+    habit: Habit,
+    dateKey: string,
+    value: number,
+    note = '',
+  ) => {
+    const nowIso = new Date().toISOString();
+    const entry: HabitEntry = {
+      id: createId(),
+      habitId: habit.id,
+      dateKey,
+      kind: 'progress',
+      value,
+      note,
+      occurredAt: nowIso,
+      updatedAt: nowIso,
+      deletedAt: null,
+    };
+    await db.entries.put(entry);
+    await reloadFromDb();
+  };
+
+  const toggleDayProgress = async (habit: Habit, dateKey: string) => {
+    if (
+      habit.type === 'quit' ||
+      habit.type === 'mood' ||
+      habit.type === 'weight' ||
+      habit.type === 'task'
+    ) {
+      return;
+    }
+    const nowIso = new Date().toISOString();
+    const dayEntries = entries.filter(
+      (e) => !e.deletedAt && e.habitId === habit.id && e.dateKey === dateKey && e.kind === 'progress',
+    );
+    const currentTotal = dayEntries.reduce((s, e) => s + e.value, 0);
+
+    if (habit.type === 'count' && habit.target <= 1) {
+      if (currentTotal >= 1) {
+        await db.entries.bulkPut(
+          dayEntries.map((e) => ({ ...e, deletedAt: nowIso, updatedAt: nowIso })),
+        );
+      } else {
+        await addProgressEntry(habit, dateKey, 1);
+      }
+      await reloadFromDb();
+      return;
+    }
+
+    if (habit.type === 'count') {
+      await addProgressEntry(habit, dateKey, 1);
+      return;
+    }
+
+    if (currentTotal >= Math.max(1, habit.target)) {
+      await db.entries.bulkPut(
+        dayEntries.map((e) => ({ ...e, deletedAt: nowIso, updatedAt: nowIso })),
+      );
+      await reloadFromDb();
+    } else {
+      await addProgressEntry(habit, dateKey, Math.min(30, Math.max(1, habit.target)));
+    }
+  };
+
+  const handleQuickAction = async (habit: Habit) => {
+    if (habit.type === 'quit') {
+      if (selectedDateKey !== todayKey) {
+        showToast(t('quitResetTodayOnly'));
+        return;
+      }
+      setQuitResetHabitId(habit.id);
+      return;
+    }
+
+    if (selectedDateKey > todayKey) {
+      showToast(t('cannotLogFuture'));
+      return;
+    }
+
+    if (habit.type === 'count') {
+      await toggleDayProgress(habit, selectedDateKey);
+      return;
+    }
+    if (habit.type === 'timer') {
+      if (activeTimer?.startedAtMs && activeTimer.habitId === habit.id && selectedDateKey === todayKey) {
+        setTimerDrawerOpen(true);
+        return;
+      }
+      setTimerQuickHabitId(habit.id);
+      return;
+    }
+    if (habit.type === 'mood') {
+      setMoodHabitId(habit.id);
+      return;
+    }
+    if (habit.type === 'weight') {
+      setWeightHabitId(habit.id);
+    }
+  };
+
+  const handleConfirmQuitReset = async (habit: Habit, elapsedSeconds: number, note: string) => {
+    const nowIso = new Date().toISOString();
+    const resetEntry: HabitEntry = {
+      id: createId(),
+      habitId: habit.id,
+      dateKey: todayKey,
+      kind: 'reset',
+      value: elapsedSeconds,
+      note,
+      previousQuitStart: habit.quitStartedAt,
+      occurredAt: nowIso,
+      updatedAt: nowIso,
+      deletedAt: null,
+    };
+    await db.transaction('rw', db.habits, db.entries, async () => {
+      await db.entries.put(resetEntry);
+      await db.habits.put({ ...habit, quitStartedAt: nowIso, updatedAt: nowIso });
+    });
+    await reloadFromDb();
+    showToast(t('toastResetQuit', { name: habit.name }));
+  };
+
+  const handleAddNote = async (habitId: string, dateKey: string, note: string) => {
+    const nowIso = new Date().toISOString();
+    await db.entries.put({
+      id: createId(),
+      habitId,
+      dateKey,
+      kind: 'note',
+      value: 0,
+      note,
+      occurredAt: nowIso,
+      updatedAt: nowIso,
+      deletedAt: null,
+    });
+    await reloadFromDb();
+    showToast(t('toastSavedNote'));
+  };
+
+  const handleDeleteEntry = async (entryId: string) => {
+    const existing = entries.find((e) => e.id === entryId);
+    if (!existing) return;
+    const nowIso = new Date().toISOString();
+    await db.entries.put({ ...existing, deletedAt: nowIso, updatedAt: nowIso });
+    await reloadFromDb();
+  };
+
+  const handleExportJson = async () => {
+    const payload = await exportBackupPayload();
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `habits-backup-${formatDateKey(new Date())}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast(t('toastExported'));
+  };
+
+  const handleImportJsonFile = async (file: File) => {
+    try {
+      const text = await file.text();
+      const res = await importBackupJsonText(text);
+      await reloadFromDb();
+      showToast(t('toastImported', { habits: res.mergedHabits, entries: res.mergedEntries }));
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : t('toastImportErr'));
+    }
+  };
+
+  const detailHabit = habits.find((h) => h.id === detailHabitId) || null;
+  const timerQuickHabit = habits.find((h) => h.id === timerQuickHabitId) || null;
+  const quitResetHabit = habits.find((h) => h.id === quitResetHabitId) || null;
+  const moodHabit = habits.find((h) => h.id === moodHabitId) || null;
+  const weightHabit = habits.find((h) => h.id === weightHabitId) || null;
+
+  const moodCurrentValue = moodHabit
+    ? buildMeasureByDate(entries, moodHabit.id).get(selectedDateKey)
+    : undefined;
+  const weightLastValue = weightHabit
+    ? getLatestMeasureOnOrBefore(buildMeasureByDate(entries, weightHabit.id), selectedDateKey)?.value
+    : undefined;
+
+  const timerQuickCurrentVal = timerQuickHabit
+    ? entries
+        .filter(
+          (e) =>
+            !e.deletedAt &&
+            e.habitId === timerQuickHabit.id &&
+            e.dateKey === selectedDateKey &&
+            e.kind === 'progress',
+        )
+        .reduce((s, e) => s + e.value, 0)
+    : 0;
+
+  return (
+    <I18nContext.Provider value={{ lang: settings.language, t }}>
+      {!ready ? (
+        <div className="min-h-screen flex items-center justify-center bg-[var(--bg-app)] text-[var(--text-muted)] text-xs">
+          {t('loadingOffline')}
+        </div>
+      ) : (
+        <div className="min-h-screen bg-[var(--bg-app)] text-[var(--text-primary)] flex flex-col lg:flex-row">
+          {/* Desktop Left Sidebar */}
+          <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 lg:border-r lg:border-[var(--border-subtle)] lg:bg-[var(--bg-inset)] lg:sticky lg:top-0 lg:h-screen p-4 justify-between">
+            <div className="space-y-6">
+              <div className="flex items-center justify-between px-2 pt-1">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-xl bg-[var(--pill-bg)] text-[var(--pill-fg)] flex items-center justify-center font-bold text-sm">
+                    H
+                  </div>
+                  <div>
+                    <div className="text-sm font-semibold leading-none">{t('appTitle')}</div>
+                    <div className="text-[11px] text-[var(--text-muted)] mt-1">
+                      {t('monochromeSubtitle')}
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setTimerDrawerOpen(true)}
+                  title={t('openTimer')}
+                  className="h-8 w-8 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center justify-center cursor-pointer hover:border-[var(--border-strong)] relative"
+                >
+                  <Timer className="w-4 h-4" />
+                  {activeTimer?.startedAtMs ? (
+                    <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-[var(--pill-bg)] animate-ping" />
+                  ) : null}
+                </button>
+              </div>
+
+              <nav className="space-y-1">
+                {(
+                  [
+                    { id: 'habits', label: t('navHabits'), icon: CheckSquare },
+                    { id: 'calendar', label: t('navMonthly'), icon: Calendar },
+                    { id: 'stats', label: t('navStats'), icon: BarChart2 },
+                    { id: 'journal', label: t('navJournal'), icon: FileText },
+                    { id: 'settings', label: t('navSettings'), icon: SlidersHorizontal },
+                  ] as const
+                ).map((item) => {
+                  const Icon = item.icon;
+                  const active = activeTab === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        setNewHabitOpen(false);
+                        setActiveTab(item.id);
+                      }}
+                      className={cn(
+                        'w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium transition-colors cursor-pointer',
+                        active && !newHabitOpen
+                          ? 'bg-[var(--pill-bg)] text-[var(--pill-fg)] font-semibold'
+                          : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]',
+                      )}
+                    >
+                      <Icon className="w-4 h-4 shrink-0" />
+                      <span>{item.label}</span>
+                    </button>
+                  );
+                })}
+              </nav>
+            </div>
+
+            <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 space-y-2">
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="text-[var(--text-muted)]">{t('sidebarNasStatus')}</span>
+                <span className="text-[var(--text-secondary)] font-medium">
+                  {syncStatus.state === 'syncing'
+                    ? t('sidebarSyncing')
+                    : syncStatus.lastSyncedAt
+                      ? t('sidebarSynced')
+                      : t('sidebarOffline')}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleManualSync(false)}
+                className="w-full h-8 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-xs font-medium flex items-center justify-center gap-1.5 hover:border-[var(--border-strong)] cursor-pointer"
+              >
+                <RefreshCw
+                  className={cn('w-3.5 h-3.5', syncStatus.state === 'syncing' && 'animate-spin')}
+                />
+                {t('sidebarSyncBtn')}
+              </button>
+            </div>
+          </aside>
+
+          {/* Main Content Container */}
+          <main className="flex-1 w-full max-w-md lg:max-w-5xl mx-auto px-3.5 sm:px-6 pt-1">
+            {newHabitOpen ? (
+              <NewHabitPage
+                onBack={() => setNewHabitOpen(false)}
+                onPickSuggestion={(draft) => {
+                  setFormInitial(draft);
+                  setEditingHabit(null);
+                  setFormOpen(true);
+                }}
+                onCustomHabit={(prefillName) => {
+                  setFormInitial(
+                    prefillName
+                      ? {
+                          name: prefillName,
+                          type: 'count',
+                          section: 'daily',
+                          target: 1,
+                          unit: settings.language === 'vi' ? 'lần' : 'times',
+                          weeklyDays: [0, 1, 2, 3, 4, 5, 6],
+                        }
+                      : null,
+                  );
+                  setEditingHabit(null);
+                  setFormOpen(true);
+                }}
+              />
+            ) : activeTab === 'habits' ? (
+              <HabitsView
+                habits={habits}
+                entries={entries}
+                settings={settings}
+                selectedDateKey={selectedDateKey}
+                todayKey={todayKey}
+                nowMs={nowMs}
+                activeTimer={activeTimer}
+                syncStatus={syncStatus}
+                onSelectDateKey={setSelectedDateKey}
+                onUpdateSettings={handleUpdateSettings}
+                onOpenStats={() => setActiveTab('stats')}
+                onOpenTimer={() => setTimerDrawerOpen(true)}
+                onCreateTask={() => {
+                  setTaskDefaultDueKey(selectedDateKey);
+                  setEditingTask(null);
+                  setTaskFormOpen(true);
+                }}
+                onOpenNewHabit={() => setNewHabitOpen(true)}
+                onToggleTask={(task) => handleToggleTask(task, selectedDateKey)}
+                onEditTask={(task) => {
+                  setEditingTask(task);
+                  setTaskFormOpen(true);
+                }}
+                onSelectHabit={(h) => setDetailHabitId(h.id)}
+                onQuickAction={handleQuickAction}
+                onManualSync={() => handleManualSync(false)}
+              />
+            ) : activeTab === 'journal' ? (
+              <JournalView
+                habits={habits}
+                entries={entries}
+                todayKey={todayKey}
+                onAddNote={handleAddNote}
+                onDeleteEntry={handleDeleteEntry}
+              />
+            ) : activeTab === 'calendar' ? (
+              <MonthlyView
+                habits={habits}
+                entries={entries}
+                todayKey={todayKey}
+                onEditTask={(task) => {
+                  setEditingTask(task);
+                  setTaskFormOpen(true);
+                }}
+                onToggleTask={(task, dk) => handleToggleTask(task, dk)}
+                onAddTask={(dk) => {
+                  setTaskDefaultDueKey(dk);
+                  setEditingTask(null);
+                  setTaskFormOpen(true);
+                }}
+              />
+            ) : activeTab === 'stats' ? (
+              <StatsView
+                habits={habits}
+                entries={entries}
+                todayKey={todayKey}
+                onBack={() => setActiveTab('habits')}
+                onSelectHabit={(h) => setDetailHabitId(h.id)}
+                onCellQuickToggle={toggleDayProgress}
+                onShowToast={showToast}
+              />
+            ) : (
+              <SettingsView
+                settings={settings}
+                syncStatus={syncStatus}
+                habitCount={habits.filter((h) => !h.deletedAt).length}
+                entryCount={entries.filter((e) => !e.deletedAt).length}
+                onUpdateSettings={handleUpdateSettings}
+                onManualSync={handleManualSync}
+                onExportJson={handleExportJson}
+                onImportJsonFile={handleImportJsonFile}
+                onClearAllData={async () => {
+                  await clearAllLocalData(true);
+                  await reloadFromDb();
+                  showToast(t('toastCleared'));
+                }}
+                onRestoreDemoData={async () => {
+                  await restoreDemoData();
+                  await reloadFromDb();
+                  showToast(t('toastRestored'));
+                }}
+              />
+            )}
+          </main>
+
+          {/* Mobile Bottom 4-Icon Navigation Bar */}
+          <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 border-t border-[var(--border-subtle)]/70 bg-[var(--bg-app)]/95 backdrop-blur-md">
+            <div className="max-w-md mx-auto grid grid-cols-4 h-16">
+              {(
+                [
+                  { id: 'habits', label: t('habits'), icon: CheckSquare },
+                  { id: 'journal', label: t('journalTitle'), icon: FileText },
+                  { id: 'calendar', label: t('calendarTitle'), icon: Calendar },
+                  { id: 'settings', label: t('settingsTitle'), icon: SlidersHorizontal },
+                ] as const
+              ).map((item) => {
+                const Icon = item.icon;
+                const active =
+                  activeTab === item.id || (item.id === 'habits' && activeTab === 'stats');
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    aria-label={item.label}
+                    onClick={() => {
+                      setNewHabitOpen(false);
+                      setActiveTab(item.id);
+                    }}
+                    className={cn(
+                      'flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer',
+                      active ? 'text-[var(--text-primary)]' : 'text-[var(--text-muted)]',
+                    )}
+                  >
+                    <Icon className={cn('w-5 h-5', active && 'stroke-[2.4]')} />
+                  </button>
+                );
+              })}
+            </div>
+          </nav>
+
+          {/* Modals & Drawers */}
+          <HabitFormModal
+            open={formOpen}
+            editingHabit={editingHabit}
+            initialValues={formInitial}
+            onClose={() => {
+              setFormOpen(false);
+              setEditingHabit(null);
+              setFormInitial(null);
+            }}
+            onSave={async (values, existingId) => {
+              await handleSaveHabit(values, existingId);
+              if (newHabitOpen) {
+                setNewHabitOpen(false);
+                setActiveTab('habits');
+              }
+            }}
+            onDelete={handleDeleteHabit}
+          />
+
+          <TaskFormModal
+            open={taskFormOpen}
+            editingTask={editingTask}
+            defaultDueDateKey={taskDefaultDueKey}
+            onClose={() => {
+              setTaskFormOpen(false);
+              setEditingTask(null);
+            }}
+            onSave={handleSaveTask}
+            onDelete={handleDeleteHabit}
+          />
+
+          <MoodPickerModal
+            habit={moodHabit}
+            selectedDateKey={selectedDateKey}
+            currentValue={moodCurrentValue}
+            onClose={() => setMoodHabitId(null)}
+            onSave={(h, val, note) => addMeasureEntry(h, selectedDateKey, val, note)}
+          />
+
+          <WeightLogModal
+            habit={weightHabit}
+            selectedDateKey={selectedDateKey}
+            lastValue={weightLastValue}
+            onClose={() => setWeightHabitId(null)}
+            onSave={(h, kg, note) => addMeasureEntry(h, selectedDateKey, kg, note)}
+          />
+
+          <HabitDetailSheet
+            habit={detailHabit}
+            entries={entries}
+            todayKey={todayKey}
+            nowMs={nowMs}
+            onClose={() => setDetailHabitId(null)}
+            onEditHabit={(h) => {
+              setEditingHabit(h);
+              setFormOpen(true);
+            }}
+            onToggleOrAdjustDay={toggleDayProgress}
+            onAddNote={(h, dk, note) => handleAddNote(h.id, dk, note)}
+            onDeleteEntry={handleDeleteEntry}
+          />
+
+          <TimerQuickModal
+            habit={timerQuickHabit}
+            selectedDateKey={selectedDateKey}
+            currentValue={timerQuickCurrentVal}
+            onClose={() => setTimerQuickHabitId(null)}
+            onLogMinutes={(h, mins, note) => addProgressEntry(h, selectedDateKey, mins, note)}
+            onStartTimer={(h) => {
+              handleUpdateTimer({
+                habitId: h.id,
+                mode: 'stopwatch',
+                targetSeconds: Math.max(1, h.target) * 60,
+                startedAtMs: Date.now(),
+                accumulatedSeconds: 0,
+              });
+              setTimerDrawerOpen(true);
+            }}
+          />
+
+          <QuitResetModal
+            habit={quitResetHabit}
+            nowMs={nowMs}
+            onClose={() => setQuitResetHabitId(null)}
+            onConfirmReset={handleConfirmQuitReset}
+          />
+
+          <TimerDrawer
+            open={timerDrawerOpen}
+            habits={habits}
+            timer={activeTimer}
+            onClose={() => setTimerDrawerOpen(false)}
+            onUpdateTimer={handleUpdateTimer}
+            onCommitMinutes={async (habitId, mins, note) => {
+              const h = habits.find((item) => item.id === habitId);
+              if (!h) return;
+              await addProgressEntry(h, todayKey, mins, note);
+              showToast(
+                t('toastTimerCommitted', {
+                  mins,
+                  unit: displayUnit(h.unit, settings.language),
+                  name: h.name,
+                }),
+              );
+            }}
+          />
+
+          {/* Toast Notification */}
+          {toast ? (
+            <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 rounded-full border border-[var(--border-strong)] bg-[var(--pill-bg)] text-[var(--pill-fg)] px-4 py-2 text-xs font-semibold shadow-xl">
+              {toast}
+            </div>
+          ) : null}
+        </div>
+      )}
+    </I18nContext.Provider>
+  );
+}
+export default App;

@@ -1,0 +1,39 @@
+# Dependencies
+node_modules/
+
+# Build & Cache
+dist/
+.next/
+build/
+.vite/
+.cache/
+
+# Environment & Secrets
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+*firebase*.json
+*serviceAccount*.json
+*credentials*.json
+
+# Local Database & Logs
+data/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Android / Capacitor build artifacts
+android/.gradle/
+android/build/
+android/app/build/
+android/capacitor-cordova-android-plugins/build/
+android/local.properties
+*.jks
+*.keystore

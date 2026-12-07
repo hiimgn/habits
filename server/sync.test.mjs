@@ -1,0 +1,170 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { createHabitsServer } from './index.mjs';
+
+function makeTempDbPath(name) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'habits-sync-test-'));
+  return { dir, dbPath: path.join(dir, `${name}.sqlite`) };
+}
+
+test('health endpoint reports server ok and optional PIN requirement', async () => {
+  const { dir, dbPath } = makeTempDbPath('health');
+  const srv = createHabitsServer({ port: 0, host: '127.0.0.1', dbPath, syncPin: '' });
+  const { port } = await srv.start();
+
+  try {
+    const res = await fetch(`http://127.0.0.1:${port}/api/health`);
+    assert.equal(res.status, 200);
+    const json = await res.json();
+    assert.equal(json.ok, true);
+    assert.equal(json.pinRequired, false);
+  } finally {
+    await srv.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('two-way sync merges offline phone and PC entries without overwriting and respects sinceSeq', async () => {
+  const { dir, dbPath } = makeTempDbPath('merge');
+  const srv = createHabitsServer({ port: 0, host: '127.0.0.1', dbPath, syncPin: '' });
+  const { port } = await srv.start();
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  try {
+    const habit = {
+      id: 'h-study',
+      name: 'Học bài',
+      type: 'timer',
+      section: 'daily',
+      target: 90,
+      unit: 'min',
+      weeklyDays: [0, 1, 2, 3, 4, 5, 6],
+      quitStartedAt: null,
+      sortOrder: 0,
+      archived: false,
+      createdAt: '2026-12-01T08:00:00.000Z',
+      updatedAt: '2026-12-01T08:00:00.000Z',
+      deletedAt: null,
+    };
+
+    const phoneEntry = {
+      id: 'e-phone-30',
+      habitId: 'h-study',
+      dateKey: '2026-12-06',
+      kind: 'progress',
+      value: 30,
+      note: 'Học sáng trên giảng đường',
+      occurredAt: '2026-12-06T09:00:00.000Z',
+      updatedAt: '2026-12-06T09:00:00.000Z',
+      deletedAt: null,
+    };
+
+    const pcEntry = {
+      id: 'e-pc-60',
+      habitId: 'h-study',
+      dateKey: '2026-12-06',
+      kind: 'progress',
+      value: 60,
+      note: 'Ôn bài buổi tối trên laptop',
+      occurredAt: '2026-12-06T20:00:00.000Z',
+      updatedAt: '2026-12-06T20:00:00.000Z',
+      deletedAt: null,
+    };
+
+    // Phone syncs first while PC is still offline.
+    const r1 = await fetch(`${baseUrl}/api/sync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sinceSeq: 0, habits: [habit], entries: [phoneEntry] }),
+    });
+    assert.equal(r1.status, 200);
+    const d1 = await r1.json();
+    assert.equal(d1.serverSeq, 2);
+    assert.equal(d1.habits.length, 1);
+    assert.equal(d1.entries.length, 1);
+
+    // PC syncs later from sinceSeq: 0 with its own offline entry.
+    const r2 = await fetch(`${baseUrl}/api/sync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sinceSeq: 0, habits: [], entries: [pcEntry] }),
+    });
+    assert.equal(r2.status, 200);
+    const d2 = await r2.json();
+    assert.equal(d2.serverSeq, 3);
+    assert.equal(d2.entries.length, 2);
+    const totalMinutes = d2.entries.reduce((sum, e) => sum + e.value, 0);
+    assert.equal(totalMinutes, 90);
+
+    // Phone syncs incrementally using sinceSeq: 2 -> receives only pcEntry.
+    const r3 = await fetch(`${baseUrl}/api/sync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sinceSeq: d1.serverSeq, habits: [], entries: [] }),
+    });
+    const d3 = await r3.json();
+    assert.equal(d3.habits.length, 0);
+    assert.equal(d3.entries.length, 1);
+    assert.equal(d3.entries[0].id, 'e-pc-60');
+
+    // Soft-delete propagates cleanly when updatedAt is newer.
+    const deletedHabit = {
+      ...habit,
+      updatedAt: '2026-12-06T21:00:00.000Z',
+      deletedAt: '2026-12-06T21:00:00.000Z',
+    };
+    const r4 = await fetch(`${baseUrl}/api/sync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sinceSeq: d3.serverSeq, habits: [deletedHabit], entries: [] }),
+    });
+    const d4 = await r4.json();
+    assert.equal(d4.habits.length, 1);
+    assert.equal(d4.habits[0].deletedAt, '2026-12-06T21:00:00.000Z');
+  } finally {
+    await srv.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('SYNC_PIN blocks unauthorized LAN clients with 401 and allows matching header', async () => {
+  const { dir, dbPath } = makeTempDbPath('pin');
+  const srv = createHabitsServer({ port: 0, host: '127.0.0.1', dbPath, syncPin: '1606' });
+  const { port } = await srv.start();
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  try {
+    const health = await (await fetch(`${baseUrl}/api/health`)).json();
+    assert.equal(health.pinRequired, true);
+    assert.equal(health.pinValid, false);
+
+    const noPinRes = await fetch(`${baseUrl}/api/sync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sinceSeq: 0, habits: [], entries: [] }),
+    });
+    assert.equal(noPinRes.status, 401);
+
+    const wrongPinRes = await fetch(`${baseUrl}/api/sync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-sync-pin': '9999' },
+      body: JSON.stringify({ sinceSeq: 0, habits: [], entries: [] }),
+    });
+    assert.equal(wrongPinRes.status, 401);
+
+    const goodPinRes = await fetch(`${baseUrl}/api/sync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-sync-pin': '1606' },
+      body: JSON.stringify({ sinceSeq: 0, habits: [], entries: [] }),
+    });
+    assert.equal(goodPinRes.status, 200);
+    const data = await goodPinRes.json();
+    assert.equal(data.ok, true);
+  } finally {
+    await srv.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

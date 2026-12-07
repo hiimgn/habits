@@ -1,0 +1,18 @@
+services:
+  habits:
+    build: .
+    container_name: habits-sync
+    restart: unless-stopped
+    ports:
+      - "1606:1606"
+    environment:
+      - PORT=1606
+      - DB_PATH=/data/habits.sqlite
+      - TZ=Asia/Ho_Chi_Minh
+      # Đặt mã PIN nếu muốn chặn người lạ trong cùng Wi-Fi KTX (ví dụ: 1606)
+      - SYNC_PIN=
+    volumes:
+      # Trên OpenMediaVault (OMV), thay ./data bằng đường dẫn thật trên ổ Data của bạn
+      # (giống cách cấu hình Immich để lịch backup sang ổ Backup tự động sao lưu file habits.sqlite):
+      # Ví dụ: /srv/dev-disk-by-uuid-XXXXXXXX/appdata/habits:/data
+      - ./data:/data
