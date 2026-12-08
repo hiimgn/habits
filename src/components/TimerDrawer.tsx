@@ -135,7 +135,7 @@ export function TimerDrawer({
                   onUpdateTimer({ ...timer, habitId: nextId });
                 }
               }}
-              className="w-full h-10 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-inset)] px-3 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--border-strong)]"
+              className="w-full h-10 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-inset)] px-4 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--border-strong)]"
             >
               {eligibleHabits.map((h) => (
                 <option key={h.id} value={h.id}>
@@ -146,13 +146,13 @@ export function TimerDrawer({
           </div>
 
           {/* Mode Tabs */}
-          <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-[var(--bg-inset)] p-1 border border-[var(--border-subtle)]">
+          <div className="grid grid-cols-2 gap-1.5 rounded-full bg-[var(--bg-inset)] p-1 border border-[var(--border-subtle)]">
             <button
               type="button"
               disabled={isRunning}
               onClick={() => handleModeOrPreset('stopwatch', Math.round(targetSeconds / 60))}
               className={cn(
-                'h-8 rounded-lg text-xs font-semibold cursor-pointer transition-colors',
+                'h-8 rounded-full text-xs font-semibold cursor-pointer transition-colors',
                 activeMode === 'stopwatch'
                   ? 'bg-[var(--pill-bg)] text-[var(--pill-fg)]'
                   : 'text-[var(--text-secondary)]',
@@ -165,7 +165,7 @@ export function TimerDrawer({
               disabled={isRunning}
               onClick={() => handleModeOrPreset('countdown', Math.round(targetSeconds / 60) || 25)}
               className={cn(
-                'h-8 rounded-lg text-xs font-semibold cursor-pointer transition-colors',
+                'h-8 rounded-full text-xs font-semibold cursor-pointer transition-colors',
                 activeMode === 'countdown'
                   ? 'bg-[var(--pill-bg)] text-[var(--pill-fg)]'
                   : 'text-[var(--text-secondary)]',
@@ -184,7 +184,7 @@ export function TimerDrawer({
                   disabled={isRunning}
                   onClick={() => handleModeOrPreset('countdown', m)}
                   className={cn(
-                    'h-8 rounded-lg border text-xs font-medium cursor-pointer transition-colors',
+                    'h-8 rounded-full border text-xs font-medium cursor-pointer transition-colors',
                     targetSeconds === m * 60
                       ? 'border-[var(--text-primary)] bg-[var(--bg-surface-2)] text-[var(--text-primary)]'
                       : 'border-[var(--border-subtle)] text-[var(--text-muted)]',

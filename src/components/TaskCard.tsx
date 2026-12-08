@@ -29,7 +29,7 @@ export function TaskCard({ task, done, todayKey, onEdit, onToggle }: TaskCardPro
   }
 
   return (
-    <div className="rounded-[20px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2.5 flex items-center justify-between gap-2">
+    <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)]/80 transition-colors px-3.5 py-2.5 flex items-center justify-between gap-2">
       <button
         type="button"
         onClick={() => onEdit(task)}
@@ -37,7 +37,7 @@ export function TaskCard({ task, done, todayKey, onEdit, onToggle }: TaskCardPro
       >
         <span
           className={cn(
-            'inline-flex items-center rounded-xl px-3.5 py-2 text-[14px] font-semibold leading-none tracking-[-0.01em] truncate max-w-[190px] sm:max-w-[260px] transition-opacity group-hover:opacity-90',
+            'inline-flex items-center rounded-full px-3.5 py-1.5 text-[13px] font-semibold leading-none tracking-[-0.01em] truncate max-w-[190px] sm:max-w-[260px] transition-opacity group-hover:opacity-90',
             done
               ? 'bg-[var(--bg-surface-2)] text-[var(--text-muted)] line-through'
               : 'bg-[var(--pill-bg)] text-[var(--pill-fg)]',
@@ -64,7 +64,7 @@ export function TaskCard({ task, done, todayKey, onEdit, onToggle }: TaskCardPro
           onClick={() => onToggle(task)}
           aria-label={t('markTaskDoneAria', { name: task.name })}
           className={cn(
-            'w-11 h-11 rounded-xl flex items-center justify-center shrink-0 transition-all active:scale-95 cursor-pointer',
+            'w-11 h-11 rounded-full flex items-center justify-center shrink-0 transition-all active:scale-95 cursor-pointer',
             done
               ? 'bg-[var(--pill-bg)] text-[var(--pill-fg)] border border-[var(--pill-bg)]'
               : 'bg-[var(--bg-surface-2)] text-[var(--text-muted)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)]',

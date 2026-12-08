@@ -1031,27 +1031,27 @@ export function HabitDetailSheet({
   return (
     <div className="pb-24 lg:pb-10">
       {/* Top Header Bar */}
-      <header className="flex items-center justify-between gap-2 pt-2 pb-3 relative">
+      <header className="flex items-center justify-between gap-2 pt-2 pb-3 lg:pb-4 lg:mb-4 lg:border-b lg:border-[var(--border-subtle)] relative">
         <button
           type="button"
           onClick={onClose}
           aria-label={t('back')}
-          className="h-10 w-10 rounded-xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer shrink-0"
+          className="h-10 w-10 lg:h-9 lg:w-9 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer shrink-0 transition-colors"
         >
-          <ChevronLeft className="w-5 h-5" />
+          <ChevronLeft className="w-5 h-5 lg:w-4 lg:h-4" />
         </button>
 
-        <h1 className="text-[17px] font-semibold tracking-[-0.01em] truncate text-center px-2">
+        <h1 className="text-[17px] lg:text-xl font-semibold tracking-[-0.01em] truncate text-center px-2">
           {habit.name}
         </h1>
 
-        <div className="relative flex items-center rounded-xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] p-0.5 shrink-0">
+        <div className="relative flex items-center rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] p-0.5 shrink-0">
           <button
             type="button"
             onClick={() => onEditHabit(habit)}
             title={t('editHabitTitle')}
             aria-label={t('editHabitTitle')}
-            className="h-9 w-9 rounded-lg flex items-center justify-center text-[var(--text-primary)] hover:bg-[var(--bg-surface)] cursor-pointer"
+            className="h-9 w-9 lg:h-8 lg:w-8 rounded-full flex items-center justify-center text-[var(--text-primary)] hover:bg-[var(--bg-surface)] cursor-pointer transition-colors"
           >
             <Flag className="w-4 h-4" />
           </button>
@@ -1063,7 +1063,7 @@ export function HabitDetailSheet({
             }}
             title={t('detailMoreActions')}
             aria-label={t('detailMoreActions')}
-            className="h-9 w-9 rounded-lg flex items-center justify-center text-[var(--text-primary)] hover:bg-[var(--bg-surface)] cursor-pointer"
+            className="h-9 w-9 lg:h-8 lg:w-8 rounded-full flex items-center justify-center text-[var(--text-primary)] hover:bg-[var(--bg-surface)] cursor-pointer transition-colors"
           >
             <MoreHorizontal className="w-4 h-4" />
           </button>
@@ -1084,7 +1084,7 @@ export function HabitDetailSheet({
                     setMenuOpen(false);
                     onEditHabit(habit);
                   }}
-                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)] cursor-pointer"
+                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-full text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)] cursor-pointer"
                 >
                   <Pencil className="w-3.5 h-3.5" />
                   <span>{t('editHabitTitle')}</span>
@@ -1093,13 +1093,13 @@ export function HabitDetailSheet({
                   <button
                     type="button"
                     onClick={() => setConfirmDeleteHabit(true)}
-                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)] cursor-pointer"
+                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-full text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)] cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     <span>{t('detailDeleteHabit')}</span>
                   </button>
                 ) : (
-                  <div className="p-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] space-y-2">
+                  <div className="p-2.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] space-y-2">
                     <div className="text-[11px] text-[var(--text-secondary)]">
                       {t('detailDeleteConfirm', { name: habit.name })}
                     </div>
@@ -1133,8 +1133,8 @@ export function HabitDetailSheet({
         </div>
       </header>
 
-      {/* 3-Tab Subheader (Theo dõi | Thống kê | Lịch sử hoạt động) */}
-      <div className="grid grid-cols-3 border-b border-[var(--border-subtle)] mb-4">
+      {/* 3-Tab Subheader (Mobile underline tabs / Desktop shadcn pill segmented control) */}
+      <div className="grid grid-cols-3 border-b border-[var(--border-subtle)] mb-4 lg:inline-grid lg:grid-cols-3 lg:border lg:rounded-full lg:bg-[var(--bg-surface-2)] lg:p-1 lg:gap-1 lg:mb-6">
         {(
           [
             { id: 'track', label: t('detailTabTrack') },
@@ -1149,15 +1149,15 @@ export function HabitDetailSheet({
               type="button"
               onClick={() => setActiveTab(tab.id)}
               className={cn(
-                'relative py-2.5 text-xs sm:text-[13px] font-medium transition-colors cursor-pointer truncate px-1',
+                'relative py-2.5 lg:py-1.5 lg:px-4 lg:rounded-full text-xs sm:text-[13px] font-medium transition-colors cursor-pointer truncate px-1',
                 active
-                  ? 'text-[var(--text-primary)] font-semibold'
+                  ? 'text-[var(--text-primary)] font-semibold lg:bg-[var(--bg-surface-elevated)] lg:shadow-2xs'
                   : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]',
               )}
             >
               {tab.label}
               {active ? (
-                <span className="absolute inset-x-3 bottom-0 h-[2px] rounded-full bg-[var(--text-primary)]" />
+                <span className="lg:hidden absolute inset-x-3 bottom-0 h-[2px] rounded-full bg-[var(--text-primary)]" />
               ) : null}
             </button>
           );
@@ -1166,7 +1166,8 @@ export function HabitDetailSheet({
 
       {/* TAB 1: TRACK (Theo dõi) */}
       {activeTab === 'track' ? (
-        <div className="space-y-4">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-start">
+          <div className="lg:col-span-5 lg:rounded-2xl lg:border lg:border-[var(--border-subtle)] lg:bg-[var(--bg-surface)] lg:p-4 space-y-4">
           {/* Compact Month Calendar with proportional segment progress bars inside tiles */}
           <div className="space-y-1.5">
             <div className="grid grid-cols-7 gap-1.5 text-center text-[10px] text-[var(--text-muted)] pb-0.5">
@@ -1286,7 +1287,7 @@ export function HabitDetailSheet({
 
           {/* Streak + Date Label + Month Shift Row */}
           <div className="flex items-center justify-between gap-2 pt-1">
-            <div className="h-10 px-3 rounded-xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] inline-flex items-center gap-1.5 text-sm font-semibold tabular-nums">
+            <div className="h-10 px-3.5 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] inline-flex items-center gap-1.5 text-sm font-semibold tabular-nums">
               {habit.type === 'quit' ? (
                 <>
                   <Ban className="w-4 h-4 text-[var(--text-secondary)]" />
@@ -1321,17 +1322,17 @@ export function HabitDetailSheet({
               type="button"
               onClick={jumpToToday}
               title={formatMonthYear(viewYear, viewMonth0, lang)}
-              className="flex-1 h-10 px-3 rounded-xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] text-sm font-semibold text-[var(--text-primary)] hover:border-[var(--border-strong)] truncate cursor-pointer"
+              className="flex-1 h-10 px-4 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] text-sm font-semibold text-[var(--text-primary)] hover:border-[var(--border-strong)] truncate cursor-pointer"
             >
               {selectedBadgeLabel}
             </button>
 
-            <div className="h-10 rounded-xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] inline-flex items-center p-0.5">
+            <div className="h-10 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] inline-flex items-center p-1 gap-0.5">
               <button
                 type="button"
                 onClick={() => shiftMonth(-1)}
                 aria-label={t('prevWeek')}
-                className="w-9 h-8 rounded-lg flex items-center justify-center hover:bg-[var(--bg-surface)] cursor-pointer"
+                className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-[var(--bg-surface)] cursor-pointer"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
@@ -1339,7 +1340,7 @@ export function HabitDetailSheet({
                 type="button"
                 onClick={jumpToToday}
                 aria-label={t('today')}
-                className="w-9 h-8 rounded-lg bg-[var(--pill-bg)] text-[var(--pill-fg)] flex items-center justify-center cursor-pointer"
+                className="w-8 h-8 rounded-full bg-[var(--pill-bg)] text-[var(--pill-fg)] flex items-center justify-center cursor-pointer"
               >
                 <Calendar className="w-4 h-4" />
               </button>
@@ -1347,12 +1348,16 @@ export function HabitDetailSheet({
                 type="button"
                 onClick={() => shiftMonth(1)}
                 aria-label={t('nextWeek')}
-                className="w-9 h-8 rounded-lg flex items-center justify-center hover:bg-[var(--bg-surface)] cursor-pointer"
+                className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-[var(--bg-surface)] cursor-pointer"
               >
                 <ChevronRight className="w-4 h-4" />
               </button>
             </div>
           </div>
+          </div>
+
+          <div className="lg:col-span-7 space-y-4">
+            <div className="lg:rounded-2xl lg:border lg:border-[var(--border-subtle)] lg:bg-[var(--bg-surface)] lg:p-5 space-y-4">
 
           {/* Center Hero Control: [ - ]   [ Square Progress Box ]   [ + ] */}
           {targetBased ? (
@@ -1465,7 +1470,7 @@ export function HabitDetailSheet({
               <button
                 type="button"
                 onClick={openInputModal}
-                className="col-span-4 h-11 rounded-2xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-xs sm:text-[13px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                className="col-span-4 h-11 lg:h-10 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-xs sm:text-[13px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Hash className="w-4 h-4 text-[var(--text-secondary)]" />
                 <span>{t('detailActionInput')}</span>
@@ -1474,7 +1479,7 @@ export function HabitDetailSheet({
               <button
                 type="button"
                 onClick={() => onOpenTimer(habit)}
-                className="col-span-4 h-11 rounded-2xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-xs sm:text-[13px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                className="col-span-4 h-11 lg:h-10 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-xs sm:text-[13px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Timer className="w-4 h-4 text-[var(--text-secondary)]" />
                 <span className="truncate">{t('detailActionTimer')}</span>
@@ -1486,7 +1491,7 @@ export function HabitDetailSheet({
                 title={t('detailActionSkip')}
                 aria-label={t('detailActionSkip')}
                 className={cn(
-                  'col-span-2 h-11 rounded-2xl border flex items-center justify-center cursor-pointer transition-colors',
+                  'col-span-2 h-11 lg:h-10 rounded-full border flex items-center justify-center cursor-pointer transition-colors',
                   selectedDaySkip
                     ? 'bg-[var(--pill-bg)] text-[var(--pill-fg)] border-[var(--pill-bg)]'
                     : 'bg-[var(--bg-surface-2)] border-[var(--border-subtle)] hover:border-[var(--border-strong)]',
@@ -1501,7 +1506,7 @@ export function HabitDetailSheet({
                 title={t('detailActionNote')}
                 aria-label={t('detailActionNote')}
                 className={cn(
-                  'col-span-2 h-11 rounded-2xl border flex items-center justify-center cursor-pointer transition-colors',
+                  'col-span-2 h-11 lg:h-10 rounded-full border flex items-center justify-center cursor-pointer transition-colors',
                   noteOpen
                     ? 'bg-[var(--pill-bg)] text-[var(--pill-fg)] border-[var(--pill-bg)]'
                     : 'bg-[var(--bg-surface-2)] border-[var(--border-subtle)] hover:border-[var(--border-strong)]',
@@ -1542,20 +1547,21 @@ export function HabitDetailSheet({
               </Button>
             </form>
           ) : null}
+            </div>
 
-          {/* Selected Day Entry Cards (2-col grid matching sample screenshot) */}
+          {/* Selected Day Entry Cards */}
           {selectedDayEntries.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-[var(--border-subtle)] p-4 text-center text-xs text-[var(--text-muted)]">
+            <div className="rounded-2xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-surface)]/50 p-4 text-center text-xs text-[var(--text-muted)]">
               {t('detailNoLogsDay')}
             </div>
           ) : (
-            <div className="grid grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3 gap-2.5">
               {selectedDayEntries.map((entry) => (
                 <button
                   key={entry.id}
                   type="button"
                   onClick={() => openEditEntry(entry)}
-                  className="rounded-2xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] px-3 py-3.5 text-center transition-colors cursor-pointer"
+                  className="rounded-2xl bg-[var(--bg-surface-2)] lg:bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] px-3 py-3.5 text-center transition-colors cursor-pointer"
                 >
                   <div className="text-[14px] font-bold tabular-nums text-[var(--text-primary)] truncate">
                     {entry.kind === 'progress'
@@ -1586,205 +1592,224 @@ export function HabitDetailSheet({
               ))}
             </div>
           )}
+          </div>
         </div>
       ) : null}
 
       {/* TAB 2: STATS (Thống kê) */}
       {activeTab === 'stats' && analytics ? (
-        <div className="space-y-4">
-          {/* 5 Period Filter Pills (Tất cả | Năm | Tháng | Tuần | Ngày) */}
-          <div className="grid grid-cols-5 gap-1.5">
-            {(
-              [
-                { id: 'all', label: t('statsPeriodAll') },
-                { id: 'year', label: t('statsPeriodYear') },
-                { id: 'month', label: t('statsPeriodMonth') },
-                { id: 'week', label: t('statsPeriodWeek') },
-                { id: 'day', label: t('statsPeriodDay') },
-              ] as Array<{ id: StatsPeriod; label: string }>
-            ).map((p) => {
-              const active = statsPeriod === p.id;
-              return (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => {
-                    setStatsPeriod(p.id);
-                    setStatsAvgUnit(AVG_CYCLE_BY_PERIOD[p.id][0]);
-                    setSelectedBarIdx(null);
-                  }}
-                  className={cn(
-                    'h-9 rounded-xl text-xs font-medium transition-colors cursor-pointer truncate px-1',
-                    active
-                      ? 'bg-[var(--pill-bg)] text-[var(--pill-fg)] font-semibold'
-                      : 'bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]',
-                  )}
-                >
-                  {p.label}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Period Label + < | Hôm nay | > Navigator */}
-          <div className="flex items-center justify-between gap-2">
-            <div className="text-[15px] font-semibold tracking-[-0.01em] truncate">
-              {analytics.periodLabel}
-            </div>
-            {statsPeriod !== 'all' ? (
-              <div className="h-9 rounded-xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] inline-flex items-center p-0.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => shiftStatsAnchor(-1)}
-                  aria-label={t('prevWeek')}
-                  className="w-8 h-7.5 rounded-lg flex items-center justify-center hover:bg-[var(--bg-surface)] cursor-pointer"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setStatsAnchorKey(todayKey);
-                    setSelectedBarIdx(null);
-                  }}
-                  className="px-2.5 h-7.5 rounded-lg bg-[var(--pill-bg)] text-[var(--pill-fg)] text-xs font-semibold cursor-pointer"
-                >
-                  {t('today')}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => shiftStatsAnchor(1)}
-                  aria-label={t('nextWeek')}
-                  className="w-8 h-7.5 rounded-lg flex items-center justify-center hover:bg-[var(--bg-surface)] cursor-pointer"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
-            ) : null}
-          </div>
-
-          {/* Monochrome Vertical Bar Chart Card */}
-          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5">
-            {selectedBarIdx !== null && analytics.bars[selectedBarIdx] ? (
-              <div className="flex items-center justify-between text-[11px] text-[var(--text-secondary)] mb-1.5 tabular-nums">
-                <span>{analytics.bars[selectedBarIdx].tooltipLabel}</span>
-                <span className="font-semibold text-[var(--text-primary)]">
-                  {formatStatNum(analytics.bars[selectedBarIdx].value)} {recordUnit}
-                </span>
-              </div>
-            ) : null}
-
-            <div className="h-32 sm:h-36 flex items-end gap-[2px] sm:gap-[3px] border-b border-[var(--border-subtle)] pt-2">
-              {analytics.bars.map((bar, idx) => {
-                const pct =
-                  analytics.maxBarVal > 0
-                    ? Math.min(100, Math.round((bar.value / analytics.maxBarVal) * 1000) / 10)
-                    : 0;
-                const isSelectedBar = selectedBarIdx === idx;
+        <div className="space-y-4 lg:space-y-5">
+          {/* Desktop combined Period Controls + Navigator */}
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+            {/* 5 Period Filter Pills (Tất cả | Năm | Tháng | Tuần | Ngày) */}
+            <div className="grid grid-cols-5 gap-1.5 lg:inline-grid lg:grid-cols-5 lg:gap-1 lg:rounded-full lg:bg-[var(--bg-surface-2)] lg:border lg:border-[var(--border-subtle)] lg:p-1">
+              {(
+                [
+                  { id: 'all', label: t('statsPeriodAll') },
+                  { id: 'year', label: t('statsPeriodYear') },
+                  { id: 'month', label: t('statsPeriodMonth') },
+                  { id: 'week', label: t('statsPeriodWeek') },
+                  { id: 'day', label: t('statsPeriodDay') },
+                ] as Array<{ id: StatsPeriod; label: string }>
+              ).map((p) => {
+                const active = statsPeriod === p.id;
                 return (
                   <button
-                    key={idx}
+                    key={p.id}
                     type="button"
-                    onClick={() => setSelectedBarIdx(isSelectedBar ? null : idx)}
-                    title={`${bar.tooltipLabel}: ${formatStatNum(bar.value)} ${recordUnit}`}
-                    className="flex-1 h-full flex items-end justify-center cursor-pointer group focus:outline-none"
-                  >
-                    {bar.value > 0 ? (
-                      <span
-                        style={{ height: `${Math.max(8, pct)}%` }}
-                        className={cn(
-                          'w-full max-w-[18px] rounded-t-[4px] transition-all',
-                          isSelectedBar
-                            ? 'bg-[var(--text-primary)] ring-1 ring-[var(--text-primary)]'
-                            : 'bg-[var(--pill-bg)] group-hover:opacity-85',
-                        )}
-                      />
-                    ) : (
-                      <span className="w-full h-0.5 bg-transparent" />
+                    onClick={() => {
+                      setStatsPeriod(p.id);
+                      setStatsAvgUnit(AVG_CYCLE_BY_PERIOD[p.id][0]);
+                      setSelectedBarIdx(null);
+                    }}
+                    className={cn(
+                      'h-9 lg:h-7 rounded-full lg:px-3 text-xs font-medium transition-colors cursor-pointer truncate px-1',
+                      active
+                        ? 'bg-[var(--pill-bg)] text-[var(--pill-fg)] lg:bg-[var(--bg-surface-elevated)] lg:text-[var(--text-primary)] font-semibold'
+                        : 'bg-[var(--bg-surface-2)] lg:bg-transparent border lg:border-0 border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]',
                     )}
+                  >
+                    {p.label}
                   </button>
                 );
               })}
             </div>
 
-            {/* X-axis Labels */}
-            <div className="flex items-start gap-[2px] sm:gap-[3px] pt-1.5">
-              {analytics.bars.map((bar, idx) => (
-                <div
-                  key={idx}
-                  className="flex-1 text-center text-[10px] leading-none text-[var(--text-muted)] tabular-nums overflow-visible whitespace-nowrap"
-                >
-                  {bar.tickText || ''}
+            {/* Period Label + < | Hôm nay | > Navigator */}
+            <div className="flex items-center justify-between lg:justify-end gap-3">
+              <div className="text-[15px] font-semibold tracking-[-0.01em] truncate">
+                {analytics.periodLabel}
+              </div>
+              {statsPeriod !== 'all' ? (
+                <div className="h-9 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] inline-flex items-center p-1 gap-0.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => shiftStatsAnchor(-1)}
+                    aria-label={t('prevWeek')}
+                    className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-[var(--bg-surface)] cursor-pointer"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStatsAnchorKey(todayKey);
+                      setSelectedBarIdx(null);
+                    }}
+                    className="px-3 h-7 rounded-full bg-[var(--pill-bg)] text-[var(--pill-fg)] text-xs font-semibold cursor-pointer"
+                  >
+                    {t('today')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => shiftStatsAnchor(1)}
+                    aria-label={t('nextWeek')}
+                    className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-[var(--bg-surface)] cursor-pointer"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
                 </div>
-              ))}
+              ) : null}
             </div>
           </div>
 
-          {/* 2-Column Summary KPI Cards (Tổng {Period} | Trung bình {Period}) */}
-          <div className="grid grid-cols-2 gap-2.5">
-            <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-4 text-center">
-              <div className="text-xs font-medium text-[var(--text-secondary)]">
-                {analytics.periodTotalLabel}
+          {/* Chart + 2 KPI Cards Split on Desktop */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 lg:gap-4 items-stretch">
+            {/* shadcn Contribution History Bar Chart Card */}
+            <div className="lg:col-span-8 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 flex flex-col justify-between">
+              <div className="flex items-center justify-between gap-2 mb-2 min-h-[20px]">
+                <span className="text-xs font-medium text-[var(--text-muted)]">
+                  {analytics.periodLabel}
+                </span>
+                {selectedBarIdx !== null && analytics.bars[selectedBarIdx] ? (
+                  <div className="flex items-center gap-2 text-xs tabular-nums">
+                    <span className="text-[var(--text-secondary)]">
+                      {analytics.bars[selectedBarIdx].tooltipLabel}
+                    </span>
+                    <span className="font-semibold text-[var(--text-primary)]">
+                      {formatStatNum(analytics.bars[selectedBarIdx].value)} {recordUnit}
+                    </span>
+                  </div>
+                ) : null}
               </div>
-              <div className="text-2xl font-bold tabular-nums mt-1.5">
-                {formatStatNum(analytics.periodTotal)}
-              </div>
-              <div className="text-xs text-[var(--text-muted)] mt-0.5">
-                {analytics.periodTotalSub}
+
+              <div>
+                <div className="h-32 sm:h-36 lg:h-48 flex items-end gap-[3px] sm:gap-1 border-b border-[var(--border-subtle)] pt-2">
+                  {analytics.bars.map((bar, idx) => {
+                    const pct =
+                      analytics.maxBarVal > 0
+                        ? Math.min(100, Math.round((bar.value / analytics.maxBarVal) * 1000) / 10)
+                        : 0;
+                    const isSelectedBar = selectedBarIdx === idx;
+                    const isPeakBar = analytics.maxBarVal > 0 && bar.value === analytics.maxBarVal;
+                    return (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => setSelectedBarIdx(isSelectedBar ? null : idx)}
+                        title={`${bar.tooltipLabel}: ${formatStatNum(bar.value)} ${recordUnit}`}
+                        className="flex-1 h-full flex items-end justify-center cursor-pointer group focus:outline-none"
+                      >
+                        {bar.value > 0 ? (
+                          <span
+                            style={{ height: `${Math.max(8, pct)}%` }}
+                            className={cn(
+                              'w-full max-w-[26px] rounded-t-md transition-all',
+                              isSelectedBar
+                                ? 'bg-[var(--pill-bg)] ring-1 ring-[var(--text-primary)]'
+                                : selectedBarIdx === null && isPeakBar
+                                  ? 'bg-[var(--pill-bg)] group-hover:opacity-90'
+                                  : 'bg-gradient-to-b from-[var(--text-secondary)]/70 to-[var(--border-subtle)]/90 group-hover:from-[var(--text-primary)]/85 group-hover:to-[var(--text-secondary)]/60',
+                            )}
+                          />
+                        ) : (
+                          <span className="w-full h-0.5 bg-transparent" />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* X-axis Labels */}
+                <div className="flex items-start gap-[3px] sm:gap-1 pt-2">
+                  {analytics.bars.map((bar, idx) => (
+                    <div
+                      key={idx}
+                      className="flex-1 text-center text-[10px] leading-none text-[var(--text-muted)] tabular-nums overflow-visible whitespace-nowrap"
+                    >
+                      {bar.tickText || ''}
+                    </div>
+                  ))}
+                </div>
               </div>
             </div>
 
-            {!isMeasure && analytics.avgCycle.length > 1 ? (
-              <button
-                type="button"
-                onClick={() => {
-                  const idx = analytics.avgCycle.indexOf(analytics.activeAvgUnit);
-                  const next = analytics.avgCycle[(idx + 1) % analytics.avgCycle.length];
-                  setStatsAvgUnit(next);
-                }}
-                className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)] active:scale-[0.98] transition-all px-3.5 py-4 text-center cursor-pointer flex flex-col items-center justify-center"
-              >
+            {/* 2 Summary KPI Cards (Tổng {Period} | Trung bình {Period}) */}
+            <div className="lg:col-span-4 grid grid-cols-2 lg:grid-cols-1 gap-2.5 lg:gap-3">
+              <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-4 text-center flex flex-col items-center justify-center">
                 <div className="text-xs font-medium text-[var(--text-secondary)]">
-                  {analytics.periodAvgLabel}
+                  {analytics.periodTotalLabel}
                 </div>
-                <div className="text-2xl font-bold tabular-nums mt-1.5">
-                  {formatStatNum(analytics.periodAvg)}
+                <div className="text-2xl lg:text-3xl font-bold tabular-nums mt-1.5">
+                  {formatStatNum(analytics.periodTotal)}
                 </div>
                 <div className="text-xs text-[var(--text-muted)] mt-0.5">
-                  {analytics.periodAvgSub}
-                </div>
-                <div className="flex items-center justify-center gap-1 mt-2" aria-hidden="true">
-                  {analytics.avgCycle.map((mode) => (
-                    <span
-                      key={mode}
-                      className={cn(
-                        'w-1.5 h-1.5 rounded-full transition-colors',
-                        mode === analytics.activeAvgUnit
-                          ? 'bg-[var(--text-primary)]'
-                          : 'bg-[var(--border-strong)]/45',
-                      )}
-                    />
-                  ))}
-                </div>
-              </button>
-            ) : (
-              <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-4 text-center">
-                <div className="text-xs font-medium text-[var(--text-secondary)]">
-                  {analytics.periodAvgLabel}
-                </div>
-                <div className="text-2xl font-bold tabular-nums mt-1.5">
-                  {formatStatNum(analytics.periodAvg)}
-                </div>
-                <div className="text-xs text-[var(--text-muted)] mt-0.5">
-                  {analytics.periodAvgSub}
+                  {analytics.periodTotalSub}
                 </div>
               </div>
-            )}
+
+              {!isMeasure && analytics.avgCycle.length > 1 ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const idx = analytics.avgCycle.indexOf(analytics.activeAvgUnit);
+                    const next = analytics.avgCycle[(idx + 1) % analytics.avgCycle.length];
+                    setStatsAvgUnit(next);
+                  }}
+                  className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)] active:scale-[0.98] transition-all px-4 py-4 text-center cursor-pointer flex flex-col items-center justify-center"
+                >
+                  <div className="text-xs font-medium text-[var(--text-secondary)]">
+                    {analytics.periodAvgLabel}
+                  </div>
+                  <div className="text-2xl lg:text-3xl font-bold tabular-nums mt-1.5">
+                    {formatStatNum(analytics.periodAvg)}
+                  </div>
+                  <div className="text-xs text-[var(--text-muted)] mt-0.5">
+                    {analytics.periodAvgSub}
+                  </div>
+                  <div className="flex items-center justify-center gap-1 mt-2" aria-hidden="true">
+                    {analytics.avgCycle.map((mode) => (
+                      <span
+                        key={mode}
+                        className={cn(
+                          'w-1.5 h-1.5 rounded-full transition-colors',
+                          mode === analytics.activeAvgUnit
+                            ? 'bg-[var(--text-primary)]'
+                            : 'bg-[var(--border-strong)]/45',
+                        )}
+                      />
+                    ))}
+                  </div>
+                </button>
+              ) : (
+                <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-4 text-center flex flex-col items-center justify-center">
+                  <div className="text-xs font-medium text-[var(--text-secondary)]">
+                    {analytics.periodAvgLabel}
+                  </div>
+                  <div className="text-2xl lg:text-3xl font-bold tabular-nums mt-1.5">
+                    {formatStatNum(analytics.periodAvg)}
+                  </div>
+                  <div className="text-xs text-[var(--text-muted)] mt-0.5">
+                    {analytics.periodAvgSub}
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
 
           {/* Section: Kỷ lục thói quen ? */}
           <div className="pt-1 space-y-3">
-            <div className="flex items-center justify-center gap-2">
+            <div className="flex items-center justify-center lg:justify-start gap-2">
               <h2 className="text-[15px] font-semibold text-[var(--text-primary)]">
                 {t('statsRecordsTitle')}
               </h2>
@@ -1799,43 +1824,51 @@ export function HabitDetailSheet({
             </div>
 
             {recordsHelpOpen ? (
-              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-3.5 py-2.5 text-xs text-[var(--text-secondary)] text-center leading-relaxed">
+              <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-4 py-2.5 text-xs text-[var(--text-secondary)] text-center lg:text-left leading-relaxed">
                 {t('statsRecordsHelp')}
               </div>
             ) : null}
 
-            {/* Longest Streak Card */}
-            <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-4 text-center">
-              <div className="text-xs font-medium text-[var(--text-secondary)]">
-                {t('statsLongestStreak')}
+            {/* Longest Streak + View All Streaks */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
+              <div className="lg:col-span-8 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-4 text-center lg:text-left lg:flex lg:items-center lg:justify-between">
+                <div>
+                  <div className="text-xs font-medium text-[var(--text-secondary)]">
+                    {t('statsLongestStreak')}
+                  </div>
+                  <div className="text-xs text-[var(--text-muted)] mt-1 tabular-nums hidden lg:block">
+                    {analytics.longestRun && bestStreak > 0
+                      ? `(${formatDateDMY(analytics.longestRun.startKey)} - ${formatDateDMY(analytics.longestRun.endKey)})`
+                      : t('statsNoStreakYet')}
+                  </div>
+                </div>
+                <div className="text-2xl font-bold tabular-nums mt-1.5 lg:mt-0">
+                  {bestStreak}{' '}
+                  <span className="text-sm font-medium text-[var(--text-secondary)]">
+                    {t('daysUnit')}
+                  </span>
+                </div>
+                <div className="text-xs text-[var(--text-muted)] mt-1 tabular-nums lg:hidden">
+                  {analytics.longestRun && bestStreak > 0
+                    ? `(${formatDateDMY(analytics.longestRun.startKey)} - ${formatDateDMY(analytics.longestRun.endKey)})`
+                    : t('statsNoStreakYet')}
+                </div>
               </div>
-              <div className="text-2xl font-bold tabular-nums mt-1.5">
-                {bestStreak}{' '}
-                <span className="text-sm font-medium text-[var(--text-secondary)]">
-                  {t('daysUnit')}
-                </span>
-              </div>
-              <div className="text-xs text-[var(--text-muted)] mt-1 tabular-nums">
-                {analytics.longestRun && bestStreak > 0
-                  ? `(${formatDateDMY(analytics.longestRun.startKey)} - ${formatDateDMY(analytics.longestRun.endKey)})`
-                  : t('statsNoStreakYet')}
-              </div>
-            </div>
 
-            {/* Full-Width View All Streaks Button */}
-            <button
-              type="button"
-              onClick={() => setAllStreaksOpen(true)}
-              className="w-full h-11 rounded-2xl bg-[var(--pill-bg)] text-[var(--pill-fg)] font-semibold text-sm flex items-center justify-center gap-2 hover:opacity-90 active:scale-[0.99] transition-all cursor-pointer"
-            >
-              <Flame className="w-4 h-4 fill-current" />
-              <span>{t('statsViewAllStreaks')}</span>
-            </button>
+              <button
+                type="button"
+                onClick={() => setAllStreaksOpen(true)}
+                className="lg:col-span-4 w-full h-11 lg:h-auto rounded-full bg-[var(--pill-bg)] text-[var(--pill-fg)] font-semibold text-sm flex items-center justify-center gap-2 hover:opacity-90 active:scale-[0.99] transition-all cursor-pointer px-5"
+              >
+                <Flame className="w-4 h-4 fill-current" />
+                <span>{t('statsViewAllStreaks')}</span>
+              </button>
+            </div>
 
             <div className="h-px bg-[var(--border-subtle)]" />
 
-            {/* 4 Stacked Record Cards (Daily / Weekly / Monthly / Yearly) */}
-            <div className="space-y-2.5">
+            {/* 4 Record Cards (4 columns on desktop, stacked on mobile) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 lg:gap-3">
               <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-4 text-center">
                 <div className="text-xs font-medium text-[var(--text-secondary)]">
                   {t('statsDailyRecord')}
@@ -1940,8 +1973,8 @@ export function HabitDetailSheet({
               </div>
             </div>
 
-            {/* 4 Peak Activity Insight Cards */}
-            <div className="space-y-2.5 pt-1">
+            {/* 4 Peak Activity Insight Cards (4 columns on desktop, stacked on mobile) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 lg:gap-3 pt-1">
               <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-4 text-center">
                 <div className="text-xs font-medium text-[var(--text-secondary)]">
                   {t('statsPeakHourTitle')}
@@ -2092,15 +2125,15 @@ export function HabitDetailSheet({
           </form>
 
           {habitEntries.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-[var(--border-subtle)] p-6 text-center text-xs text-[var(--text-muted)]">
+            <div className="rounded-xl border border-dashed border-[var(--border-subtle)] p-6 text-center text-xs text-[var(--text-muted)]">
               {t('noActivityYet')}
             </div>
           ) : (
-            <div className="space-y-2">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
               {habitEntries.map((entry) => (
                 <div
                   key={entry.id}
-                  className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs"
+                  className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs"
                 >
                   <div className="min-w-0 flex-1">
                     <div className="font-semibold flex items-center gap-2 flex-wrap">
@@ -2144,7 +2177,7 @@ export function HabitDetailSheet({
                     <button
                       type="button"
                       onClick={() => openEditEntry(entry)}
-                      className="p-1.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                      className="p-2 rounded-full text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)] cursor-pointer transition-colors"
                       title={t('detailEditEntryTitle')}
                     >
                       <Pencil className="w-3.5 h-3.5" />
@@ -2152,7 +2185,7 @@ export function HabitDetailSheet({
                     <button
                       type="button"
                       onClick={() => onDeleteEntry(entry.id)}
-                      className="p-1.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                      className="p-2 rounded-full text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)] cursor-pointer transition-colors"
                       title={t('delete')}
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -2247,7 +2280,7 @@ export function HabitDetailSheet({
             <button
               type="button"
               onClick={() => setSkipNoteOpen((v) => !v)}
-              className="flex-1 h-11 rounded-2xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] px-4 text-xs font-medium text-[var(--text-primary)] flex items-center justify-center cursor-pointer"
+              className="flex-1 h-11 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] px-4 text-xs font-medium text-[var(--text-primary)] flex items-center justify-center cursor-pointer"
             >
               {t('skipAttachJournalNote')}
             </button>
@@ -2256,7 +2289,7 @@ export function HabitDetailSheet({
               onClick={() => setSkipNoteOpen((v) => !v)}
               aria-label={t('skipAttachJournalNote')}
               className={cn(
-                'w-11 h-11 rounded-2xl border flex items-center justify-center cursor-pointer transition-colors shrink-0',
+                'w-11 h-11 rounded-full border flex items-center justify-center cursor-pointer transition-colors shrink-0',
                 skipNoteOpen
                   ? 'bg-[var(--pill-bg)] text-[var(--pill-fg)] border-[var(--pill-bg)]'
                   : 'bg-[var(--bg-surface-2)] border-[var(--border-subtle)] text-[var(--text-primary)] hover:border-[var(--border-strong)]',
@@ -2279,7 +2312,7 @@ export function HabitDetailSheet({
             <Button
               type="button"
               variant="secondary"
-              className="h-11 rounded-2xl"
+              className="h-11"
               onClick={() => setSkipModalOpen(false)}
             >
               <X className="w-4 h-4" />
@@ -2288,7 +2321,7 @@ export function HabitDetailSheet({
             <Button
               type="button"
               variant="primary"
-              className="h-11 rounded-2xl"
+              className="h-11"
               onClick={() => {
                 onSkipDay(habit, selectedDateKey, skipMode, skipNote);
                 setSkipModalOpen(false);
@@ -2326,7 +2359,7 @@ export function HabitDetailSheet({
                       {run.length} {t('daysUnit')}
                     </span>
                     {run.isCurrent ? (
-                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-[var(--pill-bg)] text-[var(--pill-fg)]">
+                      <span className="text-[10px] font-semibold px-2.5 py-0.5 rounded-full bg-[var(--pill-bg)] text-[var(--pill-fg)]">
                         {t('statsActiveStreakBadge')}
                       </span>
                     ) : null}
@@ -2362,7 +2395,7 @@ export function HabitDetailSheet({
               setInputAmount(String(currentValue));
             }}
             className={cn(
-              'h-9 rounded-xl text-xs font-semibold border cursor-pointer transition-colors',
+              'h-9 rounded-full text-xs font-semibold border cursor-pointer transition-colors',
               inputMode === 'set'
                 ? 'bg-[var(--pill-bg)] text-[var(--pill-fg)] border-[var(--pill-bg)]'
                 : 'bg-[var(--bg-surface-2)] text-[var(--text-secondary)] border-[var(--border-subtle)]',
@@ -2377,7 +2410,7 @@ export function HabitDetailSheet({
               setInputAmount(String(step));
             }}
             className={cn(
-              'h-9 rounded-xl text-xs font-semibold border cursor-pointer transition-colors',
+              'h-9 rounded-full text-xs font-semibold border cursor-pointer transition-colors',
               inputMode === 'add'
                 ? 'bg-[var(--pill-bg)] text-[var(--pill-fg)] border-[var(--pill-bg)]'
                 : 'bg-[var(--bg-surface-2)] text-[var(--text-secondary)] border-[var(--border-subtle)]',

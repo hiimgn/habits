@@ -75,18 +75,20 @@ export function NewHabitPage({
   return (
     <div className="min-h-[calc(100vh-4rem)] flex flex-col pb-20 lg:pb-6">
       {/* Sticky Top Header */}
-      <header className="sticky top-0 z-20 bg-[var(--bg-app)] border-b border-[var(--border-subtle)] py-3 -mx-3.5 sm:-mx-6 px-3.5 sm:px-6 flex items-center gap-3">
+      <header className="sticky top-0 z-20 bg-[var(--bg-app)] border-b border-[var(--border-subtle)] py-3 -mx-3.5 sm:-mx-6 lg:-mx-8 px-3.5 sm:px-6 lg:px-8 flex items-center gap-3">
         <button
           type="button"
           onClick={onBack}
           aria-label={t('back')}
-          className="h-12 w-12 rounded-xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-primary)] hover:border-[var(--border-strong)] shrink-0 cursor-pointer"
+          className="h-10 w-10 lg:h-9 lg:w-9 rounded-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-primary)] hover:border-[var(--border-strong)] shrink-0 cursor-pointer transition-colors"
         >
-          <ChevronLeft className="w-5 h-5" />
+          <ChevronLeft className="w-4 h-4" />
         </button>
 
         <div className="flex-1 min-w-0 text-center">
-          <h1 className="text-[17px] font-semibold leading-tight">{t('newHabitTitle')}</h1>
+          <h1 className="text-[17px] lg:text-lg font-semibold leading-tight tracking-tight">
+            {t('newHabitTitle')}
+          </h1>
           {searchMode ? (
             <div className="mt-1.5 relative max-w-sm mx-auto">
               <Input
@@ -101,24 +103,24 @@ export function NewHabitPage({
                   type="button"
                   aria-label={t('clearSearch')}
                   onClick={() => setQuery('')}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 rounded-full text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)] cursor-pointer transition-colors"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
               ) : null}
             </div>
           ) : (
-            <p className="text-[14px] text-[var(--text-secondary)] mt-0.5">
+            <p className="text-[13px] text-[var(--text-secondary)] mt-0.5">
               {t('trySuggestion')}
             </p>
           )}
         </div>
 
-        <div className="w-12 shrink-0" />
+        <div className="w-11 lg:w-9 shrink-0" />
       </header>
 
       {/* Main Content */}
-      <div className="flex-1">
+      <div className="flex-1 lg:pt-5">
         {isSearchingWithQuery ? (
           <div className="py-5 space-y-4">
             {filteredSuggestions.length > 0 ? (
@@ -132,7 +134,7 @@ export function NewHabitPage({
                       backgroundColor: `var(--chip-${(idx % 3) + 1})`,
                       color: 'var(--chip-fg)',
                     }}
-                    className="shrink-0 h-12 px-5 rounded-xl text-[15px] font-medium active:scale-95 transition-transform cursor-pointer"
+                    className="shrink-0 h-10 px-4 rounded-full text-[14px] font-medium active:scale-95 transition-transform cursor-pointer"
                   >
                     {item.label[lang]}
                   </button>
@@ -146,7 +148,7 @@ export function NewHabitPage({
                 <button
                   type="button"
                   onClick={() => onCustomHabit(query.trim())}
-                  className="inline-flex items-center gap-2 h-12 px-5 rounded-xl bg-[var(--pill-bg)] text-[var(--pill-fg)] text-sm font-semibold cursor-pointer active:scale-95 transition-transform"
+                  className="inline-flex items-center gap-2 h-10 px-5 rounded-full bg-[var(--pill-bg)] text-[var(--pill-fg)] text-sm font-semibold cursor-pointer active:scale-95 transition-transform"
                 >
                   {t('createCustomQueryBtn', { query: query.trim() })}
                   <ChevronRight className="w-4 h-4" />
@@ -155,19 +157,19 @@ export function NewHabitPage({
             )}
           </div>
         ) : (
-          <div>
+          <div className="grid grid-cols-1 lg:grid-cols-2 lg:gap-4">
             {SUGGESTION_SECTIONS.map((section) => (
               <section
                 key={section.id}
-                className="border-b border-[var(--border-subtle)] py-4 space-y-3"
+                className="border-b lg:border lg:rounded-2xl lg:bg-[var(--bg-surface)] border-[var(--border-subtle)] py-4 lg:p-4 space-y-3 min-w-0"
               >
                 {/* Section Header Row */}
                 <div className="flex gap-1.5">
-                  <div className="w-[116px] shrink-0 rounded-xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] flex items-center justify-center gap-2 px-3 py-3 text-sm font-semibold text-center leading-tight">
+                  <div className="w-[116px] shrink-0 rounded-2xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] flex items-center justify-center gap-2 px-3 py-2.5 text-sm font-semibold text-center leading-tight">
                     {renderSectionIcon(section.iconName)}
                     <span>{t(section.titleKey)}</span>
                   </div>
-                  <div className="flex-1 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-3.5 py-2.5 text-[13px] text-[var(--text-secondary)] flex items-center">
+                  <div className="flex-1 rounded-2xl bg-[var(--bg-surface)] lg:bg-[var(--bg-inset)] border border-[var(--border-subtle)] px-3.5 py-2.5 text-[13px] text-[var(--text-secondary)] flex items-center">
                     {t(section.descKey)}
                   </div>
                 </div>
@@ -185,7 +187,7 @@ export function NewHabitPage({
                         </span>
                       ) : null}
 
-                      <div className="flex gap-2 overflow-x-auto no-scrollbar -mr-3.5 sm:-mr-6 pr-3.5 sm:pr-6 flex-1">
+                      <div className="flex gap-2 overflow-x-auto lg:overflow-visible lg:flex-wrap no-scrollbar -mr-3.5 sm:-mr-6 lg:mr-0 pr-3.5 sm:pr-6 lg:pr-0 flex-1">
                         {row.items.map((item, idx) => (
                           <button
                             key={item.label.en}
@@ -195,7 +197,7 @@ export function NewHabitPage({
                               backgroundColor: `var(--chip-${((idx + rIdx) % 3) + 1})`,
                               color: 'var(--chip-fg)',
                             }}
-                            className="shrink-0 h-12 px-5 rounded-xl text-[15px] font-medium active:scale-95 transition-transform cursor-pointer"
+                            className="shrink-0 h-10 px-4 rounded-full text-[14px] font-medium active:scale-95 transition-transform cursor-pointer hover:opacity-90"
                           >
                             {item.label[lang]}
                           </button>
@@ -205,7 +207,7 @@ export function NewHabitPage({
                               <div
                                 key={pIdx}
                                 aria-hidden="true"
-                                className="w-[120px] h-12 shrink-0 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)]"
+                                className="lg:hidden w-[120px] h-10 shrink-0 rounded-full bg-[var(--bg-surface)] border border-[var(--border-subtle)]"
                               />
                             ))
                           : null}
@@ -222,7 +224,7 @@ export function NewHabitPage({
       {/* Sticky Bottom Bar */}
       <div
         className={cn(
-          'sticky bottom-16 lg:bottom-0 z-20 bg-[var(--bg-app)]/95 backdrop-blur border-t border-[var(--border-subtle)] grid grid-cols-2 gap-3 py-3 -mx-3.5 sm:-mx-6 px-3.5 sm:px-6 mt-4',
+          'sticky bottom-16 lg:bottom-0 z-20 bg-[var(--bg-app)]/95 backdrop-blur border-t border-[var(--border-subtle)] grid grid-cols-2 lg:flex lg:justify-end gap-3 py-3 -mx-3.5 sm:-mx-6 lg:-mx-8 px-3.5 sm:px-6 lg:px-8 mt-4',
         )}
       >
         <button
@@ -234,10 +236,10 @@ export function NewHabitPage({
             });
           }}
           className={cn(
-            'h-14 rounded-2xl border text-[15px] font-medium flex items-center justify-between px-4 cursor-pointer transition-colors',
+            'h-11 lg:h-10 lg:px-5 rounded-full border text-sm font-medium flex items-center justify-between lg:justify-center lg:gap-2 px-4 cursor-pointer transition-colors',
             searchMode
               ? 'bg-[var(--bg-surface-elevated)] border-[var(--border-strong)] text-[var(--text-primary)]'
-              : 'bg-[var(--bg-surface-2)] border-[var(--border-subtle)] text-[var(--text-primary)]',
+              : 'bg-[var(--bg-surface)] border-[var(--border-subtle)] text-[var(--text-primary)] hover:border-[var(--border-strong)]',
           )}
         >
           <span>{t('searchHabitsBtn')}</span>
@@ -247,7 +249,7 @@ export function NewHabitPage({
         <button
           type="button"
           onClick={() => onCustomHabit()}
-          className="h-14 rounded-2xl bg-[var(--pill-bg)] text-[var(--pill-fg)] text-[15px] font-semibold flex items-center justify-between px-4 cursor-pointer active:scale-[0.99] transition-transform"
+          className="h-11 lg:h-10 lg:px-5 rounded-full bg-[var(--pill-bg)] text-[var(--pill-fg)] text-sm font-semibold flex items-center justify-between lg:justify-center lg:gap-2 px-4 cursor-pointer active:scale-[0.99] transition-all hover:opacity-90"
         >
           <span>{t('customHabitBtn')}</span>
           <ChevronRight className="w-4 h-4 shrink-0" />

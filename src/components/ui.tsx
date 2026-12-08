@@ -13,25 +13,25 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary:
-    'bg-[var(--pill-bg)] text-[var(--pill-fg)] border border-[var(--pill-bg)] hover:opacity-90 font-semibold',
+    'bg-[var(--pill-bg)] text-[var(--pill-fg)] border border-[var(--pill-bg)] hover:opacity-90 font-semibold shadow-xs',
   secondary:
-    'bg-[var(--bg-surface-2)] text-[var(--text-primary)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] font-medium',
+    'bg-[var(--bg-surface-2)] text-[var(--text-primary)] border border-[var(--border-subtle)] hover:bg-[var(--bg-surface-elevated)] hover:border-[var(--border-strong)]/70 font-medium',
   outline:
-    'bg-transparent text-[var(--text-primary)] border border-[var(--border-subtle)] hover:bg-[var(--bg-surface-2)] font-medium',
+    'bg-transparent text-[var(--text-primary)] border border-[var(--border-subtle)] hover:bg-[var(--bg-surface-2)] hover:border-[var(--border-strong)]/70 font-medium',
   ghost:
-    'bg-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)]',
+    'bg-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)] font-medium',
   destructive:
-    'bg-[var(--bg-surface-2)] text-[var(--text-primary)] border border-[var(--border-strong)] hover:bg-[var(--pill-bg)] hover:text-[var(--pill-fg)] font-medium',
+    'bg-[var(--bg-surface-2)] text-[var(--text-primary)] border border-[var(--border-strong)]/70 hover:bg-[var(--pill-bg)] hover:text-[var(--pill-fg)] font-medium',
 };
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
-  sm: 'h-8 px-3 text-xs rounded-lg',
-  md: 'h-10 px-4 text-sm rounded-xl',
-  lg: 'h-11 px-5 text-sm rounded-xl',
-  icon: 'h-10 w-10 rounded-xl',
+  sm: 'h-8 px-3.5 text-xs rounded-full',
+  md: 'h-9 px-4 text-[13px] rounded-full',
+  lg: 'h-10 px-5 text-sm rounded-full',
+  icon: 'h-9 w-9 rounded-full',
 };
 
-/** Monochrome shadcn-style Button primitive. */
+/** Monochrome shadcn/ui Button primitive. */
 export function Button({
   variant = 'secondary',
   size = 'md',
@@ -43,7 +43,7 @@ export function Button({
     <button
       type={type}
       className={cn(
-        'inline-flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-45 disabled:pointer-events-none cursor-pointer',
+        'inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 transition-colors active:scale-[0.98] disabled:opacity-45 disabled:pointer-events-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--border-strong)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-app)]',
         VARIANT_CLASSES[variant],
         SIZE_CLASSES[size],
         className,
@@ -53,12 +53,12 @@ export function Button({
   );
 }
 
-/** Monochrome shadcn-style Card container. */
+/** Monochrome shadcn/ui Card container. */
 export function Card({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
-        'rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]',
+        'rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[0_1px_2px_rgba(0,0,0,0.06)]',
         className,
       )}
       {...props}
@@ -70,7 +70,7 @@ export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElem
   return (
     <input
       className={cn(
-        'w-full h-10 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-inset)] px-3 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--border-strong)] transition-colors',
+        'w-full h-9 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-inset)] px-4 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus-visible:border-[var(--border-strong)] focus-visible:ring-2 focus-visible:ring-[var(--border-strong)]/35 transition-colors',
         className,
       )}
       {...props}
@@ -95,7 +95,7 @@ export function Switch({
       aria-label={label}
       onClick={() => onCheckedChange(!checked)}
       className={cn(
-        'relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-colors',
+        'relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--border-strong)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-app)]',
         checked
           ? 'bg-[var(--pill-bg)] border-[var(--pill-bg)]'
           : 'bg-[var(--bg-surface-2)] border-[var(--border-subtle)]',
@@ -103,7 +103,7 @@ export function Switch({
     >
       <span
         className={cn(
-          'pointer-events-none block h-4 w-4 rounded-full transition-transform',
+          'pointer-events-none block h-4 w-4 rounded-full transition-transform shadow-xs',
           checked
             ? 'translate-x-5.5 bg-[var(--pill-fg)]'
             : 'translate-x-1 bg-[var(--text-secondary)]',
@@ -113,7 +113,7 @@ export function Switch({
   );
 }
 
-/** Responsive centered modal / mobile bottom sheet in monochrome shadcn style. */
+/** Responsive centered shadcn Dialog / mobile bottom sheet. */
 export function ModalSheet({
   open,
   onClose,
@@ -146,7 +146,7 @@ export function ModalSheet({
       >
         <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-[var(--border-subtle)] shrink-0">
           <div className="min-w-0">
-            <h2 className="text-base font-semibold truncate">{title}</h2>
+            <h2 className="text-[15px] font-semibold tracking-[-0.01em] truncate">{title}</h2>
             {subtitle ? (
               <p className="text-xs text-[var(--text-muted)] truncate mt-0.5">{subtitle}</p>
             ) : null}
@@ -155,7 +155,7 @@ export function ModalSheet({
             type="button"
             onClick={onClose}
             aria-label={t('close')}
-            className="h-8 w-8 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer shrink-0"
+            className="h-8 w-8 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-elevated)] transition-colors cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>

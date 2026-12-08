@@ -208,7 +208,7 @@ export function HabitFormModal({
                     setTarget(String(p.values.target));
                     setUnit(p.values.unit);
                   }}
-                  className="px-2.5 py-1.5 rounded-lg text-xs border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer"
+                  className="px-3 py-1.5 rounded-full text-xs border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer transition-colors"
                 >
                   {p.label}
                 </button>
@@ -249,7 +249,7 @@ export function HabitFormModal({
                 type="button"
                 onClick={() => handleTypeChange(opt.id)}
                 className={cn(
-                  'rounded-xl border p-2.5 text-left transition-colors cursor-pointer',
+                  'rounded-2xl border p-2.5 text-left transition-colors cursor-pointer',
                   type === opt.id
                     ? 'bg-[var(--pill-bg)] text-[var(--pill-fg)] border-[var(--pill-bg)]'
                     : 'bg-[var(--bg-surface-2)] text-[var(--text-primary)] border-[var(--border-subtle)]',
@@ -312,7 +312,7 @@ export function HabitFormModal({
                 type="button"
                 onClick={() => setSection(sec.id)}
                 className={cn(
-                  'rounded-xl border px-3 py-2 text-xs font-semibold cursor-pointer transition-colors',
+                  'rounded-full border px-4 py-2 text-xs font-semibold cursor-pointer transition-colors',
                   section === sec.id
                     ? 'bg-[var(--pill-bg)] text-[var(--pill-fg)] border-[var(--pill-bg)]'
                     : 'bg-[var(--bg-surface-2)] text-[var(--text-secondary)] border-[var(--border-subtle)]',
@@ -338,7 +338,7 @@ export function HabitFormModal({
                     type="button"
                     onClick={() => toggleDay(d.jsDay)}
                     className={cn(
-                      'h-9 rounded-xl border text-xs font-semibold cursor-pointer transition-colors',
+                      'h-9 rounded-full border text-xs font-semibold cursor-pointer transition-colors',
                       active
                         ? 'bg-[var(--pill-bg)] text-[var(--pill-fg)] border-[var(--pill-bg)]'
                         : 'bg-[var(--bg-surface-2)] text-[var(--text-muted)] border-[var(--border-subtle)]',

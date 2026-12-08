@@ -77,130 +77,132 @@ export function TaskCalendar({
         </div>
       ) : null}
 
-      {/* Bordered Full-Month Calendar Grid matching screenshot */}
-      <div className="rounded-2xl overflow-hidden border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
-        <div className="grid grid-cols-7 border-b border-[var(--border-subtle)] bg-[var(--bg-inset)]">
-          {weekdayHeaders.map((hdr) => (
-            <div
-              key={hdr}
-              className="py-2 text-[11px] font-medium text-center text-[var(--text-secondary)] border-r last:border-r-0 border-[var(--border-subtle)]"
-            >
-              {hdr}
-            </div>
-          ))}
-        </div>
-
-        <div className="grid grid-cols-7">
-          {grid.map((cell, idx) => {
-            const cellTasks = tasksByDate.get(cell.dateKey) || [];
-            const isSelected = cell.dateKey === selectedDateKey;
-            const isToday = cell.dateKey === todayKey;
-            const isLastRow = idx >= grid.length - 7;
-
-            return (
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-5 items-start">
+        {/* Bordered Full-Month Calendar Grid */}
+        <div className="lg:col-span-8 rounded-2xl overflow-hidden border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+          <div className="grid grid-cols-7 border-b border-[var(--border-subtle)] bg-[var(--bg-inset)]">
+            {weekdayHeaders.map((hdr) => (
               <div
-                key={cell.dateKey}
-                role="button"
-                tabIndex={0}
-                onClick={() => onSelectDate(cell.dateKey)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    onSelectDate(cell.dateKey);
-                  }
-                }}
-                className={cn(
-                  'min-w-0 overflow-hidden min-h-[82px] sm:min-h-[104px] p-1 border-r border-b border-[var(--border-subtle)] [&:nth-child(7n)]:border-r-0 flex flex-col items-center gap-1 cursor-pointer transition-colors',
-                  isLastRow && 'border-b-0',
-                  !cell.inMonth
-                    ? 'bg-[var(--bg-inset)]/60'
-                    : isSelected
-                      ? 'bg-[var(--bg-surface-2)]'
-                      : 'bg-[var(--bg-surface)] hover:bg-[var(--bg-surface-2)]/50',
-                )}
+                key={hdr}
+                className="py-2 text-[11px] font-medium text-center text-[var(--text-secondary)] border-r last:border-r-0 border-[var(--border-subtle)]"
               >
-                {isToday ? (
-                  <span className="px-1.5 py-0.5 rounded-md bg-[var(--pill-bg)] text-[var(--pill-fg)] text-[11px] font-bold tabular-nums leading-none">
-                    {cell.dayNumber}
-                  </span>
-                ) : (
-                  <span
-                    className={cn(
-                      'text-[11px] tabular-nums leading-none py-0.5',
-                      cell.inMonth ? 'text-[var(--text-secondary)]' : 'text-[var(--text-muted)]/45',
-                    )}
-                  >
-                    {cell.dayNumber}
-                  </span>
-                )}
-
-                <div className="w-full space-y-1 mt-0.5 min-w-0">
-                  {cellTasks.slice(0, 3).map(({ task, done, calendarDateKey }) => (
-                    <button
-                      key={task.id}
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onEditTask(task);
-                      }}
-                      title={task.name}
-                      className={cn(
-                        'w-full rounded-md px-1 py-0.5 text-[10px] leading-tight font-medium flex items-center justify-between gap-0.5 min-w-0 cursor-pointer transition-opacity hover:opacity-85',
-                        done
-                          ? 'bg-[var(--chip-2)] text-[var(--chip-fg)]'
-                          : 'bg-[var(--bg-surface-elevated)] border border-[var(--border-strong)] text-[var(--text-primary)]',
-                        !done && calendarDateKey < todayKey && 'font-semibold',
-                      )}
-                    >
-                      <span className="truncate">{task.name}</span>
-                      {done ? <Check className="w-2.5 h-2.5 shrink-0 stroke-[2.5]" /> : null}
-                    </button>
-                  ))}
-                  {cellTasks.length > 3 ? (
-                    <div className="text-[9px] text-[var(--text-muted)] font-medium text-center">
-                      +{cellTasks.length - 3}
-                    </div>
-                  ) : null}
-                </div>
+                {hdr}
               </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Selected Date Task Panel */}
-      <Card className="p-3.5 space-y-2.5">
-        <div className="flex items-center justify-between gap-2">
-          <div className="text-xs font-semibold">
-            {formatFullDate(selectedDateKey, lang)}
-          </div>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => onAddTaskForDate(selectedDateKey)}
-          >
-            <Plus className="w-3.5 h-3.5" />
-            {t('addTaskPlain')}
-          </Button>
-        </div>
-
-        {selectedDayTasks.length === 0 ? (
-          <p className="text-xs text-[var(--text-muted)] py-1">{t('noTasksOnDay')}</p>
-        ) : (
-          <div className="space-y-2">
-            {selectedDayTasks.map(({ task, done }) => (
-              <TaskCard
-                key={task.id}
-                task={task}
-                done={done}
-                todayKey={todayKey}
-                onEdit={onEditTask}
-                onToggle={(tsk) => onToggleTask(tsk, selectedDateKey)}
-              />
             ))}
           </div>
-        )}
-      </Card>
+
+          <div className="grid grid-cols-7">
+            {grid.map((cell, idx) => {
+              const cellTasks = tasksByDate.get(cell.dateKey) || [];
+              const isSelected = cell.dateKey === selectedDateKey;
+              const isToday = cell.dateKey === todayKey;
+              const isLastRow = idx >= grid.length - 7;
+
+              return (
+                <div
+                  key={cell.dateKey}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => onSelectDate(cell.dateKey)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onSelectDate(cell.dateKey);
+                    }
+                  }}
+                  className={cn(
+                    'min-w-0 overflow-hidden min-h-[82px] sm:min-h-[104px] lg:min-h-[112px] p-1.5 border-r border-b border-[var(--border-subtle)] [&:nth-child(7n)]:border-r-0 flex flex-col items-center gap-1 cursor-pointer transition-colors',
+                    isLastRow && 'border-b-0',
+                    !cell.inMonth
+                      ? 'bg-[var(--bg-inset)]/60'
+                      : isSelected
+                        ? 'bg-[var(--bg-surface-2)] ring-1 ring-inset ring-[var(--border-strong)]/60'
+                        : 'bg-[var(--bg-surface)] hover:bg-[var(--bg-surface-2)]/50',
+                  )}
+                >
+                  {isToday ? (
+                    <span className="px-2 py-0.5 rounded-full bg-[var(--pill-bg)] text-[var(--pill-fg)] text-[11px] font-bold tabular-nums leading-none">
+                      {cell.dayNumber}
+                    </span>
+                  ) : (
+                    <span
+                      className={cn(
+                        'text-[11px] tabular-nums leading-none py-0.5',
+                        cell.inMonth ? 'text-[var(--text-secondary)]' : 'text-[var(--text-muted)]/45',
+                      )}
+                    >
+                      {cell.dayNumber}
+                    </span>
+                  )}
+
+                  <div className="w-full space-y-1 mt-0.5 min-w-0">
+                    {cellTasks.slice(0, 3).map(({ task, done, calendarDateKey }) => (
+                      <button
+                        key={task.id}
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onEditTask(task);
+                        }}
+                        title={task.name}
+                        className={cn(
+                          'w-full rounded-full px-2 py-0.5 text-[10px] leading-tight font-medium flex items-center justify-between gap-0.5 min-w-0 cursor-pointer transition-opacity hover:opacity-85',
+                          done
+                            ? 'bg-[var(--chip-2)] text-[var(--chip-fg)]'
+                            : 'bg-[var(--bg-surface-elevated)] border border-[var(--border-strong)] text-[var(--text-primary)]',
+                          !done && calendarDateKey < todayKey && 'font-semibold',
+                        )}
+                      >
+                        <span className="truncate">{task.name}</span>
+                        {done ? <Check className="w-2.5 h-2.5 shrink-0 stroke-[2.5]" /> : null}
+                      </button>
+                    ))}
+                    {cellTasks.length > 3 ? (
+                      <div className="text-[9px] text-[var(--text-muted)] font-medium text-center">
+                        +{cellTasks.length - 3}
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Selected Date Task Panel */}
+        <Card className="lg:col-span-4 lg:sticky lg:top-6 p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-sm font-semibold tracking-tight">
+              {formatFullDate(selectedDateKey, lang)}
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => onAddTaskForDate(selectedDateKey)}
+            >
+              <Plus className="w-3.5 h-3.5" />
+              {t('addTaskPlain')}
+            </Button>
+          </div>
+
+          {selectedDayTasks.length === 0 ? (
+            <p className="text-xs text-[var(--text-muted)] py-2">{t('noTasksOnDay')}</p>
+          ) : (
+            <div className="space-y-2">
+              {selectedDayTasks.map(({ task, done }) => (
+                <TaskCard
+                  key={task.id}
+                  task={task}
+                  done={done}
+                  todayKey={todayKey}
+                  onEdit={onEditTask}
+                  onToggle={(tsk) => onToggleTask(tsk, selectedDateKey)}
+                />
+              ))}
+            </div>
+          )}
+        </Card>
+      </div>
     </div>
   );
 }

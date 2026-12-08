@@ -52,7 +52,7 @@ export function MoodPickerModal({
               type="button"
               onClick={() => setSelected(level.value)}
               className={cn(
-                'rounded-xl border py-3 px-1 flex flex-col items-center justify-center gap-1.5 cursor-pointer transition-all active:scale-95',
+                'rounded-2xl border py-3 px-1 flex flex-col items-center justify-center gap-1.5 cursor-pointer transition-all active:scale-95',
                 active
                   ? 'bg-[var(--pill-bg)] text-[var(--pill-fg)] border-[var(--pill-bg)]'
                   : 'bg-[var(--bg-surface-2)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:border-[var(--border-strong)]',

@@ -113,8 +113,8 @@ export function HabitCard({
     <div
       onClick={() => onSelectHabit(habit)}
       className={cn(
-        'rounded-[20px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)]/70 transition-colors overflow-hidden cursor-pointer',
-        viewMode === 'compact' ? 'px-3 py-2.5' : 'p-3',
+        'rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)]/80 transition-colors overflow-hidden cursor-pointer shadow-[0_1px_2px_rgba(0,0,0,0.05)]',
+        viewMode === 'compact' ? 'px-3.5 py-2.5' : 'p-3.5',
       )}
     >
       {/* Top Row */}
@@ -128,12 +128,12 @@ export function HabitCard({
           className={cn(
             'flex items-center gap-2 min-w-0 text-left cursor-pointer group',
             habit.type === 'quit' &&
-              'rounded-2xl bg-[var(--bg-inset)] px-1.5 py-1.5 -my-1 -ml-1 border border-[var(--border-subtle)]/60',
+              'rounded-full bg-[var(--bg-inset)] p-1 -my-0.5 -ml-1 border border-[var(--border-subtle)]/70',
           )}
         >
           <span
             className={cn(
-              'inline-flex items-center rounded-xl bg-[var(--pill-bg)] text-[var(--pill-fg)] px-3.5 py-2 text-[14px] font-semibold leading-none tracking-[-0.01em] truncate max-w-[148px] sm:max-w-[230px] group-hover:opacity-90 transition-opacity',
+              'inline-flex items-center rounded-full bg-[var(--pill-bg)] text-[var(--pill-fg)] px-3.5 py-1.5 text-[13px] font-semibold leading-none tracking-[-0.01em] truncate max-w-[148px] sm:max-w-[230px] group-hover:opacity-90 transition-opacity',
               isTargetCompleted && 'line-through',
             )}
           >
@@ -143,28 +143,28 @@ export function HabitCard({
           {habit.type === 'quit' ? (
             <span
               title={t('quitBadgeTitle')}
-              className="inline-flex items-center justify-center rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-2.5 py-1.5 text-[var(--text-secondary)] shrink-0"
+              className="inline-flex items-center justify-center rounded-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-2.5 py-1 text-[var(--text-secondary)] shrink-0"
             >
-              <Ban className="w-4 h-4" />
+              <Ban className="w-3.5 h-3.5" />
             </span>
           ) : habit.type === 'mood' ? (
             <span
               title={t('moodBadgeTitle')}
-              className="inline-flex items-center justify-center rounded-xl bg-[var(--bg-inset)] border border-[var(--border-subtle)] px-2.5 py-1.5 text-[var(--text-secondary)] shrink-0"
+              className="inline-flex items-center justify-center rounded-full bg-[var(--bg-inset)] border border-[var(--border-subtle)] px-2.5 py-1 text-[var(--text-secondary)] shrink-0"
             >
-              <Smile className="w-4 h-4" />
+              <Smile className="w-3.5 h-3.5" />
             </span>
           ) : habit.type === 'weight' ? (
             <span
               title={t('weightBadgeTitle')}
-              className="inline-flex items-center justify-center rounded-xl bg-[var(--bg-inset)] border border-[var(--border-subtle)] px-2.5 py-1.5 text-[var(--text-secondary)] shrink-0"
+              className="inline-flex items-center justify-center rounded-full bg-[var(--bg-inset)] border border-[var(--border-subtle)] px-2.5 py-1 text-[var(--text-secondary)] shrink-0"
             >
-              <Scale className="w-4 h-4" />
+              <Scale className="w-3.5 h-3.5" />
             </span>
           ) : (
             <span
               title={t('streakTooltip', { n: streak })}
-              className="inline-flex items-center gap-1 rounded-xl bg-[var(--bg-inset)] border border-[var(--border-subtle)] px-2.5 py-1.5 text-[13px] font-semibold tabular-nums shrink-0"
+              className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-inset)] border border-[var(--border-subtle)] px-2.5 py-1 text-[12px] font-semibold tabular-nums shrink-0"
             >
               <span className={streak > 0 ? 'text-[var(--text-primary)]' : 'text-[var(--text-muted)]'}>
                 {streak}
@@ -252,7 +252,7 @@ export function HabitCard({
                 }}
                 aria-label={t('quickActionAria', { name: habit.name })}
                 className={cn(
-                  'relative w-11 h-11 rounded-xl flex items-center justify-center shrink-0 transition-all active:scale-95 cursor-pointer',
+                  'relative w-11 h-11 rounded-full flex items-center justify-center shrink-0 transition-all active:scale-95 cursor-pointer',
                   actionDimmed && 'opacity-40',
                   habit.type === 'timer' &&
                     isTimerRunningHere &&
@@ -273,7 +273,7 @@ export function HabitCard({
                 {hasProgressRing && !isTimerRunningHere ? (
                   <SegmentedProgressBorder
                     size={44}
-                    radius={10.5}
+                    radius={22}
                     strokeWidth={2.4}
                     segments={segments}
                     ratio={progressRatio}
@@ -315,7 +315,7 @@ export function HabitCard({
       {viewMode === 'weekly' ? (
         <div
           onClick={(e) => e.stopPropagation()}
-          className="mt-3 pt-2.5 border-t border-[var(--border-subtle)]/70 grid grid-cols-7 gap-2 cursor-default"
+          className="mt-3 rounded-xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)]/50 px-2.5 py-2.5 grid grid-cols-7 gap-2 cursor-default"
         >
           {weekDays.map((day) => {
             const level = getCellIntensity(day.dateKey);
@@ -335,9 +335,9 @@ export function HabitCard({
                 <span
                   style={{ backgroundColor: getIntensityBarStyle(level) }}
                   className={cn(
-                    'h-4 w-full rounded-[6px] transition-all block',
+                    'h-4 w-full rounded-full transition-all block',
                     isSelected &&
-                      'ring-1 ring-[var(--text-primary)] ring-offset-1 ring-offset-[var(--bg-surface)]',
+                      'ring-1 ring-[var(--text-primary)] ring-offset-1 ring-offset-[var(--bg-surface-2)]',
                   )}
                 />
                 <span
@@ -354,11 +354,11 @@ export function HabitCard({
         </div>
       ) : null}
 
-      {/* Mode 3: Monthly Full-Month 7-Column Bar Calendar (Image 4) */}
+      {/* Mode 3: Monthly Full-Month 7-Column Bar Calendar */}
       {viewMode === 'monthly' ? (
         <div
           onClick={(e) => e.stopPropagation()}
-          className="mt-3 pt-2.5 border-t border-[var(--border-subtle)]/70 grid grid-cols-7 gap-1 cursor-default"
+          className="mt-3 rounded-xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)]/50 p-2.5 grid grid-cols-7 gap-1.5 cursor-default"
         >
           {monthGrid.map((cell) => {
             if (!cell.inMonth) {
@@ -366,7 +366,7 @@ export function HabitCard({
                 <div
                   key={cell.dateKey}
                   style={{ backgroundColor: getIntensityBarStyle(0) }}
-                  className="h-3 sm:h-3.5 w-full rounded-[4px] opacity-25"
+                  className="h-3 sm:h-3.5 w-full rounded-full opacity-30"
                 />
               );
             }
@@ -382,10 +382,10 @@ export function HabitCard({
                 title={cell.dateKey}
                 style={{ backgroundColor: getIntensityBarStyle(level) }}
                 className={cn(
-                  'h-3 sm:h-3.5 w-full rounded-[4px] transition-all cursor-pointer block',
-                  isFutureCell && 'opacity-35',
+                  'h-3 sm:h-3.5 w-full rounded-full transition-all cursor-pointer block',
+                  isFutureCell && 'opacity-45',
                   isSelected &&
-                    'ring-1 ring-[var(--text-primary)] ring-offset-1 ring-offset-[var(--bg-surface)]',
+                    'ring-1 ring-[var(--text-primary)] ring-offset-1 ring-offset-[var(--bg-surface-2)]',
                 )}
               />
             );
@@ -393,25 +393,22 @@ export function HabitCard({
         </div>
       ) : null}
 
-      {/* Mode 4: Yearly Full-Year Heatmap Strip (Image 1) */}
+      {/* Mode 4: Yearly Full-Year Heatmap Strip */}
       {viewMode === 'yearly' ? (
-        <div
-          onClick={(e) => e.stopPropagation()}
-          className="mt-3 pt-2.5 border-t border-[var(--border-subtle)]/70 cursor-default"
-        >
+        <div className="mt-3 rounded-xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)]/50 p-2.5">
           <div
             style={{ gridTemplateColumns: `repeat(${yearCols.length}, minmax(0, 1fr))` }}
-            className="grid gap-[1.5px] sm:gap-[2px]"
+            className="grid gap-[2px]"
           >
             {yearCols.map((col, cIdx) => (
-              <div key={cIdx} className="flex flex-col gap-[1.5px] sm:gap-[2px]">
+              <div key={cIdx} className="flex flex-col gap-[2px]">
                 {col.map((cell) => {
                   if (!cell.inYear) {
                     return (
                       <div
                         key={cell.dateKey}
                         style={{ backgroundColor: getIntensityBarStyle(0) }}
-                        className="aspect-square w-full rounded-[1.5px] sm:rounded-[2px] opacity-20"
+                        className="aspect-square w-full rounded-[2.5px] sm:rounded-[3px] opacity-30"
                       />
                     );
                   }
@@ -423,12 +420,15 @@ export function HabitCard({
                     <button
                       key={cell.dateKey}
                       type="button"
-                      onClick={() => onSelectDateKey(cell.dateKey)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onSelectDateKey(cell.dateKey);
+                      }}
                       title={cell.dateKey}
                       style={{ backgroundColor: getIntensityBarStyle(level) }}
                       className={cn(
-                        'aspect-square w-full rounded-[1.5px] sm:rounded-[2px] cursor-pointer block',
-                        isFutureCell && 'opacity-30',
+                        'yearly-cell-btn aspect-square w-full rounded-[2.5px] sm:rounded-[3px] lg:cursor-pointer block transition-opacity lg:hover:opacity-85',
+                        isFutureCell && 'opacity-50',
                         isSelected && 'ring-1 ring-[var(--text-primary)]',
                       )}
                     />

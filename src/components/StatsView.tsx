@@ -274,86 +274,88 @@ export function StatsView({
 
   return (
     <div className="space-y-4 pb-24 lg:pb-8">
-      {/* Top Header matching HelloHabit "Báo cáo thói quen" */}
+      {/* Top Header */}
       <header className="flex items-center justify-between gap-2 pt-2">
-        <button
-          type="button"
-          onClick={onBack}
-          aria-label={t('back')}
-          className="h-11 w-11 rounded-xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer shrink-0"
-        >
-          <ChevronLeft className="w-5 h-5" />
-        </button>
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={onBack}
+            aria-label={t('back')}
+            className="h-10 w-10 lg:h-9 lg:w-9 rounded-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer shrink-0 transition-colors"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+          <h1 className="text-[17px] lg:text-xl font-semibold tracking-tight">{t('reportTitle')}</h1>
+        </div>
 
-        <h1 className="text-[17px] font-semibold tracking-[-0.01em]">{t('reportTitle')}</h1>
-
-        <div className="h-11 w-11 rounded-xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] flex items-center justify-center shrink-0">
-          <div className="w-7 h-7 rounded-full bg-[var(--pill-bg)] text-[var(--pill-fg)] flex items-center justify-center">
-            <Sprout className="w-4 h-4" />
+        <div className="h-10 w-10 lg:h-9 lg:w-9 rounded-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] flex items-center justify-center shrink-0">
+          <div className="w-6 h-6 rounded-full bg-[var(--pill-bg)] text-[var(--pill-fg)] flex items-center justify-center">
+            <Sprout className="w-3.5 h-3.5" />
           </div>
         </div>
       </header>
 
-      {/* 3-Tab Period Switcher: Tuần / Tháng / Năm */}
-      <div className="grid grid-cols-3 gap-2.5">
-        {(
-          [
-            { id: 'week', label: t('periodWeek'), icon: Columns3 },
-            { id: 'month', label: t('periodMonth'), icon: LayoutGrid },
-            { id: 'year', label: t('periodYear'), icon: Grid3x3 },
-          ] as const
-        ).map((tab) => {
-          const Icon = tab.icon;
-          const active = period === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setPeriod(tab.id)}
-              className={cn(
-                'h-11 rounded-xl border text-[13px] flex items-center justify-center gap-2 cursor-pointer transition-colors',
-                active
-                  ? 'bg-[var(--pill-bg)] text-[var(--pill-fg)] border-[var(--pill-bg)] font-semibold'
-                  : 'bg-[var(--bg-surface-2)] text-[var(--text-secondary)] border-[var(--border-subtle)] font-medium hover:text-[var(--text-primary)]',
-              )}
-            >
-              <Icon className="w-4 h-4 shrink-0" />
-              <span>{tab.label}</span>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Period Navigation Row */}
-      <div className="flex items-center justify-between gap-2">
-        <div className="h-11 px-4 rounded-xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] flex items-center text-[14px] font-medium truncate">
-          {periodRangeLabel}
+      {/* Period Switcher + Navigation Toolbar */}
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
+        <div className="grid grid-cols-3 gap-2 lg:inline-grid lg:grid-cols-3 lg:gap-1 lg:rounded-full lg:bg-[var(--bg-surface)] lg:border lg:border-[var(--border-subtle)] lg:p-1">
+          {(
+            [
+              { id: 'week', label: t('periodWeek'), icon: Columns3 },
+              { id: 'month', label: t('periodMonth'), icon: LayoutGrid },
+              { id: 'year', label: t('periodYear'), icon: Grid3x3 },
+            ] as const
+          ).map((tab) => {
+            const Icon = tab.icon;
+            const active = period === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setPeriod(tab.id)}
+                className={cn(
+                  'h-10 lg:h-8 lg:px-4 rounded-full border lg:border-0 text-xs flex items-center justify-center gap-2 cursor-pointer transition-colors',
+                  active
+                    ? 'bg-[var(--pill-bg)] text-[var(--pill-fg)] border-[var(--pill-bg)] lg:bg-[var(--bg-surface-elevated)] lg:text-[var(--text-primary)] font-semibold'
+                    : 'bg-[var(--bg-surface)] lg:bg-transparent text-[var(--text-secondary)] border-[var(--border-subtle)] font-medium hover:text-[var(--text-primary)]',
+                )}
+              >
+                <Icon className="w-3.5 h-3.5 shrink-0" />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
         </div>
 
-        <div className="inline-flex items-center rounded-xl overflow-hidden border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] shrink-0">
-          <button
-            type="button"
-            onClick={() => shiftPeriod(-1)}
-            aria-label={t('prevWeek')}
-            className="h-11 w-10 flex items-center justify-center hover:bg-[var(--bg-surface-elevated)] cursor-pointer border-r border-[var(--border-subtle)]"
-          >
-            <ChevronLeft className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setAnchorDateKey(todayKey)}
-            className="h-11 px-3.5 bg-[var(--pill-bg)] text-[var(--pill-fg)] text-xs font-semibold cursor-pointer hover:opacity-90"
-          >
-            {t('today')}
-          </button>
-          <button
-            type="button"
-            onClick={() => shiftPeriod(1)}
-            aria-label={t('nextWeek')}
-            className="h-11 w-10 flex items-center justify-center hover:bg-[var(--bg-surface-elevated)] cursor-pointer border-l border-[var(--border-subtle)]"
-          >
-            <ChevronRight className="w-4 h-4" />
-          </button>
+        <div className="flex items-center justify-between lg:justify-end gap-2.5">
+          <div className="h-10 lg:h-9 px-4 rounded-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] flex items-center text-sm font-medium truncate">
+            {periodRangeLabel}
+          </div>
+
+          <div className="inline-flex items-center rounded-full overflow-hidden border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5 gap-0.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => shiftPeriod(-1)}
+              aria-label={t('prevWeek')}
+              className="h-9 lg:h-8 w-9 lg:w-8 rounded-full flex items-center justify-center hover:bg-[var(--bg-surface-2)] cursor-pointer transition-colors"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setAnchorDateKey(todayKey)}
+              className="h-9 lg:h-8 px-3.5 rounded-full bg-[var(--pill-bg)] text-[var(--pill-fg)] text-xs font-semibold cursor-pointer hover:opacity-90 transition-opacity"
+            >
+              {t('today')}
+            </button>
+            <button
+              type="button"
+              onClick={() => shiftPeriod(1)}
+              aria-label={t('nextWeek')}
+              className="h-9 lg:h-8 w-9 lg:w-8 rounded-full flex items-center justify-center hover:bg-[var(--bg-surface-2)] cursor-pointer transition-colors"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
         </div>
       </div>
 
@@ -369,14 +371,14 @@ export function StatsView({
               <div key={group.id} className="space-y-1.5">
                 {/* Group Header Row */}
                 <div className="flex items-center gap-2">
-                  <div className="flex-1 min-w-0 rounded-lg bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] px-3 py-1.5 text-[12px] font-medium truncate">
+                  <div className="flex-1 min-w-0 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] px-3.5 py-1.5 text-[12px] font-medium truncate">
                     {t(group.labelKey, { pct: group.pct })}
                   </div>
                   <div className="grid grid-cols-7 gap-1 w-[182px] sm:w-[266px] shrink-0">
                     {weekdayHeaders.map((hdr) => (
                       <div
                         key={hdr}
-                        className="rounded-md bg-[var(--bg-surface-2)] py-1.5 text-center text-[11px] font-semibold text-[var(--text-secondary)]"
+                        className="rounded-full bg-[var(--bg-surface-2)] py-1.5 text-center text-[11px] font-semibold text-[var(--text-secondary)]"
                       >
                         {hdr}
                       </div>
@@ -392,7 +394,7 @@ export function StatsView({
                       <button
                         type="button"
                         onClick={() => onSelectHabit(item.habit)}
-                        className="flex-1 min-w-0 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-2.5 py-2 flex items-center gap-1.5 cursor-pointer hover:border-[var(--border-strong)] transition-colors"
+                        className="flex-1 min-w-0 rounded-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-3 py-2 flex items-center gap-1.5 cursor-pointer hover:border-[var(--border-strong)] transition-colors"
                       >
                         <CircleCheck className="w-3.5 h-3.5 shrink-0 text-[var(--text-secondary)]" />
                         <span className="text-[12px] font-semibold truncate flex-1 text-center">
@@ -452,7 +454,7 @@ export function StatsView({
       ) : (
         <div className="space-y-3">
           {yearSummaries.length === 0 ? (
-            <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-8 text-center text-sm text-[var(--text-muted)]">
+            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-8 text-center text-sm text-[var(--text-muted)]">
               {t('statsNoHabits')}
             </div>
           ) : (
@@ -517,11 +519,11 @@ export function StatsView({
       )}
 
       {/* Bottom Action Row: Lưu ảnh & Chia sẻ báo cáo */}
-      <div className="grid grid-cols-2 gap-3 pt-2">
+      <div className="grid grid-cols-2 sm:flex sm:justify-end gap-2.5 pt-2">
         <button
           type="button"
           onClick={handleSaveImage}
-          className="h-13 rounded-2xl bg-[var(--pill-bg)] text-[var(--pill-fg)] text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99] transition-transform"
+          className="h-12 sm:h-10 sm:px-5 rounded-full bg-[var(--pill-bg)] text-[var(--pill-fg)] text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer hover:opacity-90 active:scale-[0.99] transition-all"
         >
           <ImageIcon className="w-4 h-4 shrink-0" />
           <span>{t('saveImageBtn')}</span>
@@ -530,7 +532,7 @@ export function StatsView({
         <button
           type="button"
           onClick={handleShareReport}
-          className="h-13 rounded-2xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] text-[var(--text-primary)] text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer hover:border-[var(--border-strong)] active:scale-[0.99] transition-all"
+          className="h-12 sm:h-10 sm:px-5 rounded-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-primary)] text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer hover:border-[var(--border-strong)] active:scale-[0.99] transition-all"
         >
           <Share className="w-4 h-4 shrink-0" />
           <span className="truncate">{t('shareReportBtn')}</span>

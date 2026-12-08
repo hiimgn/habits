@@ -658,13 +658,15 @@ export function App() {
           <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 lg:border-r lg:border-[var(--border-subtle)] lg:bg-[var(--bg-inset)] lg:sticky lg:top-0 lg:h-screen p-4 justify-between">
             <div className="space-y-6">
               <div className="flex items-center justify-between px-2 pt-1">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-xl bg-[var(--pill-bg)] text-[var(--pill-fg)] flex items-center justify-center font-bold text-sm">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-8 h-8 rounded-full bg-[var(--pill-bg)] text-[var(--pill-fg)] flex items-center justify-center font-bold text-sm shrink-0 shadow-xs">
                     H
                   </div>
-                  <div>
-                    <div className="text-sm font-semibold leading-none">{t('appTitle')}</div>
-                    <div className="text-[11px] text-[var(--text-muted)] mt-1">
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold tracking-tight leading-none truncate">
+                      {t('appTitle')}
+                    </div>
+                    <div className="text-[11px] text-[var(--text-muted)] mt-1 truncate">
                       {t('monochromeSubtitle')}
                     </div>
                   </div>
@@ -673,7 +675,8 @@ export function App() {
                   type="button"
                   onClick={() => setTimerDrawerOpen(true)}
                   title={t('openTimer')}
-                  className="h-8 w-8 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center justify-center cursor-pointer hover:border-[var(--border-strong)] relative"
+                  aria-label={t('openTimer')}
+                  className="h-8 w-8 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer relative shrink-0"
                 >
                   <Timer className="w-4 h-4" />
                   {activeTimer?.startedAtMs ? (
@@ -694,6 +697,7 @@ export function App() {
                 ).map((item) => {
                   const Icon = item.icon;
                   const active = activeTab === item.id;
+                  const isCurrent = active && !newHabitOpen && !detailHabit;
                   return (
                     <button
                       key={item.id}
@@ -704,21 +708,21 @@ export function App() {
                         setActiveTab(item.id);
                       }}
                       className={cn(
-                        'w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium transition-colors cursor-pointer',
-                        active && !newHabitOpen && !detailHabit
-                          ? 'bg-[var(--pill-bg)] text-[var(--pill-fg)] font-semibold'
-                          : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]',
+                        'w-full flex items-center gap-3 px-3.5 py-2 rounded-full text-[13px] transition-colors cursor-pointer whitespace-nowrap',
+                        isCurrent
+                          ? 'bg-[var(--bg-surface-2)] text-[var(--text-primary)] font-semibold border border-[var(--border-subtle)]'
+                          : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)] font-medium border border-transparent',
                       )}
                     >
                       <Icon className="w-4 h-4 shrink-0" />
-                      <span>{item.label}</span>
+                      <span className="truncate">{item.label}</span>
                     </button>
                   );
                 })}
               </nav>
             </div>
 
-            <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 space-y-2">
+            <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 space-y-2.5">
               <div className="flex items-center justify-between text-[11px]">
                 <span className="text-[var(--text-muted)]">{t('sidebarNasStatus')}</span>
                 <span className="text-[var(--text-secondary)] font-medium">
@@ -732,7 +736,7 @@ export function App() {
               <button
                 type="button"
                 onClick={() => handleManualSync(false)}
-                className="w-full h-8 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-xs font-medium flex items-center justify-center gap-1.5 hover:border-[var(--border-strong)] cursor-pointer"
+                className="w-full h-8 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-xs font-medium flex items-center justify-center gap-1.5 hover:bg-[var(--bg-surface-elevated)] hover:border-[var(--border-strong)]/70 transition-colors cursor-pointer"
               >
                 <RefreshCw
                   className={cn('w-3.5 h-3.5', syncStatus.state === 'syncing' && 'animate-spin')}
@@ -743,7 +747,7 @@ export function App() {
           </aside>
 
           {/* Main Content Container */}
-          <main className="flex-1 w-full max-w-md lg:max-w-5xl mx-auto px-3.5 sm:px-6 pt-1">
+          <main className="flex-1 w-full max-w-md lg:max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 pt-1 lg:py-5">
             {newHabitOpen ? (
               <NewHabitPage
                 onBack={() => setNewHabitOpen(false)}
@@ -1026,7 +1030,7 @@ export function App() {
 
           {/* Toast Notification */}
           {toast ? (
-            <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 rounded-full border border-[var(--border-strong)] bg-[var(--pill-bg)] text-[var(--pill-fg)] px-4 py-2 text-xs font-semibold shadow-xl">
+            <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 rounded-full border border-[var(--border-subtle)] bg-[var(--pill-bg)] text-[var(--pill-fg)] px-4 py-2 text-xs font-semibold shadow-xl whitespace-nowrap">
               {toast}
             </div>
           ) : null}

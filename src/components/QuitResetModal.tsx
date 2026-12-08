@@ -32,7 +32,7 @@ export function QuitResetModal({
       subtitle={t('quitResetSub')}
       maxWidthClass="max-w-md"
     >
-      <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-inset)] p-4 text-center">
+      <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-inset)] p-4 text-center">
         <div className="text-xs text-[var(--text-muted)]">{t('quitResetDurationTitle')}</div>
         <div className="text-xl font-semibold mt-1 tabular-nums">
           {formatDurationVerbose(totalSeconds, lang)}

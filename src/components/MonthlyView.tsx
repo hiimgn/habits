@@ -62,45 +62,61 @@ export function MonthlyView({
 
   return (
     <div className="space-y-4 pb-24 lg:pb-8">
-      {/* Top Bar */}
-      <div className="flex items-center justify-between gap-2 pt-2">
-        <h1 className="text-lg font-semibold">{t('calendarTitle')}</h1>
-        <Button variant="secondary" size="sm" onClick={() => onAddTask(calendarDateKey)}>
-          <Plus className="w-3.5 h-3.5" />
-          {t('addTaskPlain')}
-        </Button>
-      </div>
-
-      {/* Month Nav Bar matching HelloHabit Lịch */}
-      <div className="flex items-center justify-between gap-2 flex-wrap">
-        <div className="h-11 px-4 rounded-xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] flex items-center text-[15px] font-medium">
-          {formatMonthYear(viewYear, viewMonth0, lang)}
+      {/* Top Bar & Month Nav Bar */}
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 pt-2">
+        <div className="flex items-center justify-between gap-2">
+          <h1 className="text-lg lg:text-xl font-semibold tracking-tight">{t('calendarTitle')}</h1>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => onAddTask(calendarDateKey)}
+            className="lg:hidden"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            {t('addTaskPlain')}
+          </Button>
         </div>
 
-        <div className="inline-flex items-center rounded-xl overflow-hidden border border-[var(--border-subtle)] bg-[var(--bg-surface-2)]">
-          <button
-            type="button"
-            onClick={() => shiftMonth(-1)}
-            aria-label={t('prevWeek')}
-            className="h-11 w-11 flex items-center justify-center hover:bg-[var(--bg-surface-elevated)] cursor-pointer border-r border-[var(--border-subtle)]"
+        <div className="flex items-center justify-between lg:justify-end gap-2.5 flex-wrap">
+          <div className="h-10 lg:h-9 px-4 rounded-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] flex items-center text-sm font-semibold">
+            {formatMonthYear(viewYear, viewMonth0, lang)}
+          </div>
+
+          <div className="inline-flex items-center rounded-full overflow-hidden border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5 gap-0.5">
+            <button
+              type="button"
+              onClick={() => shiftMonth(-1)}
+              aria-label={t('prevWeek')}
+              className="h-9 lg:h-8 w-9 lg:w-8 rounded-full flex items-center justify-center hover:bg-[var(--bg-surface-2)] cursor-pointer transition-colors"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={jumpToToday}
+              className="h-9 lg:h-8 px-3.5 rounded-full bg-[var(--pill-bg)] text-[var(--pill-fg)] text-xs font-semibold cursor-pointer hover:opacity-90 transition-opacity"
+            >
+              {t('today')}
+            </button>
+            <button
+              type="button"
+              onClick={() => shiftMonth(1)}
+              aria-label={t('nextWeek')}
+              className="h-9 lg:h-8 w-9 lg:w-8 rounded-full flex items-center justify-center hover:bg-[var(--bg-surface-2)] cursor-pointer transition-colors"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={() => onAddTask(calendarDateKey)}
+            className="hidden lg:inline-flex"
           >
-            <ChevronLeft className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            onClick={jumpToToday}
-            className="h-11 px-4 bg-[var(--pill-bg)] text-[var(--pill-fg)] text-sm font-semibold cursor-pointer hover:opacity-90"
-          >
-            {t('today')}
-          </button>
-          <button
-            type="button"
-            onClick={() => shiftMonth(1)}
-            aria-label={t('nextWeek')}
-            className="h-11 w-11 flex items-center justify-center hover:bg-[var(--bg-surface-elevated)] cursor-pointer border-l border-[var(--border-subtle)]"
-          >
-            <ChevronRight className="w-4 h-4" />
-          </button>
+            <Plus className="w-3.5 h-3.5" />
+            {t('addTaskPlain')}
+          </Button>
         </div>
       </div>
 

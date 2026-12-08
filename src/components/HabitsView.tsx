@@ -3,6 +3,7 @@ import {
   BarChart2,
   Calendar,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   CircleCheck,
   CircleDashed,
@@ -99,6 +100,7 @@ export function HabitsView({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [manageOpen, setManageOpen] = useState(false);
   const [fabOpen, setFabOpen] = useState(false);
+  const [desktopCreateOpen, setDesktopCreateOpen] = useState(false);
   const [homeFilter, setHomeFilter] = useState<HomeFilter>('today');
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -109,16 +111,17 @@ export function HabitsView({
   const [otherCollapsed, setOtherCollapsed] = useState(false);
 
   useEffect(() => {
-    if (!fabOpen && !drawerOpen) return;
+    if (!fabOpen && !drawerOpen && !desktopCreateOpen) return;
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setFabOpen(false);
         setDrawerOpen(false);
+        setDesktopCreateOpen(false);
       }
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [fabOpen, drawerOpen]);
+  }, [fabOpen, drawerOpen, desktopCreateOpen]);
 
   const weekStripRef = useRef<HTMLDivElement | null>(null);
   const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
@@ -305,15 +308,211 @@ export function HabitsView({
 
   return (
     <div className="relative pb-24 lg:pb-10">
-      {/* Top Header Bar */}
-      <header className="flex items-center justify-between gap-2 pt-2 pb-3 relative">
-        <div className="inline-flex items-center gap-0.5 rounded-2xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] p-1">
+      {/* Desktop Workspace Header (shadcn/ui toolbar) */}
+      <header className="hidden lg:flex items-center justify-between gap-4 pb-4 mb-4 border-b border-[var(--border-subtle)]">
+        <div className="flex items-center gap-4 min-w-0">
+          <div className="min-w-0">
+            <h1 className="text-xl font-semibold tracking-tight leading-none">{t('habits')}</h1>
+            <div className="text-xs text-[var(--text-secondary)] mt-1 tabular-nums">
+              {isTodaySelected
+                ? formatMonthYear(selectedParsed.getFullYear(), selectedParsed.getMonth(), lang)
+                : formatFullDate(selectedDateKey, lang)}
+            </div>
+          </div>
+
+          <div className="h-6 w-px bg-[var(--border-subtle)]" />
+
+          {/* Filter Segmented Tabs */}
+          <div className="inline-flex items-center gap-0.5 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] p-1">
+            {(
+              [
+                { id: 'today', label: t('filterTodayView') },
+                { id: 'tasks', label: t('filterAllTasks') },
+                { id: 'habits', label: t('filterAllHabits') },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setHomeFilter(opt.id)}
+                className={cn(
+                  'h-7 px-3 rounded-full text-xs font-medium whitespace-nowrap transition-colors cursor-pointer',
+                  homeFilter === opt.id
+                    ? 'bg-[var(--bg-surface-elevated)] text-[var(--text-primary)] font-semibold shadow-2xs'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]',
+                )}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          {/* View Mode Segmented Switcher */}
+          <div className="hidden xl:inline-flex items-center gap-0.5 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] p-1">
+            {(
+              [
+                { id: 'compact', label: t('viewCompact'), icon: Menu },
+                { id: 'weekly', label: t('viewWeekly'), icon: Columns3 },
+                { id: 'monthly', label: t('viewMonthly'), icon: LayoutGrid },
+                { id: 'yearly', label: t('viewYearly'), icon: Grid3x3 },
+              ] as Array<{ id: ViewMode; label: string; icon: typeof Menu }>
+            ).map((opt) => {
+              const Icon = opt.icon;
+              const active = settings.viewMode === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  title={opt.label}
+                  aria-label={opt.label}
+                  onClick={() => onUpdateSettings({ viewMode: opt.id })}
+                  className={cn(
+                    'h-7 w-7 rounded-full flex items-center justify-center transition-colors cursor-pointer',
+                    active
+                      ? 'bg-[var(--bg-surface-elevated)] text-[var(--text-primary)] shadow-2xs'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]',
+                  )}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <div className="relative w-48 xl:w-56">
+            <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Input
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={t('drawerSearchPlaceholder')}
+              className="pl-8 pr-8 h-9 rounded-full text-xs"
+            />
+            {searchQuery ? (
+              <button
+                type="button"
+                aria-label={t('clearSearch')}
+                onClick={() => setSearchQuery('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            ) : null}
+          </div>
+
+          {!isTodaySelected ? (
+            <button
+              type="button"
+              onClick={() => onSelectDateKey(todayKey)}
+              aria-label={t('today')}
+              title={t('today')}
+              className="h-9 w-9 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-primary)] hover:bg-[var(--bg-surface-elevated)] hover:border-[var(--border-strong)]/70 transition-colors cursor-pointer"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="w-4 h-4"
+                aria-hidden="true"
+              >
+                <circle cx="12" cy="12" r="6.5" />
+                <line x1="12" y1="2.5" x2="12" y2="5.5" />
+                <line x1="12" y1="18.5" x2="12" y2="21.5" />
+                <line x1="2.5" y1="12" x2="5.5" y2="12" />
+                <line x1="18.5" y1="12" x2="21.5" y2="12" />
+                <circle cx="12" cy="12" r="3" fill="currentColor" stroke="none" />
+              </svg>
+            </button>
+          ) : null}
+
+          <button
+            type="button"
+            onClick={() => setManageOpen(true)}
+            aria-label={t('drawerManageLists')}
+            title={t('drawerManageLists')}
+            className="h-9 w-9 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-elevated)] transition-colors cursor-pointer"
+          >
+            <Settings className="w-4 h-4" />
+          </button>
+
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setDesktopCreateOpen((v) => !v)}
+              className="h-9 px-4 rounded-full bg-[var(--pill-bg)] text-[var(--pill-fg)] text-xs font-semibold inline-flex items-center gap-1.5 hover:opacity-90 active:scale-[0.98] transition-all cursor-pointer shadow-xs whitespace-nowrap"
+            >
+              <Plus className="w-4 h-4" />
+              <span>{t('fabOpenMenu')}</span>
+            </button>
+
+            {desktopCreateOpen ? (
+              <>
+                <div
+                  className="fixed inset-0 z-40"
+                  onClick={() => setDesktopCreateOpen(false)}
+                />
+                <div className="absolute right-0 top-11 z-50 w-64 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-2xl p-1.5 space-y-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDesktopCreateOpen(false);
+                      onOpenNewHabit();
+                    }}
+                    className="w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-[var(--bg-surface-2)] transition-colors cursor-pointer"
+                  >
+                    <span className="w-8 h-8 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] flex items-center justify-center shrink-0">
+                      <Sprout className="w-4 h-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-[var(--text-primary)]">
+                        {t('speedDialHabit')}
+                      </div>
+                      <div className="text-[11px] text-[var(--text-muted)] truncate">
+                        {t('speedDialHabitDesc')}
+                      </div>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDesktopCreateOpen(false);
+                      onCreateTask();
+                    }}
+                    className="w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-[var(--bg-surface-2)] transition-colors cursor-pointer"
+                  >
+                    <span className="w-8 h-8 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] flex items-center justify-center shrink-0">
+                      <CircleCheck className="w-4 h-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-[var(--text-primary)]">
+                        {t('speedDialTask')}
+                      </div>
+                      <div className="text-[11px] text-[var(--text-muted)] truncate">
+                        {t('speedDialTaskDesc')}
+                      </div>
+                    </div>
+                  </button>
+                </div>
+              </>
+            ) : null}
+          </div>
+        </div>
+      </header>
+
+      {/* Mobile Top Header Bar */}
+      <header className="flex lg:hidden items-center justify-between gap-2 pt-2 pb-3 relative">
+        <div className="inline-flex items-center gap-0.5 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] p-1">
           <button
             type="button"
             onClick={() => setDrawerOpen(true)}
             aria-label={t('displayOptions')}
             className={cn(
-              'h-9 w-9 rounded-xl flex items-center justify-center transition-colors cursor-pointer',
+              'h-9 w-9 rounded-full flex items-center justify-center transition-colors cursor-pointer',
               drawerOpen
                 ? 'bg-[var(--pill-bg)] text-[var(--pill-fg)]'
                 : 'text-[var(--text-primary)] hover:bg-[var(--bg-surface)]',
@@ -325,7 +524,7 @@ export function HabitsView({
             type="button"
             onClick={onOpenStats}
             aria-label={t('openStats')}
-            className="h-9 w-9 rounded-xl flex items-center justify-center text-[var(--text-primary)] hover:bg-[var(--bg-surface)] transition-colors cursor-pointer"
+            className="h-9 w-9 rounded-full flex items-center justify-center text-[var(--text-primary)] hover:bg-[var(--bg-surface)] transition-colors cursor-pointer"
           >
             <BarChart2 className="w-[18px] h-[18px]" />
           </button>
@@ -343,14 +542,14 @@ export function HabitsView({
           </div>
         </div>
 
-        {/* Right Controls: Sync + either Timer (today) or Hôm nay button (other date) */}
+        {/* Right Controls: Sync + either My Location (other date) or Timer (today) */}
         <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={onManualSync}
             title={syncStatus.message || t('syncNasTooltip')}
             aria-label={t('syncNasAria')}
-            className="h-11 w-10 rounded-2xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer relative"
+            className="h-11 w-11 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer relative"
           >
             <RefreshCw
               className={cn('w-4 h-4', syncStatus.state === 'syncing' && 'animate-spin')}
@@ -366,7 +565,7 @@ export function HabitsView({
               onClick={() => onSelectDateKey(todayKey)}
               aria-label={t('today')}
               title={t('today')}
-              className="h-11 w-11 rounded-2xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer"
+              className="h-11 w-11 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer"
             >
               <svg
                 viewBox="0 0 24 24"
@@ -391,7 +590,7 @@ export function HabitsView({
               type="button"
               onClick={onOpenTimer}
               aria-label={t('openTimer')}
-              className="h-11 w-11 rounded-2xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer relative"
+              className="h-11 w-11 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer relative"
             >
               <Timer className="w-[19px] h-[19px]" />
               {isTimerActive ? (
@@ -402,10 +601,20 @@ export function HabitsView({
         </div>
       </header>
 
-      {/* Swipeable 7-Card Week Date Strip with live sliding track */}
-      <div
-        ref={weekStripRef}
-        className="mb-3 overflow-hidden touch-pan-y select-none"
+      {/* Swipeable 7-Card Week Date Strip with live sliding track (+ desktop prev/next buttons) */}
+      <div className="mb-3 lg:mb-5 flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => onSelectDateKey(prevWeekAnchor)}
+          aria-label={t('prevWeek')}
+          className="hidden lg:flex h-9 w-9 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)] transition-colors cursor-pointer shrink-0"
+        >
+          <ChevronLeft className="w-4 h-4" />
+        </button>
+
+        <div
+          ref={weekStripRef}
+          className="flex-1 min-w-0 overflow-hidden touch-pan-y select-none"
         onTouchStart={(e) => {
           if (snapTarget) return;
           const touch = e.touches[0];
@@ -540,10 +749,10 @@ export function HabitsView({
                       onSelectDateKey(day.dateKey);
                     }}
                     className={cn(
-                      'rounded-xl py-1.5 flex flex-col items-center justify-center border transition-colors cursor-pointer',
+                      'rounded-xl lg:rounded-lg py-1.5 lg:py-2 flex flex-col items-center justify-center border transition-colors cursor-pointer',
                       isSelected
                         ? 'bg-[var(--bg-surface-elevated)] border-[var(--border-strong)] text-[var(--text-primary)]'
-                        : 'bg-[var(--bg-surface)] border-[var(--border-subtle)]/50 text-[var(--text-secondary)] hover:border-[var(--border-subtle)]',
+                        : 'bg-[var(--bg-surface)] border-[var(--border-subtle)]/60 text-[var(--text-secondary)] hover:border-[var(--border-subtle)]',
                     )}
                   >
                     <span
@@ -565,6 +774,16 @@ export function HabitsView({
         </div>
       </div>
 
+        <button
+          type="button"
+          onClick={() => onSelectDateKey(nextWeekAnchor)}
+          aria-label={t('nextWeek')}
+          className="hidden lg:flex h-9 w-9 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)] transition-colors cursor-pointer shrink-0"
+        >
+          <ChevronRight className="w-4 h-4" />
+        </button>
+      </div>
+
       {/* Active Filter / Search Chip Strip */}
       {hasActiveFilterOrSearch ? (
         <div className="flex items-center gap-2 flex-wrap mb-3">
@@ -572,7 +791,7 @@ export function HabitsView({
             <button
               type="button"
               onClick={() => setHomeFilter('today')}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--pill-bg)] text-[var(--pill-fg)] px-3 py-1 text-xs font-semibold cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[var(--pill-bg)] text-[var(--pill-fg)] px-3.5 py-1 text-xs font-semibold cursor-pointer"
             >
               <span>
                 {homeFilter === 'tasks' ? t('filterAllTasks') : t('filterAllHabits')}
@@ -584,7 +803,7 @@ export function HabitsView({
             <button
               type="button"
               onClick={() => setSearchQuery('')}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] text-[var(--text-primary)] px-3 py-1 text-xs font-medium cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] text-[var(--text-primary)] px-3.5 py-1 text-xs font-medium cursor-pointer"
             >
               <Search className="w-3 h-3" />
               <span>“{searchQuery.trim()}”</span>
@@ -632,11 +851,11 @@ export function HabitsView({
 
               {!tasksCollapsed ? (
                 displayedTasks.length === 0 ? (
-                  <div className="rounded-2xl border border-dashed border-[var(--border-subtle)] p-5 text-center text-xs text-[var(--text-muted)]">
+                  <div className="rounded-xl border border-dashed border-[var(--border-subtle)] p-5 text-center text-xs text-[var(--text-muted)]">
                     {t('emptyTasksFilter')}
                   </div>
                 ) : (
-                  <div className="space-y-2.5">
+                  <div className="grid grid-cols-1 xl:grid-cols-2 gap-2.5">
                     {displayedTasks.map(({ task, done }) => (
                       <TaskCard
                         key={task.id}
@@ -712,9 +931,15 @@ export function HabitsView({
               </button>
 
               {!dailyCollapsed ? (
-                <div className="space-y-3">
+                <div
+                  className={cn(
+                    settings.viewMode === 'yearly'
+                      ? 'space-y-3'
+                      : 'grid grid-cols-1 xl:grid-cols-2 gap-3 items-start',
+                  )}
+                >
                   {dailyList.length === 0 ? (
-                    <div className="rounded-2xl border border-dashed border-[var(--border-subtle)] p-5 text-center text-xs text-[var(--text-muted)]">
+                    <div className="xl:col-span-2 rounded-xl border border-dashed border-[var(--border-subtle)] p-5 text-center text-xs text-[var(--text-muted)]">
                       {t('emptyDaily')}
                     </div>
                   ) : (
@@ -779,7 +1004,13 @@ export function HabitsView({
               </button>
 
               {!otherCollapsed ? (
-                <div className="space-y-3">
+                <div
+                  className={cn(
+                    settings.viewMode === 'yearly'
+                      ? 'space-y-3'
+                      : 'grid grid-cols-1 xl:grid-cols-2 gap-3 items-start',
+                  )}
+                >
                   {otherList.map((item) => (
                     <HabitCard
                       key={item.habit.id}
@@ -879,7 +1110,7 @@ export function HabitsView({
                             setDrawerOpen(false);
                           }}
                           className={cn(
-                            'w-full flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-2xl text-sm transition-colors cursor-pointer',
+                            'w-full flex items-center justify-between gap-2.5 px-2.5 py-1.5 rounded-full text-sm transition-colors cursor-pointer',
                             active
                               ? 'bg-[var(--bg-surface-2)] text-[var(--text-primary)] font-semibold'
                               : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-2)]/60 font-medium',
@@ -942,7 +1173,7 @@ export function HabitsView({
                             setDrawerOpen(false);
                           }}
                           className={cn(
-                            'w-full flex items-center gap-3 px-2.5 py-2 rounded-2xl text-sm transition-colors cursor-pointer',
+                            'w-full flex items-center gap-3 px-2.5 py-1.5 rounded-full text-sm transition-colors cursor-pointer',
                             active
                               ? 'bg-[var(--bg-surface-2)] text-[var(--text-primary)] font-semibold'
                               : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-2)]/60 font-medium',
@@ -971,7 +1202,7 @@ export function HabitsView({
                     if (e.key === 'Enter') setDrawerOpen(false);
                   }}
                   placeholder={t('drawerSearchPlaceholder')}
-                  className="pl-10 pr-8 h-11 rounded-2xl text-xs"
+                  className="pl-10 pr-8 h-10 rounded-full text-xs"
                 />
                 {searchQuery ? (
                   <button
@@ -991,7 +1222,7 @@ export function HabitsView({
                   setDrawerOpen(false);
                   setManageOpen(true);
                 }}
-                className="w-full h-12 rounded-2xl bg-[var(--pill-bg)] text-[var(--pill-fg)] text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99] transition-transform"
+                className="w-full h-11 rounded-full bg-[var(--pill-bg)] text-[var(--pill-fg)] text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99] transition-transform"
               >
                 <Settings className="w-4 h-4 shrink-0" />
                 <span>{t('drawerManageLists')}</span>
@@ -1026,7 +1257,7 @@ export function HabitsView({
                   type="button"
                   onClick={() => onUpdateSettings({ completedBehavior: opt.id })}
                   className={cn(
-                    'w-full text-left px-3 py-2.5 rounded-xl text-xs font-medium border cursor-pointer transition-colors',
+                    'w-full text-left px-4 py-2.5 rounded-full text-xs font-medium border cursor-pointer transition-colors',
                     settings.completedBehavior === opt.id
                       ? 'bg-[var(--pill-bg)] text-[var(--pill-fg)] border-[var(--pill-bg)] font-semibold'
                       : 'bg-[var(--bg-surface-2)] text-[var(--text-secondary)] border-[var(--border-subtle)]',
@@ -1055,7 +1286,7 @@ export function HabitsView({
                   type="button"
                   onClick={() => onUpdateSettings({ theme: th.id })}
                   className={cn(
-                    'h-10 rounded-xl text-xs font-semibold border cursor-pointer transition-colors',
+                    'h-10 rounded-full text-xs font-semibold border cursor-pointer transition-colors',
                     settings.theme === th.id
                       ? 'bg-[var(--pill-bg)] text-[var(--pill-fg)] border-[var(--pill-bg)]'
                       : 'bg-[var(--bg-surface-2)] border-[var(--border-subtle)] text-[var(--text-secondary)]',
@@ -1120,13 +1351,13 @@ export function HabitsView({
         </>
       ) : null}
 
-      {/* Floating + / X Speed-Dial Action Button */}
+      {/* Mobile Floating + / X Speed-Dial Action Button (Desktop uses top-right + CTA) */}
       <button
         type="button"
         onClick={() => setFabOpen((v) => !v)}
         aria-label={fabOpen ? t('fabCloseMenu') : t('fabOpenMenu')}
         className={cn(
-          'fixed right-4 bottom-20 lg:right-8 lg:bottom-8 w-14 h-14 rounded-full bg-[var(--bg-surface-elevated)] border border-[var(--border-strong)]/60 text-[var(--text-primary)] shadow-xl flex items-center justify-center hover:scale-105 active:scale-95 transition-all cursor-pointer',
+          'lg:hidden fixed right-4 bottom-20 w-14 h-14 rounded-full bg-[var(--bg-surface-elevated)] border border-[var(--border-strong)]/60 text-[var(--text-primary)] shadow-xl flex items-center justify-center hover:scale-105 active:scale-95 transition-all cursor-pointer',
           fabOpen ? 'z-50' : 'z-30',
         )}
       >
