@@ -464,6 +464,7 @@ const vi = {
   goalNone: 'Không có mục tiêu',
   goalAtLeast: 'Ít nhất',
   goalAtMost: 'Tối đa',
+  goalAndConnector: 'và',
   goalPerConnector: 'mỗi',
   goalPeriodDay: 'Ngày',
   goalPeriodWeek: 'Tuần',
@@ -543,6 +544,39 @@ const vi = {
   periodCustomSuffix: '/ {n} ngày',
   customListsManageTitle: 'Danh sách tùy chỉnh',
   customListsEmpty: 'Chưa có danh sách tùy chỉnh nào.',
+  duplicateHabitWarning: 'Đã có thói quen "{name}".',
+  duplicateHabitArchivedWarning: '"{name}" đang trong lưu trữ.',
+  duplicateHabitOpenExisting: 'Mở thói quen',
+  duplicateHabitDialogTitle: 'Đã tồn tại',
+  duplicateHabitToast: 'Đã có "{name}"',
+  suggestionAlreadyAdded: 'Đã có',
+  quitStartDateLabel: 'Ngày bắt đầu từ bỏ',
+  helpQuitStartDate: 'Chọn ngày và giờ bạn bắt đầu bỏ thói quen này để tính chính xác thời gian đã duy trì.',
+  quitStartFutureError: 'Vui lòng chọn hôm nay hoặc một thời điểm trước đó',
+  quitMilestoneTitle: 'Thông báo cột mốc',
+  quitMilestoneSubtitle: 'Nhận thông báo khi đạt các cột mốc (ví dụ: 1 tháng)',
+  quitResetBtn: 'Đặt lại',
+  quitPauseBtn: 'Tạm dừng',
+  quitResumeBtn: 'Tiếp tục',
+  quitMilestonePrefix: 'Cột mốc:',
+  quitMilestoneNone: 'Không có',
+  quitSinceLabel: 'Kể từ...',
+  quitPausedLabel: 'Đã tạm dừng',
+  quitPausedSinceLabel: 'Đã tạm dừng từ...',
+  quitResetToStartPrompt: 'Đặt lại để bắt đầu theo dõi!',
+  quitNewActivityTitle: 'Mục hoạt động mới',
+  quitResetStartTitle: 'Đặt lại ngày bắt đầu',
+  quitResetStartDesc: 'Bắt đầu tính thời gian lại từ ngày này',
+  quitPauseTrackingTitle: 'Tạm dừng theo dõi',
+  quitPauseTrackingDesc: 'Nghỉ một chút rồi bắt đầu lại sau',
+  quitResumeTrackingTitle: 'Tiếp tục theo dõi',
+  quitResumeTrackingDesc: 'Tiếp tục tính thời gian từ mốc đã tạm dừng',
+  quitEditActivityTitle: 'Sửa Mục hoạt động',
+  quitResetEntryLabel: 'Mục đặt lại',
+  quitPausedEntryBadge: 'Tạm dừng theo dõi',
+  quitResumedEntryBadge: 'Tiếp tục theo dõi',
+  toastPausedQuit: 'Đã tạm dừng "{name}"',
+  toastResumedQuit: 'Đã tiếp tục "{name}"',
 } as const;
 
 export type TKey = keyof typeof vi;
@@ -992,6 +1026,7 @@ const en: Record<TKey, string> = {
   goalNone: 'No Goal',
   goalAtLeast: 'At least',
   goalAtMost: 'At most',
+  goalAndConnector: 'and',
   goalPerConnector: 'per',
   goalPeriodDay: 'Day',
   goalPeriodWeek: 'Week',
@@ -1071,6 +1106,39 @@ const en: Record<TKey, string> = {
   periodCustomSuffix: '/ {n} days',
   customListsManageTitle: 'Custom Lists',
   customListsEmpty: 'No custom lists yet.',
+  duplicateHabitWarning: '"{name}" already exists.',
+  duplicateHabitArchivedWarning: '"{name}" is in archive.',
+  duplicateHabitOpenExisting: 'Open habit',
+  duplicateHabitDialogTitle: 'Already exists',
+  duplicateHabitToast: '"{name}" already exists',
+  suggestionAlreadyAdded: 'Added',
+  quitStartDateLabel: 'Quit start date',
+  helpQuitStartDate: 'Choose the date and time you started quitting this habit to calculate elapsed time.',
+  quitStartFutureError: 'Please select today or an earlier date and time',
+  quitMilestoneTitle: 'Milestone notifications',
+  quitMilestoneSubtitle: 'Get notified when reaching milestones (e.g. 1 month)',
+  quitResetBtn: 'Reset',
+  quitPauseBtn: 'Pause',
+  quitResumeBtn: 'Resume',
+  quitMilestonePrefix: 'Milestone:',
+  quitMilestoneNone: 'None',
+  quitSinceLabel: 'Since...',
+  quitPausedLabel: 'Paused',
+  quitPausedSinceLabel: 'Paused since...',
+  quitResetToStartPrompt: 'Reset to start tracking!',
+  quitNewActivityTitle: 'New Activity Entry',
+  quitResetStartTitle: 'Reset start date',
+  quitResetStartDesc: 'Restart tracking elapsed time from this date',
+  quitPauseTrackingTitle: 'Pause tracking',
+  quitPauseTrackingDesc: 'Take a break and resume later',
+  quitResumeTrackingTitle: 'Resume tracking',
+  quitResumeTrackingDesc: 'Continue tracking elapsed time from where you paused',
+  quitEditActivityTitle: 'Edit Activity Entry',
+  quitResetEntryLabel: 'Reset entry',
+  quitPausedEntryBadge: 'Paused tracking',
+  quitResumedEntryBadge: 'Resumed tracking',
+  toastPausedQuit: 'Paused "{name}"',
+  toastResumedQuit: 'Resumed "{name}"',
 };
 
 const DICTS: Record<Lang, Record<TKey, string>> = { vi, en };
@@ -1097,6 +1165,16 @@ export function displayUnit(unit: string, lang: Lang): string {
   }
   if (lower === 'min' || lower === 'mins' || lower === 'minutes' || lower === 'phút') {
     return lang === 'vi' ? 'phút' : 'min';
+  }
+  if (
+    lower === 'hr' ||
+    lower === 'hrs' ||
+    lower === 'hour' ||
+    lower === 'hours' ||
+    lower === 'giờ' ||
+    lower === 'gio'
+  ) {
+    return lang === 'vi' ? 'giờ' : 'hours';
   }
   if (lower === 'task' || lower === 'việc') {
     return lang === 'vi' ? 'việc' : 'task';

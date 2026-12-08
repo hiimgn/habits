@@ -215,7 +215,87 @@ export function isTargetHabit(habit: Habit): boolean {
   return habit.type === 'count' || habit.type === 'timer' || habit.type === 'journal';
 }
 
-export function getHabitStepAmount(habit: Pick<Habit, 'type' | 'target' | 'stepAmount'>): number {
+export function isHoursUnit(unit?: string | null): boolean {
+  const lower = (unit || '').trim().toLowerCase();
+  return (
+    lower === 'giờ' ||
+    lower === 'gio' ||
+    lower === 'hour' ||
+    lower === 'hours' ||
+    lower === 'hr' ||
+    lower === 'hrs'
+  );
+}
+
+export function isMinutesUnit(unit?: string | null): boolean {
+  const lower = (unit || '').trim().toLowerCase();
+  return lower === 'phút' || lower === 'phut' || lower === 'min' || lower === 'mins' || lower === 'minute' || lower === 'minutes';
+}
+
+export function splitHoursAndMinutes(hoursValue: number): {
+  hours: number;
+  minutes: number;
+  totalMinutes: number;
+} {
+  const totalMinutes = Math.max(0, Math.round((Number.isFinite(hoursValue) ? hoursValue : 0) * 60));
+  return {
+    hours: Math.floor(totalMinutes / 60),
+    minutes: totalMinutes % 60,
+    totalMinutes,
+  };
+}
+
+export function hasFractionalMinutes(hoursValue: number): boolean {
+  return splitHoursAndMinutes(hoursValue).minutes !== 0;
+}
+
+export function formatHoursCompact(
+  hoursValue: number,
+  lang: Lang = 'vi',
+  referenceHours?: number,
+): string {
+  const { hours, minutes, totalMinutes } = splitHoursAndMinutes(hoursValue);
+  const minUnit = lang === 'vi' ? 'ph' : 'm';
+  if (totalMinutes === 0) {
+    const refTotal = referenceHours !== undefined ? splitHoursAndMinutes(referenceHours).totalMinutes : 60;
+    return refTotal > 0 && refTotal < 60 ? `0${minUnit}` : '0h';
+  }
+  if (hours > 0 && minutes > 0) return `${hours}h ${minutes}${minUnit}`;
+  if (hours > 0) return `${hours}h`;
+  return `${minutes}${minUnit}`;
+}
+
+export function formatHoursVerbose(hoursValue: number, lang: Lang = 'vi'): string {
+  const { hours, minutes, totalMinutes } = splitHoursAndMinutes(hoursValue);
+  if (lang === 'vi') {
+    if (totalMinutes === 0) return '0 phút';
+    if (hours > 0 && minutes > 0) return `${hours} giờ ${minutes} phút`;
+    if (hours > 0) return `${hours} giờ`;
+    return `${minutes} phút`;
+  }
+  if (totalMinutes === 0) return '0 min';
+  if (hours > 0 && minutes > 0) return `${hours} hr ${minutes} min`;
+  if (hours > 0) return hours === 1 ? '1 hour' : `${hours} hours`;
+  return `${minutes} min`;
+}
+
+export function getHabitStepAmount(
+  habit: Pick<Habit, 'type' | 'target' | 'stepAmount'> & { unit?: string },
+): number {
+  if (habit.stepAmount && habit.stepAmount > 1) {
+    return Math.round(habit.stepAmount);
+  }
+  if (isHoursUnit(habit.unit)) {
+    const totalMins = splitHoursAndMinutes(habit.target || 0).totalMinutes;
+    if (totalMins > 0 && totalMins < 60) {
+      if (totalMins >= 30) return 0.25;
+      if (totalMins >= 10) return 5 / 60;
+      return 1 / 60;
+    }
+    if (habit.type === 'timer') {
+      return 0.25;
+    }
+  }
   if (habit.stepAmount && habit.stepAmount > 0) {
     return Math.round(habit.stepAmount);
   }
@@ -286,9 +366,10 @@ export function isHabitGoalSatisfied(
     return value > 0;
   }
   if (goalType === 'negative') {
-    return value <= Math.max(0, habit.target);
+    return value <= Math.max(0, habit.target) + 1e-6;
   }
-  return value >= Math.max(1, habit.target);
+  const minTarget = habit.target > 0 ? habit.target : 1;
+  return value >= minTarget - 1e-6;
 }
 
 /**
@@ -298,9 +379,40 @@ export function isHabitGoalSatisfied(
  * - Count/Journal habits (target > 1) -> exact target when <= 12, otherwise clean divisor in [4..10]
  * - Timer habits (target > 1) -> clean time chunking (e.g. 60m -> 4x15m, 90m -> 6x15m, 25m -> 5x5m)
  */
-export function getHabitSegmentCount(habit: Pick<Habit, 'type' | 'target' | 'goalType'>): number {
+export function getHabitSegmentCount(
+  habit: Pick<Habit, 'type' | 'target' | 'goalType'> & { unit?: string },
+): number {
   if (habit.type !== 'count' && habit.type !== 'timer' && habit.type !== 'journal') return 1;
   if (habit.goalType === 'none') return 1;
+
+  if (isHoursUnit(habit.unit)) {
+    const totalMins = splitHoursAndMinutes(habit.target || 0).totalMinutes;
+    if (totalMins <= 1) return 1;
+    if (habit.type !== 'timer' && totalMins % 60 === 0) {
+      const hrs = Math.round(totalMins / 60);
+      if (hrs <= 1) return 1;
+      if (hrs <= 12) return hrs;
+      for (const candidate of [6, 5, 8, 4, 10, 7, 9, 3, 12]) {
+        if (hrs % candidate === 0) return candidate;
+      }
+      return 6;
+    }
+    const hourStepCandidates = [30, 15, 60, 10, 5, 20, 2, 1];
+    for (const stepSize of hourStepCandidates) {
+      if (totalMins % stepSize === 0) {
+        const segs = totalMins / stepSize;
+        if (segs >= 2 && segs <= 8) return segs;
+      }
+    }
+    for (const stepSize of hourStepCandidates) {
+      if (totalMins % stepSize === 0) {
+        const segs = totalMins / stepSize;
+        if (segs >= 2 && segs <= 12) return segs;
+      }
+    }
+    return Math.min(6, Math.max(1, totalMins));
+  }
+
   const target = Math.max(1, Math.round(habit.target || 1));
   if (target <= 1) return 1;
 
@@ -490,8 +602,8 @@ export function calculateHabitStreaks(
     return { currentStreak: 0, bestStreak: 0 };
   }
   if (habit.type === 'quit') {
-    const startMs = habit.quitStartedAt ? new Date(habit.quitStartedAt).getTime() : nowMs;
-    const currentDays = Math.max(0, Math.floor((nowMs - startMs) / 86400000));
+    const elapsedMs = getQuitElapsedMs(habit, nowMs);
+    const currentDays = Math.max(0, Math.floor(elapsedMs / 86400000));
     return { currentStreak: currentDays, bestStreak: currentDays };
   }
 
@@ -555,14 +667,132 @@ export function calculateHabitStreaks(
   return { currentStreak, bestStreak };
 }
 
-/** Format quit elapsed time into 2 compact lines matching the HelloHabit card layout. */
+/**
+ * Calculate active streak as of a selected calendar date `targetDateKey`.
+ * On today, preserves live ongoing streak even if today isn't completed yet.
+ * On past days, reflects the exact streak standing on that date.
+ */
+export function calculateHabitStreakAsOf(
+  habit: Habit,
+  totalsByDate: Map<string, number>,
+  targetDateKey: string,
+  todayKey: string,
+  nowMs: number,
+  skipByDate?: Map<string, SkipMode>,
+  habitEntries?: HabitEntry[],
+  dayRolloverHour = 0,
+  resetDates?: Set<string>,
+): number {
+  if (habit.type === 'task' || habit.type === 'mood' || habit.type === 'weight') {
+    return 0;
+  }
+  if (habit.type === 'quit') {
+    if (targetDateKey === todayKey) {
+      const elapsedMs = getQuitElapsedMs(habit, nowMs);
+      return Math.max(0, Math.floor(elapsedMs / 86400000));
+    }
+    if (habitEntries && resetDates) {
+      return (
+        getQuitDaysOnDate(habit, habitEntries, targetDateKey, dayRolloverHour, resetDates) ?? 0
+      );
+    }
+    return 0;
+  }
+
+  if (targetDateKey >= todayKey) {
+    return calculateHabitStreaks(habit, totalsByDate, todayKey, nowMs, skipByDate).currentStreak;
+  }
+
+  const scheduled = new Set(habit.weeklyDays?.length ? habit.weeklyDays : [0, 1, 2, 3, 4, 5, 6]);
+  const earliestKey = formatDateKey(new Date(habit.createdAt));
+  const isPeriodBased = (habit.goalPeriod || 'day') !== 'day';
+  const isDaysPerWeek = !isPeriodBased && habit.dayScheduleMode === 'daysPerWeek';
+  const allowedWeekRest = isDaysPerWeek
+    ? Math.max(0, 7 - Math.max(1, Math.min(7, Math.round(habit.daysPerWeek || 7))))
+    : 0;
+
+  const targetSkip = skipByDate?.get(targetDateKey);
+  if (targetSkip === 'fail') return 0;
+
+  const targetVal = isPeriodBased
+    ? getHabitPeriodTotal(habit, totalsByDate, targetDateKey)
+    : totalsByDate.get(targetDateKey) || 0;
+  const targetHit = isHabitGoalSatisfied(habit, targetVal);
+  const targetDt = parseDateKey(targetDateKey);
+  const targetScheduled = isDaysPerWeek ? true : scheduled.has(targetDt.getDay());
+
+  if (!targetHit && targetSkip !== 'preserve' && targetScheduled && !isDaysPerWeek) {
+    return 0;
+  }
+
+  let streak = 0;
+  let activeWeekKey = '';
+  let activeWeekMisses = 0;
+  let cursor = targetDateKey;
+  for (let guard = 0; guard < 1200; guard += 1) {
+    if (habit.goalType === 'negative' && cursor < earliestKey && !totalsByDate.has(cursor)) {
+      break;
+    }
+    const dt = parseDateKey(cursor);
+    const weekKey = getMondayKey(cursor);
+    if (weekKey !== activeWeekKey) {
+      activeWeekKey = weekKey;
+      activeWeekMisses = 0;
+    }
+    const isScheduled = isDaysPerWeek ? true : scheduled.has(dt.getDay());
+    const val = isPeriodBased
+      ? getHabitPeriodTotal(habit, totalsByDate, cursor)
+      : totalsByDate.get(cursor) || 0;
+    const hit = isHabitGoalSatisfied(habit, val);
+    const skip = skipByDate?.get(cursor);
+
+    if (skip === 'fail') {
+      break;
+    } else if (hit) {
+      streak += 1;
+    } else if (skip === 'preserve' || !isScheduled) {
+      // Rest day or preserved skip keeps streak alive
+    } else if (isDaysPerWeek && activeWeekMisses < allowedWeekRest) {
+      activeWeekMisses += 1;
+    } else {
+      break;
+    }
+    cursor = addDays(cursor, -1);
+  }
+  return streak;
+}
+
+/** Compute elapsed abstinence ms accounting for paused state and cumulative pause gaps. */
+export function getQuitElapsedMs(
+  habit: Pick<Habit, 'quitStartedAt' | 'quitPausedAt' | 'quitPausedMs'>,
+  nowMs: number,
+): number {
+  if (!habit.quitStartedAt) return 0;
+  const startMs = new Date(habit.quitStartedAt).getTime();
+  if (!Number.isFinite(startMs)) return 0;
+  const pauseMs = habit.quitPausedAt ? new Date(habit.quitPausedAt).getTime() : NaN;
+  const effectiveEnd = Number.isFinite(pauseMs) ? Math.min(nowMs, pauseMs) : nowMs;
+  const pausedGap = Math.max(0, habit.quitPausedMs || 0);
+  return Math.max(0, effectiveEnd - startMs - pausedGap);
+}
+
+/** Format quit elapsed time into 2 compact lines matching the habit card layout. */
 export function formatQuitDuration(
   quitStartedAt: string | null,
   nowMs: number,
   lang: Lang = 'vi',
+  quitPausedAt?: string | null,
+  quitPausedMs?: number,
 ): { line1: string; line2: string; totalSeconds: number } {
-  const startMs = quitStartedAt ? new Date(quitStartedAt).getTime() : nowMs;
-  const totalSeconds = Math.max(0, Math.floor((nowMs - startMs) / 1000));
+  if (!quitStartedAt) {
+    return {
+      line1: lang === 'vi' ? '0ph' : '0m',
+      line2: '0s',
+      totalSeconds: 0,
+    };
+  }
+  const elapsedMs = getQuitElapsedMs({ quitStartedAt, quitPausedAt, quitPausedMs }, nowMs);
+  const totalSeconds = Math.max(0, Math.floor(elapsedMs / 1000));
   const days = Math.floor(totalSeconds / 86400);
   const hours = Math.floor((totalSeconds % 86400) / 3600);
   const minutes = Math.floor((totalSeconds % 3600) / 60);
@@ -587,6 +817,66 @@ export function formatQuitDuration(
     line1: `${minutes}${minUnit}`,
     line2: `${seconds}s`,
     totalSeconds,
+  };
+}
+
+/** Verbose 2-line duration for the detail hero box (e.g. "4 giờ, 58 phút" / "55 giây"). */
+export function formatQuitDetailDuration(
+  totalSecondsRaw: number,
+  lang: Lang = 'vi',
+): { line1: string; line2: string } {
+  const totalSeconds = Math.max(0, Math.floor(totalSecondsRaw));
+  const days = Math.floor(totalSeconds / 86400);
+  const hours = Math.floor((totalSeconds % 86400) / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+
+  if (lang === 'vi') {
+    if (days > 0) {
+      return {
+        line1: `${days} ngày, ${hours} giờ`,
+        line2: `${minutes} phút, ${seconds} giây`,
+      };
+    }
+    if (hours > 0) {
+      return {
+        line1: `${hours} giờ, ${minutes} phút`,
+        line2: `${seconds} giây`,
+      };
+    }
+    if (minutes > 0) {
+      return {
+        line1: `${minutes} phút`,
+        line2: `${seconds} giây`,
+      };
+    }
+    return {
+      line1: `${seconds} giây`,
+      line2: '',
+    };
+  }
+
+  if (days > 0) {
+    return {
+      line1: `${days}d, ${hours} hr`,
+      line2: `${minutes}m, ${seconds}s`,
+    };
+  }
+  if (hours > 0) {
+    return {
+      line1: `${hours} hr, ${minutes} min`,
+      line2: `${seconds} sec`,
+    };
+  }
+  if (minutes > 0) {
+    return {
+      line1: `${minutes} min`,
+      line2: `${seconds} sec`,
+    };
+  }
+  return {
+    line1: `${seconds} sec`,
+    line2: '',
   };
 }
 
@@ -698,7 +988,7 @@ export function getDayEndMs(dateKey: string, rolloverHour: number): number {
   return new Date(y, (m || 1) - 1, (d || 1) + 1, safeOffset, 0, 0, 0).getTime() - 1;
 }
 
-/** Compute whole days elapsed in a quit streak as of a past dateKey (0 on reset days). */
+/** Compute whole days elapsed in a quit streak as of a past/future dateKey (0 on reset days). */
 export function getQuitDaysOnDate(
   habit: Habit,
   habitEntries: HabitEntry[],
@@ -708,7 +998,10 @@ export function getQuitDaysOnDate(
 ): number | null {
   if (resetDates.has(dateKey)) return 0;
 
-  const atMs = getDayEndMs(dateKey, rolloverHour);
+  const atMsRaw = getDayEndMs(dateKey, rolloverHour);
+  const pauseMs = habit.quitPausedAt ? new Date(habit.quitPausedAt).getTime() : NaN;
+  const atMs = Number.isFinite(pauseMs) && atMsRaw > pauseMs ? pauseMs : atMsRaw;
+
   const resets = habitEntries.filter((e) => !e.deletedAt && e.kind === 'reset');
   const candidateStarts: number[] = [];
 
@@ -721,16 +1014,98 @@ export function getQuitDaysOnDate(
       candidateStarts.push(new Date(r.previousQuitStart).getTime());
     }
   }
-  if (resets.length === 0) {
-    candidateStarts.push(new Date(habit.createdAt).getTime());
-  }
 
   let latestStart = -Infinity;
   for (const ts of candidateStarts) {
-    if (Number.isFinite(ts) && ts <= atMs && ts > latestStart) {
+    if (Number.isFinite(ts) && ts <= atMsRaw && ts > latestStart) {
       latestStart = ts;
     }
   }
   if (latestStart === -Infinity) return null;
-  return Math.max(0, Math.floor((atMs - latestStart) / 86400000));
+  const pausedGap =
+    habit.quitStartedAt && latestStart === new Date(habit.quitStartedAt).getTime()
+      ? Math.max(0, habit.quitPausedMs || 0)
+      : 0;
+  return Math.max(0, Math.floor((atMs - latestStart - pausedGap) / 86400000));
 }
+
+export interface QuitMilestoneDef {
+  id: string;
+  seconds: number;
+  vi: string;
+  en: string;
+}
+
+const DAY_S = 86400;
+
+export const QUIT_MILESTONES: QuitMilestoneDef[] = [
+  { id: '1d', seconds: 1 * DAY_S, vi: '1 ngày', en: '1 day' },
+  { id: '2d', seconds: 2 * DAY_S, vi: '2 ngày', en: '2 days' },
+  { id: '3d', seconds: 3 * DAY_S, vi: '3 ngày', en: '3 days' },
+  { id: '1w', seconds: 7 * DAY_S, vi: '1 tuần', en: '1 week' },
+  { id: '2w', seconds: 14 * DAY_S, vi: '2 tuần', en: '2 weeks' },
+  { id: '3w', seconds: 21 * DAY_S, vi: '3 tuần', en: '3 weeks' },
+  { id: '1m', seconds: 30 * DAY_S, vi: '1 tháng', en: '1 month' },
+  { id: '2m', seconds: 60 * DAY_S, vi: '2 tháng', en: '2 months' },
+  { id: '3m', seconds: 90 * DAY_S, vi: '3 tháng', en: '3 months' },
+  { id: '4m', seconds: 120 * DAY_S, vi: '4 tháng', en: '4 months' },
+  { id: '5m', seconds: 150 * DAY_S, vi: '5 tháng', en: '5 months' },
+  { id: '6m', seconds: 180 * DAY_S, vi: '6 tháng', en: '6 months' },
+  { id: '1y', seconds: 365 * DAY_S, vi: '1 năm', en: '1 year' },
+  { id: '2y', seconds: 730 * DAY_S, vi: '2 năm', en: '2 years' },
+  { id: '3y', seconds: 1095 * DAY_S, vi: '3 năm', en: '3 years' },
+  { id: '4y', seconds: 1460 * DAY_S, vi: '4 năm', en: '4 years' },
+  { id: '5y', seconds: 1825 * DAY_S, vi: '5 năm', en: '5 years' },
+  { id: '6y', seconds: 2190 * DAY_S, vi: '6 năm', en: '6 years' },
+  { id: '7y', seconds: 2555 * DAY_S, vi: '7 năm', en: '7 years' },
+  { id: '8y', seconds: 2920 * DAY_S, vi: '8 năm', en: '8 years' },
+  { id: '9y', seconds: 3285 * DAY_S, vi: '9 năm', en: '9 years' },
+  { id: '10y', seconds: 3650 * DAY_S, vi: '10 năm', en: '10 years' },
+];
+
+export const DEFAULT_QUIT_MILESTONE_IDS: string[] = QUIT_MILESTONES.map((m) => m.id);
+
+export function getQuitNextMilestone(
+  habit: Pick<Habit, 'quitMilestonesEnabled' | 'quitMilestones'>,
+  elapsedSeconds: number,
+  hasStarted: boolean,
+  lang: Lang = 'vi',
+): { label: string | null; percent: number } {
+  if (!hasStarted || habit.quitMilestonesEnabled === false) {
+    return { label: null, percent: 0 };
+  }
+  const enabledList =
+    habit.quitMilestones !== undefined
+      ? QUIT_MILESTONES.filter((m) => habit.quitMilestones!.includes(m.id))
+      : QUIT_MILESTONES;
+  if (enabledList.length === 0) {
+    return { label: null, percent: 0 };
+  }
+
+  const next = enabledList.find((m) => m.seconds > Math.max(0, elapsedSeconds));
+  if (!next) {
+    const last = enabledList[enabledList.length - 1];
+    return { label: lang === 'vi' ? last.vi : last.en, percent: 100 };
+  }
+
+  const percent = Math.min(99, Math.max(0, Math.floor((Math.max(0, elapsedSeconds) / next.seconds) * 100)));
+  return {
+    label: lang === 'vi' ? next.vi : next.en,
+    percent,
+  };
+}
+
+export function formatQuitSinceTimestamp(iso: string, lang: Lang = 'vi'): string {
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return iso;
+  const d = dt.getDate();
+  const m = dt.getMonth();
+  const y = dt.getFullYear();
+  const hh = String(dt.getHours()).padStart(2, '0');
+  const mm = String(dt.getMinutes()).padStart(2, '0');
+  if (lang === 'vi') {
+    return `${d} Thg ${m + 1} ${y} ${hh}:${mm}`;
+  }
+  return `${d} ${EN_MONTHS[m] || 'Jan'} ${y} ${hh}:${mm}`;
+}
+

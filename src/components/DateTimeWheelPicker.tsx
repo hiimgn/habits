@@ -30,11 +30,22 @@ const EN_MONTHS_SHORT = [
   'Dec',
 ] as const;
 
-function formatWheelDateLabel(dateKey: string, lang: Lang): string {
+const VI_WEEKDAYS_SHORT = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'] as const;
+const EN_WEEKDAYS_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
+
+function formatWheelDateLabel(dateKey: string, lang: Lang, showWeekday = false): string {
   const dt = parseDateKey(dateKey);
-  const dd = String(dt.getDate()).padStart(2, '0');
+  const ddNum = dt.getDate();
+  const dd = String(ddNum).padStart(2, '0');
   const monthIdx = dt.getMonth();
   const yyyy = dt.getFullYear();
+  if (showWeekday) {
+    const yy = String(yyyy).slice(-2);
+    if (lang === 'vi') {
+      return `${VI_WEEKDAYS_SHORT[dt.getDay()]}, ${ddNum} Thg ${monthIdx + 1} '${yy}`;
+    }
+    return `${EN_WEEKDAYS_SHORT[dt.getDay()]}, ${ddNum} ${EN_MONTHS_SHORT[monthIdx]} '${yy}`;
+  }
   if (lang === 'vi') {
     return `${dd} Thg ${monthIdx + 1} ${yyyy}`;
   }
@@ -683,6 +694,8 @@ interface DateTimeWheelPickerProps {
   includeTime: boolean;
   hour: number;
   minute: number;
+  visibleRows?: 3 | 5;
+  showWeekday?: boolean;
   onChangeDateKey: (next: string) => void;
   onChangeHour: (next: number) => void;
   onChangeMinute: (next: number) => void;
@@ -704,6 +717,8 @@ export function DateTimeWheelPicker({
   includeTime,
   hour,
   minute,
+  visibleRows = 3,
+  showWeekday = false,
   onChangeDateKey,
   onChangeHour,
   onChangeMinute,
@@ -730,10 +745,10 @@ export function DateTimeWheelPicker({
       const dk = addDays(startKey, i);
       return {
         value: dk,
-        label: formatWheelDateLabel(dk, lang),
+        label: formatWheelDateLabel(dk, lang, showWeekday),
       };
     });
-  }, [startKey, endKey, lang]);
+  }, [startKey, endKey, lang, showWeekday]);
 
   return (
     <div className="flex items-center justify-center gap-2 sm:gap-3 px-1">
@@ -742,6 +757,7 @@ export function DateTimeWheelPicker({
         value={dateKey}
         onChange={onChangeDateKey}
         ariaLabel="Date"
+        visibleRows={visibleRows}
         className={includeTime ? 'flex-1 min-w-[148px]' : 'w-full max-w-[240px]'}
         isEditing={editingCol === 'date'}
         onStartEdit={() => setEditingCol('date')}
@@ -764,6 +780,7 @@ export function DateTimeWheelPicker({
             value={hour}
             onChange={onChangeHour}
             ariaLabel="Hour"
+            visibleRows={visibleRows}
             className="w-[58px] sm:w-[64px] shrink-0"
             isEditing={editingCol === 'hour'}
             onStartEdit={() => setEditingCol('hour')}
@@ -790,6 +807,7 @@ export function DateTimeWheelPicker({
             value={minute}
             onChange={onChangeMinute}
             ariaLabel="Minute"
+            visibleRows={visibleRows}
             className="w-[58px] sm:w-[64px] shrink-0"
             isEditing={editingCol === 'minute'}
             onStartEdit={() => setEditingCol('minute')}

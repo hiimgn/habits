@@ -16,6 +16,7 @@ import { SegmentedProgressBorder, getIntensityBarStyle } from '@/components/ui';
 import { getAccentContrastText } from '@/lib/colors';
 import {
   formatDayMonth,
+  formatHoursCompact,
   getHabitPeriodTotal,
   getHabitSegmentCount,
   getIntensityLevel,
@@ -24,7 +25,9 @@ import {
   getMonthCalendarGrid,
   getQuitDayIntensity,
   getYearWeekColumns,
+  hasFractionalMinutes,
   isHabitGoalSatisfied,
+  isHoursUnit,
   parseDateKey,
   type SkipMode,
   type WeekDayInfo,
@@ -84,7 +87,12 @@ export function HabitCard({
   const goalType = habit.goalType || 'positive';
   const goalPeriod = habit.goalPeriod || 'day';
   const periodValue = getHabitPeriodTotal(habit, totalsByDate, selectedDateKey);
-  const target = goalType === 'negative' ? Math.max(0, habit.target) : Math.max(1, habit.target);
+  const target =
+    goalType === 'negative'
+      ? Math.max(0, habit.target)
+      : habit.target > 0
+        ? habit.target
+        : 1;
   const measureSelectedValue = measureByDate.get(selectedDateKey);
   const latestWeight =
     habit.type === 'weight'
@@ -130,9 +138,9 @@ export function HabitCard({
       return val > 0 ? 4 : 0;
     }
     if (goalType === 'negative') {
-      return val <= target ? 4 : 1;
+      return val <= target + 1e-6 ? 4 : 1;
     }
-    return getIntensityLevel(val / Math.max(1, target));
+    return getIntensityLevel(val / Math.max(1e-6, target));
   };
 
   const pillColorStyle = habit.color
@@ -185,11 +193,7 @@ export function HabitCard({
             e.stopPropagation();
             onSelectHabit(habit);
           }}
-          className={cn(
-            'flex items-center gap-2 min-w-0 text-left cursor-pointer group',
-            habit.type === 'quit' &&
-              'rounded-full bg-[var(--bg-inset)] p-1 -my-0.5 -ml-1 border border-[var(--border-subtle)]/70',
-          )}
+          className="flex items-center gap-2 min-w-0 text-left cursor-pointer group"
         >
           <span
             style={pillColorStyle}
@@ -205,7 +209,7 @@ export function HabitCard({
           {habit.type === 'quit' ? (
             <span
               title={t('quitBadgeTitle')}
-              className="inline-flex items-center justify-center rounded-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-2.5 py-1 text-[var(--text-secondary)] shrink-0"
+              className="inline-flex items-center justify-center rounded-full bg-[var(--bg-inset)] border border-[var(--border-subtle)] px-2.5 py-1 text-[var(--text-secondary)] shrink-0"
             >
               <Ban className="w-3.5 h-3.5" />
             </span>
@@ -292,11 +296,21 @@ export function HabitCard({
                   isCompleted ? 'text-[var(--text-primary)]' : 'text-[var(--text-secondary)]',
                 )}
               >
-                {goalType === 'none'
-                  ? `${periodValue} ${unitLabel}`
-                  : goalType === 'negative'
-                    ? `${periodValue} / ${habit.target} ${unitLabel}${periodSuffix}`
-                    : `${periodValue} / ${habit.target} ${unitLabel}${periodSuffix}`}
+                {(() => {
+                  const useHoursDuration =
+                    isHoursUnit(habit.unit) &&
+                    (hasFractionalMinutes(habit.target) ||
+                      hasFractionalMinutes(periodValue) ||
+                      (habit.target > 0 && habit.target < 1));
+                  if (useHoursDuration) {
+                    return goalType === 'none'
+                      ? formatHoursCompact(periodValue, lang)
+                      : `${formatHoursCompact(periodValue, lang, habit.target)} / ${formatHoursCompact(habit.target, lang)}${periodSuffix}`;
+                  }
+                  return goalType === 'none'
+                    ? `${periodValue} ${unitLabel}`
+                    : `${periodValue} / ${habit.target} ${unitLabel}${periodSuffix}`;
+                })()}
               </span>
               {skipMode && !isCompleted ? (
                 <div className="text-[10px] font-medium text-[var(--text-muted)] leading-none mt-0.5">
@@ -324,7 +338,7 @@ export function HabitCard({
                       ? periodValue === 0
                         ? 1
                         : 1
-                      : Math.min(1, Math.max(0, periodValue / Math.max(1, target)));
+                      : Math.min(1, Math.max(0, periodValue / Math.max(1e-6, target)));
 
             const showCheckStyle =
               goalType === 'negative' ? false : isCompleted;
@@ -488,20 +502,20 @@ export function HabitCard({
 
       {/* Mode 4: Yearly Full-Year Heatmap Strip */}
       {viewMode === 'yearly' ? (
-        <div className="mt-3 rounded-xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)]/50 p-2.5">
+        <div className="mt-2.5 -mx-1 sm:mx-0 rounded-xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)]/50 p-1.5 sm:p-2.5">
           <div
             style={{ gridTemplateColumns: `repeat(${yearCols.length}, minmax(0, 1fr))` }}
-            className="grid gap-[2px]"
+            className="grid gap-[1px] sm:gap-[2px]"
           >
             {yearCols.map((col, cIdx) => (
-              <div key={cIdx} className="flex flex-col gap-[2px]">
+              <div key={cIdx} className="flex flex-col gap-[1px] sm:gap-[2px]">
                 {col.map((cell) => {
                   if (!cell.inYear) {
                     return (
                       <div
                         key={cell.dateKey}
                         style={{ backgroundColor: getIntensityBarStyle(0) }}
-                        className="aspect-square w-full rounded-[2.5px] sm:rounded-[3px] opacity-30"
+                        className="aspect-square w-full rounded-[1px] sm:rounded-[2px] opacity-30"
                       />
                     );
                   }
@@ -520,7 +534,7 @@ export function HabitCard({
                       title={cell.dateKey}
                       style={{ backgroundColor: getIntensityBarStyle(level) }}
                       className={cn(
-                        'yearly-cell-btn aspect-square w-full rounded-[2.5px] sm:rounded-[3px] lg:cursor-pointer block transition-opacity lg:hover:opacity-85',
+                        'yearly-cell-btn aspect-square w-full rounded-[1px] sm:rounded-[2px] lg:cursor-pointer block transition-opacity lg:hover:opacity-85',
                         isFutureCell && 'opacity-50',
                         isSelected && 'ring-1 ring-[var(--text-primary)]',
                       )}

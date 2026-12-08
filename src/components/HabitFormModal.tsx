@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
-  AlertTriangle,
+  AlertCircle,
+  ArrowRight,
+  Award,
   Ban,
   Bell,
   CalendarClock,
@@ -21,12 +23,26 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { NumericUnitEditor, WheelColumn, type WheelOption } from '@/components/DateTimeWheelPicker';
+import {
+  DateTimeWheelPicker,
+  NumericUnitEditor,
+  WheelColumn,
+  type WheelOption,
+} from '@/components/DateTimeWheelPicker';
 import { TrackingTypePicker } from '@/components/TrackingTypePicker';
 import { Button, HelpBubble, Input, ModalSheet, Switch } from '@/components/ui';
-import { getWeekdayPickerOrder } from '@/lib/date';
+import {
+  DEFAULT_QUIT_MILESTONE_IDS,
+  QUIT_MILESTONES,
+  formatDateKey,
+  getWeekdayPickerOrder,
+  isHoursUnit,
+  isMinutesUnit,
+  parseDateKey,
+  splitHoursAndMinutes,
+} from '@/lib/date';
 import { displayHabitUnit, displayUnit, useI18n, type Lang } from '@/lib/i18n';
-import { cn, createId } from '@/lib/utils';
+import { cn, createId, findDuplicateHabit } from '@/lib/utils';
 import type {
   Habit,
   HabitDayScheduleMode,
@@ -44,10 +60,12 @@ interface HabitFormModalProps {
   open: boolean;
   editingHabit: Habit | null;
   initialValues?: HabitDraft | null;
+  existingHabits?: Habit[];
   customLists: HabitList[];
   onCreateCustomList: (name: string) => Promise<HabitList> | HabitList;
   onClose: () => void;
-  onSave: (values: HabitDraft, existingId?: string) => void;
+  onSave: (values: HabitDraft, existingId?: string) => Promise<boolean> | boolean | void;
+  onOpenExistingHabit?: (habit: Habit) => void;
   onDelete?: (habit: Habit) => void;
 }
 
@@ -123,10 +141,12 @@ export function HabitFormModal({
   open,
   editingHabit,
   initialValues,
+  existingHabits = [],
   customLists,
   onCreateCustomList,
   onClose,
   onSave,
+  onOpenExistingHabit,
   onDelete,
 }: HabitFormModalProps) {
   const { lang, t } = useI18n();
@@ -137,6 +157,7 @@ export function HabitFormModal({
   const [section, setSection] = useState<HabitSection>('daily');
   const [goalType, setGoalType] = useState<HabitGoalType>('positive');
   const [target, setTarget] = useState('1');
+  const [targetMinutes, setTargetMinutes] = useState('0');
   const [unit, setUnit] = useState('lần');
   const [unitPlural, setUnitPlural] = useState('');
   const [goalPeriod, setGoalPeriod] = useState<HabitGoalPeriod>('day');
@@ -151,6 +172,13 @@ export function HabitFormModal({
   const [stepAmount, setStepAmount] = useState(1);
   const [timerDefaultMode, setTimerDefaultMode] = useState<'stopwatch' | 'countdown'>('stopwatch');
   const [timerDefaultCountdownSeconds, setTimerDefaultCountdownSeconds] = useState(15 * 60);
+  const [timerSettingsCustomized, setTimerSettingsCustomized] = useState(false);
+  const [quitStartDateKey, setQuitStartDateKey] = useState(() => formatDateKey(new Date()));
+  const [quitStartHour, setQuitStartHour] = useState(() => new Date().getHours());
+  const [quitStartMinute, setQuitStartMinute] = useState(() => new Date().getMinutes());
+  const [quitMilestonesEnabled, setQuitMilestonesEnabled] = useState(true);
+  const [quitMilestones, setQuitMilestones] = useState<string[]>(() => DEFAULT_QUIT_MILESTONE_IDS);
+  const [nowCheckMs, setNowCheckMs] = useState(() => Date.now());
 
   // Accordion & Dropdown open states
   const [remindersOpen, setRemindersOpen] = useState(true);
@@ -197,18 +225,36 @@ export function HabitFormModal({
     setCreateListOpen(false);
     setIncrementOpen(false);
     setTimerSettingsOpen(false);
+    setTimerSettingsCustomized(false);
     setConfirmDeleteOpen(false);
+
+    const applyQuitStart = (iso?: string | null) => {
+      const raw = iso ? new Date(iso) : new Date();
+      const dt = Number.isFinite(raw.getTime()) ? raw : new Date();
+      setQuitStartDateKey(formatDateKey(dt));
+      setQuitStartHour(dt.getHours());
+      setQuitStartMinute(dt.getMinutes());
+    };
+    setNowCheckMs(Date.now());
 
     if (editingHabit) {
       const initDays = editingHabit.weeklyDays?.length
         ? editingHabit.weeklyDays
         : [0, 1, 2, 3, 4, 5, 6];
+      const editUnit = displayUnit(editingHabit.unit || 'lần', lang);
       setName(editingHabit.name);
       setType(editingHabit.type);
       setSection(editingHabit.section);
       setGoalType(editingHabit.goalType ?? 'positive');
-      setTarget(String(editingHabit.target || 1));
-      setUnit(displayUnit(editingHabit.unit || 'lần', lang));
+      if (isHoursUnit(editUnit)) {
+        const split = splitHoursAndMinutes(editingHabit.target || 0);
+        setTarget(String(split.hours));
+        setTargetMinutes(String(split.minutes));
+      } else {
+        setTarget(String(editingHabit.target || 1));
+        setTargetMinutes('0');
+      }
+      setUnit(editUnit);
       setUnitPlural(editingHabit.unitPlural || '');
       setGoalPeriod(editingHabit.goalPeriod ?? 'day');
       setCustomPeriodDays(Math.max(2, editingHabit.customPeriodDays || 2));
@@ -225,18 +271,41 @@ export function HabitFormModal({
       setTimerDefaultMode(editingHabit.timerDefaultMode ?? 'stopwatch');
       setTimerDefaultCountdownSeconds(
         editingHabit.timerDefaultCountdownSeconds ??
-          (editingHabit.type === 'timer' ? Math.max(1, editingHabit.target) * 60 : 15 * 60),
+          (editingHabit.type === 'timer'
+            ? Math.max(
+                60,
+                Math.round(
+                  isHoursUnit(editingHabit.unit)
+                    ? Math.max(1 / 60, editingHabit.target || 1) * 3600
+                    : Math.max(1, editingHabit.target) * 60,
+                ),
+              )
+            : 15 * 60),
       );
+      applyQuitStart(editingHabit.quitStartedAt);
+      setQuitMilestonesEnabled(editingHabit.quitMilestonesEnabled ?? true);
+      setQuitMilestones(editingHabit.quitMilestones ?? DEFAULT_QUIT_MILESTONE_IDS);
     } else if (initialValues) {
       const initDays = initialValues.weeklyDays?.length
         ? initialValues.weeklyDays
         : [0, 1, 2, 3, 4, 5, 6];
+      const initUnit = displayUnit(
+        initialValues.unit || (lang === 'vi' ? 'lần' : 'times'),
+        lang,
+      );
       setName(initialValues.name);
       setType(initialValues.type);
       setSection(initialValues.section);
       setGoalType(initialValues.goalType ?? 'positive');
-      setTarget(String(initialValues.target || 1));
-      setUnit(displayUnit(initialValues.unit || (lang === 'vi' ? 'lần' : 'times'), lang));
+      if (isHoursUnit(initUnit)) {
+        const split = splitHoursAndMinutes(initialValues.target || 0);
+        setTarget(String(split.hours));
+        setTargetMinutes(String(split.minutes));
+      } else {
+        setTarget(String(initialValues.target || 1));
+        setTargetMinutes('0');
+      }
+      setUnit(initUnit);
       setUnitPlural(initialValues.unitPlural ?? '');
       setGoalPeriod(initialValues.goalPeriod ?? 'day');
       setCustomPeriodDays(Math.max(2, initialValues.customPeriodDays || 2));
@@ -253,14 +322,27 @@ export function HabitFormModal({
       setTimerDefaultMode(initialValues.timerDefaultMode ?? 'stopwatch');
       setTimerDefaultCountdownSeconds(
         initialValues.timerDefaultCountdownSeconds ??
-          (initialValues.type === 'timer' ? Math.max(1, initialValues.target) * 60 : 15 * 60),
+          (initialValues.type === 'timer'
+            ? Math.max(
+                60,
+                Math.round(
+                  isHoursUnit(initialValues.unit)
+                    ? Math.max(1 / 60, initialValues.target || 1) * 3600
+                    : Math.max(1, initialValues.target) * 60,
+                ),
+              )
+            : 15 * 60),
       );
+      applyQuitStart(initialValues.quitStartedAt);
+      setQuitMilestonesEnabled(initialValues.quitMilestonesEnabled ?? true);
+      setQuitMilestones(initialValues.quitMilestones ?? DEFAULT_QUIT_MILESTONE_IDS);
     } else {
       setName('');
       setType('count');
       setSection('daily');
       setGoalType('positive');
       setTarget('1');
+      setTargetMinutes('0');
       setUnit(lang === 'vi' ? 'lần' : 'times');
       setUnitPlural('');
       setGoalPeriod('day');
@@ -275,8 +357,18 @@ export function HabitFormModal({
       setStepAmount(1);
       setTimerDefaultMode('stopwatch');
       setTimerDefaultCountdownSeconds(15 * 60);
+      applyQuitStart(null);
+      setQuitMilestonesEnabled(true);
+      setQuitMilestones(DEFAULT_QUIT_MILESTONE_IDS);
     }
   }, [open, editingHabit, initialValues, lang]);
+
+  useEffect(() => {
+    if (!open || type !== 'quit') return;
+    setNowCheckMs(Date.now());
+    const id = window.setInterval(() => setNowCheckMs(Date.now()), 5000);
+    return () => window.clearInterval(id);
+  }, [open, type]);
 
   useEffect(() => {
     if (!open) return;
@@ -349,18 +441,97 @@ export function HabitFormModal({
     return base;
   }, [type, unit, t]);
 
+  const duplicateHabit = useMemo(
+    () => findDuplicateHabit(existingHabits, name, editingHabit?.id),
+    [existingHabits, name, editingHabit?.id],
+  );
+
+  const realTodayKey = formatDateKey(new Date(nowCheckMs));
+
+  const quitStartIso = useMemo(() => {
+    const parsed = parseDateKey(quitStartDateKey);
+    return new Date(
+      parsed.getFullYear(),
+      parsed.getMonth(),
+      parsed.getDate(),
+      quitStartHour,
+      quitStartMinute,
+      0,
+      0,
+    ).toISOString();
+  }, [quitStartDateKey, quitStartHour, quitStartMinute]);
+
+  const isQuitStartFuture = useMemo(() => {
+    if (type !== 'quit') return false;
+    if (quitStartDateKey > realTodayKey) return true;
+    const parsed = parseDateKey(quitStartDateKey);
+    const selectedMs = new Date(
+      parsed.getFullYear(),
+      parsed.getMonth(),
+      parsed.getDate(),
+      quitStartHour,
+      quitStartMinute,
+      0,
+      0,
+    ).getTime();
+    return selectedMs > nowCheckMs;
+  }, [type, quitStartDateKey, realTodayKey, quitStartHour, quitStartMinute, nowCheckMs]);
+
   if (!open) return null;
 
   const isTargetBased = type === 'count' || type === 'timer' || type === 'journal';
-  const parsedTarget = Math.max(goalType === 'negative' ? 0 : 1, Math.round(Number(target) || 0));
+  const isHoursSelected = isHoursUnit(unit);
+  const parsedMinutes = Math.max(
+    0,
+    Math.min(59, Math.round(Number(targetMinutes) || 0)),
+  );
+  const parsedTarget = isHoursSelected
+    ? Math.max(0, Math.min(9999, Math.round(Number(target) || 0)))
+    : Math.max(goalType === 'negative' ? 0 : 1, Math.min(99999, Math.round(Number(target) || 0)));
+  const minMinutesForHours = goalType === 'positive' && parsedTarget === 0 ? 1 : 0;
+  const effectiveMinutes = isHoursSelected ? Math.max(minMinutesForHours, parsedMinutes) : 0;
   const unitDisplay = displayHabitUnit(unit, unitPlural, parsedTarget, lang);
   const trackingMeta = getTrackingMeta(type, t);
   const weekdays = getWeekdayPickerOrder(lang);
+
+  const handleSelectUnit = (nextUnit: string, nextPlural = '') => {
+    const wasHours = isHoursUnit(unit);
+    const wasMinutes = isMinutesUnit(unit);
+    const willBeHours = isHoursUnit(nextUnit);
+    const willBeMinutes = isMinutesUnit(nextUnit);
+
+    if (!wasHours && willBeHours) {
+      if (wasMinutes) {
+        const mins = Math.max(goalType === 'negative' ? 0 : 1, Math.round(Number(target) || 0));
+        setTarget(String(Math.floor(mins / 60)));
+        setTargetMinutes(String(mins % 60));
+      } else {
+        const val = Math.max(goalType === 'negative' ? 0 : 1, Math.round(Number(target) || 1));
+        setTarget(String(val));
+        setTargetMinutes('0');
+      }
+    } else if (wasHours && !willBeHours) {
+      const h = Math.max(0, Math.round(Number(target) || 0));
+      const m = Math.max(0, Math.min(59, Math.round(Number(targetMinutes) || 0)));
+      if (willBeMinutes) {
+        const totalMins = Math.max(goalType === 'negative' ? 0 : 1, h * 60 + m);
+        setTarget(String(totalMins));
+      } else {
+        setTarget(String(Math.max(goalType === 'negative' ? 0 : 1, h || 1)));
+      }
+      setTargetMinutes('0');
+    }
+
+    setUnit(nextUnit);
+    setUnitPlural(nextPlural);
+  };
 
   const handleTrackingTypeSelect = (nextType: HabitType) => {
     setType(nextType);
     if (!editingHabit) {
       setUnitPlural('');
+      setTargetMinutes('0');
+      setTimerSettingsCustomized(false);
       if (nextType === 'timer') {
         setTarget('30');
         setUnit(t('unitOptionMinutes'));
@@ -374,9 +545,16 @@ export function HabitFormModal({
         setSection('daily');
         setStepAmount(1);
       } else if (nextType === 'quit') {
+        const now = new Date();
+        setNowCheckMs(now.getTime());
         setTarget('0');
         setUnit(t('unitOptionTimes'));
         setSection('other');
+        setQuitStartDateKey(formatDateKey(now));
+        setQuitStartHour(now.getHours());
+        setQuitStartMinute(now.getMinutes());
+        setQuitMilestonesEnabled(true);
+        setQuitMilestones(DEFAULT_QUIT_MILESTONE_IDS);
       } else if (nextType === 'mood') {
         setTarget('5');
         setUnit('');
@@ -412,17 +590,31 @@ export function HabitFormModal({
     });
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const toggleMilestone = (id: string) => {
+    setQuitMilestones((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
+    );
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = name.trim();
-    if (!trimmed) return;
+    if (!trimmed || duplicateHabit || isQuitStartFuture) return;
 
-    let finalTarget =
-      goalType === 'none'
-        ? 1
-        : Math.max(goalType === 'negative' ? 0 : 1, Math.round(Number(target) || 0));
     let finalUnit =
       unit.trim() || (type === 'timer' ? t('unitOptionMinutes') : t('unitOptionTimes'));
+    let finalTarget: number;
+    if (goalType === 'none') {
+      finalTarget = 1;
+    } else if (isHoursUnit(finalUnit)) {
+      const h = Math.max(0, Math.min(9999, Math.round(Number(target) || 0)));
+      let m = Math.max(0, Math.min(59, Math.round(Number(targetMinutes) || 0)));
+      if (goalType === 'positive' && h === 0 && m === 0) m = 1;
+      const totalMins = h * 60 + m;
+      finalTarget = totalMins % 60 === 0 ? h : totalMins / 60;
+    } else {
+      finalTarget = Math.max(goalType === 'negative' ? 0 : 1, Math.round(Number(target) || 0));
+    }
 
     if (type === 'quit') {
       finalTarget = 0;
@@ -435,6 +627,20 @@ export function HabitFormModal({
       finalUnit = 'kg';
     }
 
+    const syncedCountdownSeconds =
+      type === 'timer' && !editingHabit && !timerSettingsCustomized
+        ? Math.max(
+            60,
+            Math.round(
+              isHoursUnit(finalUnit)
+                ? finalTarget * 3600
+                : isMinutesUnit(finalUnit)
+                  ? finalTarget * 60
+                  : timerDefaultCountdownSeconds,
+            ),
+          )
+        : Math.max(60, timerDefaultCountdownSeconds);
+
     const finalWeeklyDays =
       isTargetBased && goalPeriod === 'day'
         ? dayScheduleMode === 'specificDays'
@@ -442,7 +648,7 @@ export function HabitFormModal({
           : [0, 1, 2, 3, 4, 5, 6]
         : [0, 1, 2, 3, 4, 5, 6];
 
-    onSave(
+    const result = await onSave(
       {
         name: trimmed,
         type,
@@ -466,11 +672,15 @@ export function HabitFormModal({
         priority,
         stepAmount: Math.max(1, stepAmount),
         timerDefaultMode,
-        timerDefaultCountdownSeconds: Math.max(60, timerDefaultCountdownSeconds),
+        timerDefaultCountdownSeconds: syncedCountdownSeconds,
         reminders,
+        quitStartedAt: type === 'quit' ? quitStartIso : undefined,
+        quitMilestonesEnabled: type === 'quit' ? quitMilestonesEnabled : undefined,
+        quitMilestones: type === 'quit' ? quitMilestones : undefined,
       },
       editingHabit?.id,
     );
+    if (result === false) return;
     onClose();
   };
 
@@ -508,8 +718,19 @@ export function HabitFormModal({
           ? t('priorityHigh')
           : t('priorityNone');
 
-  const cdHours = Math.floor(timerDefaultCountdownSeconds / 3600);
-  const cdMinutes = Math.floor((timerDefaultCountdownSeconds % 3600) / 60);
+  const effectiveCountdownSeconds =
+    type === 'timer' && !editingHabit && !timerSettingsCustomized
+      ? Math.max(
+          60,
+          isHoursSelected
+            ? parsedTarget * 3600 + effectiveMinutes * 60
+            : isMinutesUnit(unit)
+              ? Math.max(1, parsedTarget) * 60
+              : timerDefaultCountdownSeconds,
+        )
+      : timerDefaultCountdownSeconds;
+  const cdHours = Math.floor(effectiveCountdownSeconds / 3600);
+  const cdMinutes = Math.floor((effectiveCountdownSeconds % 3600) / 60);
   const timerSettingsSummary =
     timerDefaultMode === 'countdown'
       ? `${t('timerCountdownTab')} · ${cdHours}h ${String(cdMinutes).padStart(2, '0')}ph`
@@ -574,7 +795,10 @@ export function HabitFormModal({
                 placeholder={t('habitNamePlaceholder')}
                 required
                 autoFocus={!editingHabit}
-                className="h-11 rounded-full pr-10 text-sm"
+                className={cn(
+                  'h-11 rounded-full pr-10 text-sm',
+                  duplicateHabit && 'border-amber-500/70 focus-visible:border-amber-400',
+                )}
               />
               {name ? (
                 <button
@@ -587,38 +811,65 @@ export function HabitFormModal({
                 </button>
               ) : null}
             </div>
+
+            {duplicateHabit ? (
+              <div className="rounded-full border border-[var(--border-strong)]/60 bg-[var(--bg-surface-2)] pl-3.5 pr-1.5 py-1.5 flex items-center justify-between gap-2.5 text-xs text-[var(--text-secondary)]">
+                <span className="truncate">
+                  {duplicateHabit.archived
+                    ? t('duplicateHabitArchivedWarning', { name: duplicateHabit.name })
+                    : t('duplicateHabitWarning', { name: duplicateHabit.name })}
+                </span>
+                {onOpenExistingHabit ? (
+                  <button
+                    type="button"
+                    onClick={() => onOpenExistingHabit(duplicateHabit)}
+                    className="shrink-0 h-7 px-3 rounded-full bg-[var(--pill-bg)] text-[var(--pill-fg)] text-[11px] font-semibold cursor-pointer hover:opacity-90 transition-opacity"
+                  >
+                    {t('duplicateHabitOpenExisting')}
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
           </div>
 
           {/* 2. Loại theo dõi ? */}
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between gap-3">
-              <HelpLabel label={t('trackingTypeLabel')} helpText={t('helpTrackingType')} />
-
-              <button
-                type="button"
-                disabled={Boolean(editingHabit)}
-                onClick={() => {
-                  if (!editingHabit) setTrackingPickerOpen(true);
-                }}
-                className={cn(
-                  'inline-flex items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-3.5 py-1.5 text-xs sm:text-[13px] font-medium transition-colors',
-                  editingHabit
-                    ? 'text-[var(--text-muted)] cursor-not-allowed opacity-70'
-                    : 'text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer',
-                )}
-              >
-                {trackingMeta.icon}
-                <span>{trackingMeta.label}</span>
-                <ChevronRight className="w-4 h-4 text-[var(--text-muted)]" />
-              </button>
-            </div>
+          <div className="flex items-center justify-between gap-3">
+            <HelpLabel label={t('trackingTypeLabel')} helpText={t('helpTrackingType')} />
 
             {editingHabit ? (
-              <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 flex items-start gap-2.5 text-xs text-[var(--text-secondary)] leading-relaxed">
-                <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                <span>{t('cannotChangeTrackingType')}</span>
-              </div>
-            ) : null}
+              <HelpBubble
+                helpText={t('cannotChangeTrackingType')}
+                ariaLabel={t('trackingTypeLabel')}
+                renderTrigger={({ ref, onClick, ariaDescribedBy }) => (
+                  <button
+                    ref={ref}
+                    type="button"
+                    aria-disabled="true"
+                    aria-describedby={ariaDescribedBy}
+                    onClick={onClick}
+                    className="w-40 h-9 px-3.5 inline-flex items-center justify-between gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-xs sm:text-[13px] font-medium text-[var(--text-muted)] opacity-70 cursor-not-allowed transition-colors shrink-0"
+                  >
+                    <span className="inline-flex items-center gap-2 min-w-0">
+                      {trackingMeta.icon}
+                      <span className="truncate">{trackingMeta.label}</span>
+                    </span>
+                    <ChevronRight className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
+                  </button>
+                )}
+              />
+            ) : (
+              <button
+                type="button"
+                onClick={() => setTrackingPickerOpen(true)}
+                className="w-40 h-9 px-3.5 inline-flex items-center justify-between gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-xs sm:text-[13px] font-medium text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer transition-colors shrink-0"
+              >
+                <span className="inline-flex items-center gap-2 min-w-0">
+                  {trackingMeta.icon}
+                  <span className="truncate">{trackingMeta.label}</span>
+                </span>
+                <ChevronRight className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
+              </button>
+            )}
           </div>
 
           {/* 4. Goal Configuration (for target-based habits: count, timer, journal) */}
@@ -628,21 +879,21 @@ export function HabitFormModal({
               <div className="flex items-center justify-between gap-3 pt-3 relative">
                 <HelpLabel label={t('goalTypeLabel')} helpText={t('helpGoalType')} />
 
-                <div className="relative" onClick={(e) => e.stopPropagation()}>
-                  <div className="inline-flex items-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] overflow-hidden">
+                <div className="relative shrink-0" onClick={(e) => e.stopPropagation()}>
+                  <div className="inline-flex items-center w-40 h-9 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] overflow-hidden">
                     <button
                       type="button"
                       onClick={() => setOpenMenu((m) => (m === 'goalType' ? null : 'goalType'))}
-                      className="h-9 pl-4 pr-3 text-xs sm:text-[13px] font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-surface-elevated)]/60 cursor-pointer transition-colors"
+                      className="flex-1 min-w-0 h-full px-2.5 text-center truncate text-xs sm:text-[13px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-surface-elevated)]/60 cursor-pointer transition-colors"
                     >
                       {goalTypeLabel}
                     </button>
-                    <div className="w-px h-5 bg-[var(--border-subtle)]" />
+                    <div className="w-px h-5 bg-[var(--border-subtle)] shrink-0" />
                     <button
                       type="button"
                       onClick={() => setOpenMenu((m) => (m === 'goalType' ? null : 'goalType'))}
                       aria-label={t('goalTypeLabel')}
-                      className="h-9 w-8 flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                      className="h-full w-8 shrink-0 flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
                     >
                       <ChevronDown
                         className={cn(
@@ -667,6 +918,13 @@ export function HabitFormModal({
                           type="button"
                           onClick={() => {
                             setGoalType(opt.id);
+                            if (opt.id === 'positive') {
+                              if (isHoursSelected && parsedTarget === 0 && parsedMinutes === 0) {
+                                setTargetMinutes('1');
+                              } else if (!isHoursSelected && (Number(target) || 0) < 1) {
+                                setTarget('1');
+                              }
+                            }
                             setOpenMenu(null);
                           }}
                           className={cn(
@@ -692,42 +950,77 @@ export function HabitFormModal({
                     {goalType === 'negative' ? t('goalAtMost') : t('goalAtLeast')}
                   </div>
 
-                  <div className="flex items-center justify-center gap-2.5 flex-wrap">
+                  <div className="flex items-center justify-center gap-2.5">
                     {/* Value Stepper: [ v | input | ^ ] */}
-                    <div className="inline-flex items-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] h-11 px-1 overflow-hidden">
+                    <div
+                      className={cn(
+                        'inline-flex items-center justify-between rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] h-11 px-1 overflow-hidden',
+                        isHoursSelected && 'w-[132px] sm:w-[144px]',
+                      )}
+                    >
                       <button
                         type="button"
                         onClick={() => {
-                          const minVal = goalType === 'negative' ? 0 : 1;
-                          setTarget(String(Math.max(minVal, parsedTarget - 1)));
+                          if (isHoursSelected) {
+                            const nextHours = Math.max(0, parsedTarget - 1);
+                            setTarget(String(nextHours));
+                            if (
+                              nextHours === 0 &&
+                              parsedMinutes === 0 &&
+                              goalType === 'positive'
+                            ) {
+                              setTargetMinutes('1');
+                            }
+                          } else {
+                            const minVal = goalType === 'negative' ? 0 : 1;
+                            setTarget(String(Math.max(minVal, parsedTarget - 1)));
+                          }
                         }}
                         aria-label="-1"
-                        className="w-9 h-9 rounded-full flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)] cursor-pointer transition-colors"
+                        className="w-9 h-9 rounded-full flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)] cursor-pointer transition-colors shrink-0"
                       >
                         <ChevronDown className="w-4 h-4" />
                       </button>
                       <input
                         type="number"
                         inputMode="numeric"
-                        min={goalType === 'negative' ? 0 : 1}
+                        min={isHoursSelected || goalType === 'negative' ? 0 : 1}
                         max={99999}
                         value={target}
                         onChange={(e) => setTarget(e.target.value)}
                         onBlur={() => {
-                          const minVal = goalType === 'negative' ? 0 : 1;
-                          const clean = Math.max(
-                            minVal,
-                            Math.min(99999, Math.round(Number(target) || 0)),
-                          );
-                          setTarget(String(clean));
+                          if (isHoursSelected) {
+                            const clean = Math.max(
+                              0,
+                              Math.min(9999, Math.round(Number(target) || 0)),
+                            );
+                            setTarget(String(clean));
+                            if (clean === 0 && parsedMinutes === 0 && goalType === 'positive') {
+                              setTargetMinutes('1');
+                            }
+                          } else {
+                            const minVal = goalType === 'negative' ? 0 : 1;
+                            const clean = Math.max(
+                              minVal,
+                              Math.min(99999, Math.round(Number(target) || 0)),
+                            );
+                            setTarget(String(clean));
+                          }
                         }}
-                        className="no-spinner w-14 h-full bg-transparent text-center text-base font-bold tabular-nums text-[var(--text-primary)] focus:outline-none"
+                        className={cn(
+                          'no-spinner h-full bg-transparent text-center text-base font-bold tabular-nums text-[var(--text-primary)] focus:outline-none',
+                          isHoursSelected ? 'flex-1 min-w-0' : 'w-14',
+                        )}
                       />
                       <button
                         type="button"
-                        onClick={() => setTarget(String(Math.min(99999, parsedTarget + 1)))}
+                        onClick={() =>
+                          setTarget(
+                            String(Math.min(isHoursSelected ? 9999 : 99999, parsedTarget + 1)),
+                          )
+                        }
                         aria-label="+1"
-                        className="w-9 h-9 rounded-full flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)] cursor-pointer transition-colors"
+                        className="w-9 h-9 rounded-full flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)] cursor-pointer transition-colors shrink-0"
                       >
                         <ChevronUp className="w-4 h-4" />
                       </button>
@@ -735,20 +1028,28 @@ export function HabitFormModal({
 
                     {/* Unit Dropdown */}
                     <div className="relative" onClick={(e) => e.stopPropagation()}>
-                      <div className="inline-flex items-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] h-11 overflow-hidden">
+                      <div
+                        className={cn(
+                          'inline-flex items-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] h-11 overflow-hidden',
+                          isHoursSelected && 'w-[132px] sm:w-[144px]',
+                        )}
+                      >
                         <button
                           type="button"
                           onClick={() => setOpenMenu((m) => (m === 'unit' ? null : 'unit'))}
-                          className="h-full pl-4 pr-3 text-sm font-medium text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)] cursor-pointer transition-colors max-w-[140px] truncate"
+                          className={cn(
+                            'h-full pl-4 pr-3 text-sm font-medium text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)] cursor-pointer transition-colors truncate',
+                            isHoursSelected ? 'flex-1 min-w-0 text-center' : 'max-w-[140px]',
+                          )}
                         >
                           {unitDisplay}
                         </button>
-                        <div className="w-px h-5 bg-[var(--border-subtle)]" />
+                        <div className="w-px h-5 bg-[var(--border-subtle)] shrink-0" />
                         <button
                           type="button"
                           onClick={() => setOpenMenu((m) => (m === 'unit' ? null : 'unit'))}
                           aria-label={t('unitLabel')}
-                          className="h-full w-9 flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                          className="h-full w-9 flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer shrink-0"
                         >
                           <ChevronDown
                             className={cn(
@@ -769,8 +1070,7 @@ export function HabitFormModal({
                                   key={u}
                                   type="button"
                                   onClick={() => {
-                                    setUnit(u);
-                                    setUnitPlural('');
+                                    handleSelectUnit(u, '');
                                     setOpenMenu(null);
                                   }}
                                   className={cn(
@@ -806,6 +1106,64 @@ export function HabitFormModal({
                       ) : null}
                     </div>
                   </div>
+
+                  {/* Additional Minutes row when unit is hours */}
+                  {isHoursSelected ? (
+                    <>
+                      <div className="text-xs font-medium text-[var(--text-muted)] text-center">
+                        {t('goalAndConnector')}
+                      </div>
+
+                      <div className="flex items-center justify-center gap-2.5">
+                        {/* Minutes Stepper: [ v | input | ^ ] */}
+                        <div className="w-[132px] sm:w-[144px] inline-flex items-center justify-between rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] h-11 px-1 overflow-hidden">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setTargetMinutes(
+                                String(Math.max(minMinutesForHours, parsedMinutes - 1)),
+                              )
+                            }
+                            aria-label="-1m"
+                            className="w-9 h-9 rounded-full flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)] cursor-pointer transition-colors shrink-0"
+                          >
+                            <ChevronDown className="w-4 h-4" />
+                          </button>
+                          <input
+                            type="number"
+                            inputMode="numeric"
+                            min={minMinutesForHours}
+                            max={59}
+                            value={targetMinutes}
+                            onChange={(e) => setTargetMinutes(e.target.value)}
+                            onBlur={() => {
+                              const clean = Math.max(
+                                minMinutesForHours,
+                                Math.min(59, Math.round(Number(targetMinutes) || 0)),
+                              );
+                              setTargetMinutes(String(clean));
+                            }}
+                            className="no-spinner flex-1 min-w-0 h-full bg-transparent text-center text-base font-bold tabular-nums text-[var(--text-primary)] focus:outline-none"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setTargetMinutes(String(Math.min(59, parsedMinutes + 1)))
+                            }
+                            aria-label="+1m"
+                            className="w-9 h-9 rounded-full flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)] cursor-pointer transition-colors shrink-0"
+                          >
+                            <ChevronUp className="w-4 h-4" />
+                          </button>
+                        </div>
+
+                        {/* Static minutes pill matching unit dropdown width */}
+                        <div className="w-[132px] sm:w-[144px] h-11 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 flex items-center justify-center text-sm font-medium text-[var(--text-primary)]">
+                          {t('unitOptionMinutes')}
+                        </div>
+                      </div>
+                    </>
+                  ) : null}
 
                   {/* mỗi + Period selector */}
                   <div className="text-xs font-medium text-[var(--text-muted)] text-center">
@@ -1041,6 +1399,100 @@ export function HabitFormModal({
             </div>
           ) : null}
 
+          {/* 4b. Quit Configuration (for quit habits: start date/time & milestone notifications) */}
+          {type === 'quit' ? (
+            <div className="space-y-4 pt-3 border-t border-[var(--border-subtle)]">
+              {/* Ngày bắt đầu từ bỏ ? */}
+              <div className="space-y-2.5">
+                <HelpLabel label={t('quitStartDateLabel')} helpText={t('helpQuitStartDate')} />
+
+                <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)]/60 p-3 space-y-2.5">
+                  <DateTimeWheelPicker
+                    dateKey={quitStartDateKey}
+                    todayKey={realTodayKey}
+                    includeTime
+                    hour={quitStartHour}
+                    minute={quitStartMinute}
+                    visibleRows={5}
+                    showWeekday
+                    onChangeDateKey={(nextKey) => {
+                      setNowCheckMs(Date.now());
+                      setQuitStartDateKey(nextKey);
+                    }}
+                    onChangeHour={(nextH) => {
+                      setNowCheckMs(Date.now());
+                      setQuitStartHour(nextH);
+                    }}
+                    onChangeMinute={(nextM) => {
+                      setNowCheckMs(Date.now());
+                      setQuitStartMinute(nextM);
+                    }}
+                  />
+
+                  {isQuitStartFuture ? (
+                    <div className="rounded-full border border-red-500/45 bg-red-500/12 px-3.5 py-2 flex items-center justify-center gap-2 text-xs font-medium text-red-300">
+                      <AlertCircle className="w-4 h-4 shrink-0 text-red-400" />
+                      <span>{t('quitStartFutureError')}</span>
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+
+              {/* Thông báo cột mốc */}
+              <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)]/60 p-3.5 space-y-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    <Award className="w-4 h-4 text-[var(--text-secondary)] shrink-0 mt-0.5" />
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="text-[13px] font-semibold text-[var(--text-primary)] leading-snug">
+                        {t('quitMilestoneTitle')}
+                      </div>
+                      <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                        {t('quitMilestoneSubtitle')}
+                      </p>
+                    </div>
+                  </div>
+                  <Switch
+                    checked={quitMilestonesEnabled}
+                    onCheckedChange={setQuitMilestonesEnabled}
+                    label={t('quitMilestoneTitle')}
+                  />
+                </div>
+
+                {quitMilestonesEnabled ? (
+                  <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5">
+                    {QUIT_MILESTONES.map((ms, idx) => {
+                      const active = quitMilestones.includes(ms.id);
+                      return (
+                        <div key={ms.id} className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => toggleMilestone(ms.id)}
+                            aria-pressed={active}
+                            className={cn(
+                              'h-8 px-3 rounded-full border text-xs font-medium cursor-pointer transition-colors whitespace-nowrap',
+                              active
+                                ? 'bg-[var(--bg-surface)] border-[var(--border-strong)]/80 text-[var(--text-primary)]'
+                                : 'bg-transparent border-[var(--border-subtle)] text-[var(--text-muted)] opacity-45 hover:opacity-75',
+                            )}
+                          >
+                            {lang === 'vi' ? ms.vi : ms.en}
+                          </button>
+                          {idx < QUIT_MILESTONES.length - 1 ? (
+                            <ArrowRight
+                              aria-hidden="true"
+                              className="w-3 h-3 text-[var(--text-muted)] shrink-0"
+                            />
+                          ) : null}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
+
           {/* 5. Lời nhắc (Reminders) Collapsible Accordion */}
           <section className="pt-2 border-t border-[var(--border-subtle)] space-y-3">
             <button
@@ -1180,21 +1632,21 @@ export function HabitFormModal({
                 <div className="flex items-center justify-between gap-3">
                   <HelpLabel label={t('listLabel')} helpText={t('helpList')} />
 
-                  <div className="relative" onClick={(e) => e.stopPropagation()}>
-                    <div className="inline-flex items-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] overflow-hidden">
+                  <div className="relative shrink-0" onClick={(e) => e.stopPropagation()}>
+                    <div className="inline-flex items-center w-40 h-9 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] overflow-hidden">
                       <button
                         type="button"
                         onClick={() => setOpenMenu((m) => (m === 'list' ? null : 'list'))}
-                        className="h-9 pl-4 pr-3 text-xs sm:text-[13px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-surface-elevated)]/60 cursor-pointer transition-colors max-w-[150px] truncate"
+                        className="flex-1 min-w-0 h-full px-2.5 text-center truncate text-xs sm:text-[13px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-surface-elevated)]/60 cursor-pointer transition-colors"
                       >
                         {selectedListLabel}
                       </button>
-                      <div className="w-px h-5 bg-[var(--border-subtle)]" />
+                      <div className="w-px h-5 bg-[var(--border-subtle)] shrink-0" />
                       <button
                         type="button"
                         onClick={() => setOpenMenu((m) => (m === 'list' ? null : 'list'))}
                         aria-label={t('listLabel')}
-                        className="h-9 w-8 flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                        className="h-full w-8 shrink-0 flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
                       >
                         <ChevronDown
                           className={cn(
@@ -1273,21 +1725,21 @@ export function HabitFormModal({
                 <div className="flex items-center justify-between gap-3">
                   <HelpLabel label={t('priorityLabel')} helpText={t('helpPriority')} />
 
-                  <div className="relative" onClick={(e) => e.stopPropagation()}>
-                    <div className="inline-flex items-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] overflow-hidden">
+                  <div className="relative shrink-0" onClick={(e) => e.stopPropagation()}>
+                    <div className="inline-flex items-center w-40 h-9 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] overflow-hidden">
                       <button
                         type="button"
                         onClick={() => setOpenMenu((m) => (m === 'priority' ? null : 'priority'))}
-                        className="h-9 pl-4 pr-3 text-xs sm:text-[13px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-surface-elevated)]/60 cursor-pointer transition-colors"
+                        className="flex-1 min-w-0 h-full px-2.5 text-center truncate text-xs sm:text-[13px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-surface-elevated)]/60 cursor-pointer transition-colors"
                       >
                         {priorityLabel}
                       </button>
-                      <div className="w-px h-5 bg-[var(--border-subtle)]" />
+                      <div className="w-px h-5 bg-[var(--border-subtle)] shrink-0" />
                       <button
                         type="button"
                         onClick={() => setOpenMenu((m) => (m === 'priority' ? null : 'priority'))}
                         aria-label={t('priorityLabel')}
-                        className="h-9 w-8 flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                        className="h-full w-8 shrink-0 flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
                       >
                         <ChevronDown
                           className={cn(
@@ -1350,12 +1802,12 @@ export function HabitFormModal({
                         setDraftStep(String(stepAmount));
                         setIncrementOpen(true);
                       }}
-                      className="flex items-center gap-2 text-xs sm:text-[13px] font-medium text-[var(--text-primary)] py-1.5 px-3 -mr-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] hover:border-[var(--border-strong)] cursor-pointer transition-colors"
+                      className="w-40 h-9 px-3.5 shrink-0 inline-flex items-center justify-between gap-2 text-xs sm:text-[13px] font-medium text-[var(--text-primary)] rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] hover:border-[var(--border-strong)] cursor-pointer transition-colors"
                     >
-                      <span className="tabular-nums">
+                      <span className="tabular-nums truncate">
                         {stepAmount} {displayHabitUnit(unit, unitPlural, stepAmount, lang)}
                       </span>
-                      <ChevronRight className="w-4 h-4 text-[var(--text-muted)] group-hover:text-[var(--text-primary)] transition-colors" />
+                      <ChevronRight className="w-4 h-4 text-[var(--text-muted)] shrink-0 group-hover:text-[var(--text-primary)] transition-colors" />
                     </button>
                   </div>
                 ) : null}
@@ -1365,14 +1817,14 @@ export function HabitFormModal({
                   <div
                     onClick={() => {
                       setDraftTimerMode(timerDefaultMode);
-                      setDraftCdHour(Math.floor(timerDefaultCountdownSeconds / 3600));
-                      setDraftCdMinute(Math.floor((timerDefaultCountdownSeconds % 3600) / 60));
+                      setDraftCdHour(Math.floor(effectiveCountdownSeconds / 3600));
+                      setDraftCdMinute(Math.floor((effectiveCountdownSeconds % 3600) / 60));
                       setCdEditingCol(null);
                       setTimerSettingsOpen(true);
                     }}
                     className="w-full flex items-center justify-between gap-3 py-1 cursor-pointer group"
                   >
-                    <div className="text-left">
+                    <div className="text-left min-w-0">
                       <HelpLabel
                         label={t('timerSettingsLabel')}
                         helpText={t('helpTimerSettings')}
@@ -1383,15 +1835,15 @@ export function HabitFormModal({
                       onClick={(e) => {
                         e.stopPropagation();
                         setDraftTimerMode(timerDefaultMode);
-                        setDraftCdHour(Math.floor(timerDefaultCountdownSeconds / 3600));
-                        setDraftCdMinute(Math.floor((timerDefaultCountdownSeconds % 3600) / 60));
+                        setDraftCdHour(Math.floor(effectiveCountdownSeconds / 3600));
+                        setDraftCdMinute(Math.floor((effectiveCountdownSeconds % 3600) / 60));
                         setCdEditingCol(null);
                         setTimerSettingsOpen(true);
                       }}
-                      className="flex items-center gap-2 text-xs sm:text-[13px] font-medium text-[var(--text-primary)] py-1.5 px-3 -mr-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] hover:border-[var(--border-strong)] cursor-pointer transition-colors"
+                      className="w-40 h-9 px-3.5 shrink-0 inline-flex items-center justify-between gap-2 text-xs sm:text-[13px] font-medium text-[var(--text-primary)] rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] hover:border-[var(--border-strong)] cursor-pointer transition-colors"
                     >
-                      <span>{timerSettingsSummary}</span>
-                      <ChevronRight className="w-4 h-4 text-[var(--text-muted)] group-hover:text-[var(--text-primary)] transition-colors" />
+                      <span className="truncate">{timerSettingsSummary}</span>
+                      <ChevronRight className="w-4 h-4 text-[var(--text-muted)] shrink-0 group-hover:text-[var(--text-primary)] transition-colors" />
                     </button>
                   </div>
                 ) : null}
@@ -1401,7 +1853,7 @@ export function HabitFormModal({
                   <div className="text-xs font-medium text-[var(--text-secondary)]">
                     {t('groupLabel')}
                   </div>
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-2 gap-0.5 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] p-[3px]">
                     {(
                       [
                         { id: 'daily', label: t('dailySection') },
@@ -1413,10 +1865,10 @@ export function HabitFormModal({
                         type="button"
                         onClick={() => setSection(sec.id)}
                         className={cn(
-                          'h-9 rounded-full border text-xs font-semibold cursor-pointer transition-colors',
+                          'h-[30px] px-2 rounded-full text-[13px] cursor-pointer transition-colors truncate',
                           section === sec.id
-                            ? 'bg-[var(--pill-bg)] text-[var(--pill-fg)] border-[var(--pill-bg)]'
-                            : 'bg-[var(--bg-surface-2)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)]',
+                            ? 'bg-[var(--seg-active-bg)] text-[var(--text-primary)] font-semibold shadow-2xs'
+                            : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)] font-medium',
                         )}
                       >
                         {sec.label}
@@ -1438,7 +1890,7 @@ export function HabitFormModal({
 
           <button
             type="submit"
-            disabled={!name.trim()}
+            disabled={!name.trim() || Boolean(duplicateHabit) || isQuitStartFuture}
             className="h-11 rounded-full text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.99] disabled:opacity-45 disabled:pointer-events-none hover:opacity-90 bg-[var(--pill-bg)] text-[var(--pill-fg)]"
           >
             <Save className="w-4 h-4" />
@@ -1519,8 +1971,7 @@ export function HabitFormModal({
                 const s = draftSingular.trim();
                 const p = draftPlural.trim();
                 if (!s) return;
-                setUnit(s);
-                setUnitPlural(p && p !== s ? p : '');
+                handleSelectUnit(s, p && p !== s ? p : '');
                 setCustomUnitOpen(false);
               }}
             >
@@ -1994,6 +2445,7 @@ export function HabitFormModal({
                 const totalSec = Math.max(60, draftCdHour * 3600 + draftCdMinute * 60);
                 setTimerDefaultMode(draftTimerMode);
                 setTimerDefaultCountdownSeconds(totalSec);
+                setTimerSettingsCustomized(true);
                 setTimerSettingsOpen(false);
               }}
             >

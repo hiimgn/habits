@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertCircle,
   Ban,
-  Calendar,
   ChevronLeft,
   ChevronRight,
   FastForward,
@@ -11,9 +11,12 @@ import {
   Minus,
   MoreHorizontal,
   NotebookPen,
+  Pause,
   Pencil,
+  Play,
   Plus,
   RotateCw,
+  Save,
   Scale,
   Send,
   Smile,
@@ -23,11 +26,13 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
+import { DateTimeWheelPicker } from '@/components/DateTimeWheelPicker';
 import {
   Button,
   HelpBubble,
   Input,
   ModalSheet,
+  QuitOrbitBorder,
   SegmentedProgressBorder,
 } from '@/components/ui';
 import {
@@ -36,14 +41,17 @@ import {
   buildHabitTotalsByDate,
   buildMeasureByDate,
   buildQuitResetDates,
+  calculateHabitStreakAsOf,
   calculateHabitStreaks,
   formatDateDMY,
   formatDateKey,
   formatDurationVerbose,
   formatFullDate,
   formatFullMonthYear,
+  formatHoursVerbose,
   formatMonthYear,
-  formatQuitDuration,
+  formatQuitDetailDuration,
+  formatQuitSinceTimestamp,
   formatWeekRange,
   getHabitPeriodTotal,
   getHabitSegmentCount,
@@ -55,10 +63,15 @@ import {
   getMonthCalendarGrid,
   getQuitDayIntensity,
   getQuitDaysOnDate,
+  getQuitElapsedMs,
+  getQuitNextMilestone,
   getWeekdayHeaders,
+  hasFractionalMinutes,
   isHabitGoalSatisfied,
+  isHoursUnit,
   isTargetHabit,
   parseDateKey,
+  splitHoursAndMinutes,
   type SkipMode,
 } from '@/lib/date';
 import { displayHabitUnit, useI18n, type Lang } from '@/lib/i18n';
@@ -95,7 +108,11 @@ interface HabitDetailSheetProps {
   onAddNote: (habit: Habit, dateKey: string, note: string) => void;
   onSkipDay: (habit: Habit, dateKey: string, mode: SkipMode, note: string) => void;
   onOpenTimer: (habit: Habit) => void;
-  onOpenQuitReset: (habit: Habit) => void;
+  onQuitResetAt: (habit: Habit, atIso: string, note: string) => void;
+  onQuitPauseAt: (habit: Habit, atIso: string, note: string) => void;
+  onQuitResumeAt: (habit: Habit, atIso: string, note: string) => void;
+  onUpdateQuitStart: (habit: Habit, newIso: string) => void;
+  onDeleteQuitStart: (habit: Habit) => void;
   onOpenMeasureModal: (habit: Habit, dateKey: string) => void;
 }
 
@@ -197,7 +214,11 @@ export function HabitDetailSheet({
   onAddNote,
   onSkipDay,
   onOpenTimer,
-  onOpenQuitReset,
+  onQuitResetAt,
+  onQuitPauseAt,
+  onQuitResumeAt,
+  onUpdateQuitStart,
+  onDeleteQuitStart,
   onOpenMeasureModal,
 }: HabitDetailSheetProps) {
   const { lang, t } = useI18n();
@@ -217,6 +238,7 @@ export function HabitDetailSheet({
   const [inputModalOpen, setInputModalOpen] = useState(false);
   const [inputMode, setInputMode] = useState<'set' | 'add'>('set');
   const [inputAmount, setInputAmount] = useState('');
+  const [inputMins, setInputMins] = useState('0');
   const [inputNote, setInputNote] = useState('');
 
   // >> Skip modal state
@@ -225,9 +247,27 @@ export function HabitDetailSheet({
   const [skipNoteOpen, setSkipNoteOpen] = useState(false);
   const [skipNote, setSkipNote] = useState('');
 
+  // Quit action modal ("Mục hoạt động mới": Reset / Pause / Resume)
+  const [quitActionModalOpen, setQuitActionModalOpen] = useState(false);
+  const [quitActionMode, setQuitActionMode] = useState<'reset' | 'pause' | 'resume'>('reset');
+  const [quitActionDateKey, setQuitActionDateKey] = useState(todayKey);
+  const [quitActionHour, setQuitActionHour] = useState(() => new Date().getHours());
+  const [quitActionMinute, setQuitActionMinute] = useState(() => new Date().getMinutes());
+  const [quitActionNoteOpen, setQuitActionNoteOpen] = useState(false);
+  const [quitActionNote, setQuitActionNote] = useState('');
+  const [quitActionError, setQuitActionError] = useState<string | null>(null);
+
+  // Quit edit start modal ("Sửa Mục hoạt động": Mục đặt lại)
+  const [quitEditModalOpen, setQuitEditModalOpen] = useState(false);
+  const [quitEditDateKey, setQuitEditDateKey] = useState(todayKey);
+  const [quitEditHour, setQuitEditHour] = useState(() => new Date().getHours());
+  const [quitEditMinute, setQuitEditMinute] = useState(() => new Date().getMinutes());
+  const [quitEditError, setQuitEditError] = useState<string | null>(null);
+
   // Edit single entry modal state
   const [editingEntry, setEditingEntry] = useState<HabitEntry | null>(null);
   const [editEntryVal, setEditEntryVal] = useState('');
+  const [editEntryMins, setEditEntryMins] = useState('0');
   const [editEntryNote, setEditEntryNote] = useState('');
 
   // Stats tab state
@@ -236,6 +276,23 @@ export function HabitDetailSheet({
   const [statsAvgUnit, setStatsAvgUnit] = useState<AvgGranularity>('week');
   const [selectedBarIdx, setSelectedBarIdx] = useState<number | null>(null);
   const [allStreaksOpen, setAllStreaksOpen] = useState(false);
+
+  // Calendar horizontal swipe carousel state
+  const calSwipeRef = useRef<HTMLDivElement | null>(null);
+  const calSwipeStartRef = useRef<{ x: number; y: number } | null>(null);
+  const calDragAxisRef = useRef<'x' | 'y' | null>(null);
+  const calSwipedRef = useRef(false);
+  const calSnapTimerRef = useRef<number | null>(null);
+  const [calDragOffsetPx, setCalDragOffsetPx] = useState(0);
+  const [calSnapTarget, setCalSnapTarget] = useState<'prev' | 'next' | 'reset' | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (calSnapTimerRef.current !== null) {
+        window.clearTimeout(calSnapTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!habit) return;
@@ -258,7 +315,14 @@ export function HabitDetailSheet({
     setSkipModalOpen(false);
     setSkipNoteOpen(false);
     setSkipNote('');
+    setQuitActionModalOpen(false);
+    setQuitActionError(null);
+    setQuitEditModalOpen(false);
+    setQuitEditError(null);
     setEditingEntry(null);
+    setCalDragOffsetPx(0);
+    setCalSnapTarget(null);
+    calSwipedRef.current = false;
   }, [habit?.id, initialDateKey, todayKey]);
 
   const totalsByDate = useMemo(
@@ -292,7 +356,7 @@ export function HabitDetailSheet({
     if (!habit) return null;
     const isMeasureType = habit.type === 'mood' || habit.type === 'weight';
     const isQuitType = habit.type === 'quit';
-    const targetVal = Math.max(1, habit.target);
+    const targetVal = habit.target > 0 ? habit.target : 1;
     const createdKey = formatDateKey(new Date(habit.createdAt));
 
     let earliestKey = createdKey <= todayKey ? createdKey : todayKey;
@@ -893,6 +957,19 @@ export function HabitDetailSheet({
     totalsByDate,
   ]);
 
+  const quitOrbitPhaseSec = useMemo(() => {
+    if (!habit || habit.type !== 'quit' || !habit.quitStartedAt) return 0;
+    const elapsedMs = getQuitElapsedMs(habit, Date.now());
+    return (((elapsedMs % 60000) + 60000) % 60000) / 1000;
+  }, [
+    habit?.id,
+    habit?.type,
+    habit?.quitStartedAt,
+    habit?.quitPausedAt,
+    habit?.quitPausedMs,
+    selectedDateKey,
+  ]);
+
   if (!habit) return null;
 
   const isMeasure = habit.type === 'mood' || habit.type === 'weight';
@@ -908,10 +985,23 @@ export function HabitDetailSheet({
           ? 'lần'
           : 'logs'
         : unit;
-  const target = goalType === 'negative' ? Math.max(0, habit.target) : Math.max(1, habit.target);
+  const target =
+    goalType === 'negative'
+      ? Math.max(0, habit.target)
+      : habit.target > 0
+        ? habit.target
+        : 1;
+  const isHoursHabit = isHoursUnit(habit.unit);
   const isTimer = habit.type === 'timer';
   const customStep = getHabitStepAmount(habit);
-  const step = isTimer && customStep <= 1 ? (target >= 30 ? 15 : target >= 10 ? 5 : 1) : customStep;
+  const step =
+    isTimer && customStep <= 1 && !isHoursHabit
+      ? target >= 30
+        ? 15
+        : target >= 10
+          ? 5
+          : 1
+      : customStep;
 
   const currentValue = totalsByDate.get(selectedDateKey) || 0;
   const periodValue = getHabitPeriodTotal(habit, totalsByDate, selectedDateKey);
@@ -936,7 +1026,7 @@ export function HabitDetailSheet({
         ? periodValue > 0
           ? 1
           : 0
-        : Math.min(1, Math.max(0, periodValue / Math.max(1, target)));
+        : Math.min(1, Math.max(0, periodValue / Math.max(1e-6, target)));
   const progressPercent = Math.round(progressRatio * 1000) / 10;
 
   const periodSuffix =
@@ -950,25 +1040,41 @@ export function HabitDetailSheet({
             ? ` ${t('periodCustomSuffix', { n: habit.customPeriodDays || 2 })}`
             : '';
 
-  const { currentStreak, bestStreak } = calculateHabitStreaks(
+  const { bestStreak } = calculateHabitStreaks(
     habit,
     totalsByDate,
     todayKey,
     nowMs,
     skipByDate,
   );
+  const selectedStreak = calculateHabitStreakAsOf(
+    habit,
+    totalsByDate,
+    selectedDateKey,
+    todayKey,
+    nowMs,
+    skipByDate,
+    habitEntries,
+    dayRolloverHour,
+    resetDates,
+  );
+
+  const prevMonthDt = new Date(viewYear, viewMonth0 - 1, 1, 12, 0, 0, 0);
+  const nextMonthDt = new Date(viewYear, viewMonth0 + 1, 1, 12, 0, 0, 0);
+  const prevGrid = getMonthCalendarGrid(prevMonthDt.getFullYear(), prevMonthDt.getMonth());
   const grid = getMonthCalendarGrid(viewYear, viewMonth0);
+  const nextGrid = getMonthCalendarGrid(nextMonthDt.getFullYear(), nextMonthDt.getMonth());
   const weekdayHeaders = getWeekdayHeaders(lang);
   const segmentCount = getHabitSegmentCount(habit);
 
   const selectedDayEntries = habitEntries.filter((e) => e.dateKey === selectedDateKey);
   const resetHistory = habitEntries.filter((e) => e.kind === 'reset');
 
-  const [, selMonthNum, selDayNum] = selectedDateKey.split('-').map(Number);
-  const selectedBadgeLabel =
-    lang === 'vi'
-      ? `Tháng ${selMonthNum} ${selDayNum}`
-      : `${EN_SHORT_MONTHS[(selMonthNum || 1) - 1]} ${selDayNum}`;
+  const todayParsed = parseDateKey(todayKey);
+  const isViewingTodayCalendar =
+    selectedDateKey === todayKey &&
+    viewYear === todayParsed.getFullYear() &&
+    viewMonth0 === todayParsed.getMonth();
 
   const shiftMonth = (delta: number) => {
     const dt = new Date(viewYear, viewMonth0 + delta, 1, 12, 0, 0, 0);
@@ -976,7 +1082,45 @@ export function HabitDetailSheet({
     setViewMonth0(dt.getMonth());
   };
 
+  const finishCalendarSwipe = (dx: number) => {
+    if (calSnapTimerRef.current !== null) {
+      window.clearTimeout(calSnapTimerRef.current);
+      calSnapTimerRef.current = null;
+    }
+    const width = calSwipeRef.current?.clientWidth || 320;
+    const threshold = Math.min(54, width * 0.16);
+
+    if (Math.abs(dx) >= threshold) {
+      const dir: 'prev' | 'next' = dx > 0 ? 'prev' : 'next';
+      setCalSnapTarget(dir);
+      setCalDragOffsetPx(0);
+      calSnapTimerRef.current = window.setTimeout(() => {
+        calSnapTimerRef.current = null;
+        setCalSnapTarget(null);
+        calSwipedRef.current = false;
+        shiftMonth(dir === 'next' ? 1 : -1);
+      }, 220);
+    } else if (Math.abs(dx) > 0) {
+      setCalSnapTarget('reset');
+      setCalDragOffsetPx(0);
+      calSnapTimerRef.current = window.setTimeout(() => {
+        calSnapTimerRef.current = null;
+        setCalSnapTarget(null);
+        calSwipedRef.current = false;
+      }, 200);
+    } else {
+      setCalDragOffsetPx(0);
+      calSwipedRef.current = false;
+    }
+  };
+
   const jumpToToday = () => {
+    if (calSnapTimerRef.current !== null) {
+      window.clearTimeout(calSnapTimerRef.current);
+      calSnapTimerRef.current = null;
+    }
+    setCalSnapTarget(null);
+    setCalDragOffsetPx(0);
     const dt = parseDateKey(todayKey);
     setSelectedDateKey(todayKey);
     setViewYear(dt.getFullYear());
@@ -1001,7 +1145,7 @@ export function HabitDetailSheet({
   };
 
   const handleSelectCalendarDate = (dateKey: string, inMonth: boolean) => {
-    if (dateKey > todayKey) return;
+    if (dateKey > todayKey && habit.type !== 'quit') return;
     setSelectedDateKey(dateKey);
     if (!inMonth) {
       const dt = parseDateKey(dateKey);
@@ -1016,7 +1160,14 @@ export function HabitDetailSheet({
       return;
     }
     setInputMode('set');
-    setInputAmount(String(currentValue));
+    if (isHoursHabit) {
+      const split = splitHoursAndMinutes(currentValue);
+      setInputAmount(String(split.hours));
+      setInputMins(String(split.minutes));
+    } else {
+      setInputAmount(String(currentValue));
+      setInputMins('0');
+    }
     setInputNote('');
     setInputModalOpen(true);
   };
@@ -1028,29 +1179,82 @@ export function HabitDetailSheet({
     setSkipModalOpen(true);
   };
 
+  const openQuitActionModal = (mode: 'reset' | 'pause' | 'resume') => {
+    const now = new Date();
+    const baseKey = selectedDateKey <= todayKey ? selectedDateKey : todayKey;
+    setQuitActionMode(mode);
+    setQuitActionDateKey(baseKey);
+    setQuitActionHour(now.getHours());
+    setQuitActionMinute(now.getMinutes());
+    setQuitActionNote('');
+    setQuitActionNoteOpen(false);
+    setQuitActionError(null);
+    setQuitActionModalOpen(true);
+  };
+
+  const openQuitEditModal = () => {
+    const startDt = habit.quitStartedAt ? new Date(habit.quitStartedAt) : new Date();
+    const validDt = Number.isNaN(startDt.getTime()) ? new Date() : startDt;
+    setQuitEditDateKey(formatDateKey(validDt));
+    setQuitEditHour(validDt.getHours());
+    setQuitEditMinute(validDt.getMinutes());
+    setQuitEditError(null);
+    setQuitEditModalOpen(true);
+  };
+
   const openEditEntry = (entry: HabitEntry) => {
     setEditingEntry(entry);
-    setEditEntryVal(String(entry.value));
+    if (entry.kind === 'progress' && isHoursHabit) {
+      const split = splitHoursAndMinutes(entry.value);
+      setEditEntryVal(String(split.hours));
+      setEditEntryMins(String(split.minutes));
+    } else {
+      setEditEntryVal(String(entry.value));
+      setEditEntryMins('0');
+    }
     setEditEntryNote(entry.note || '');
   };
 
-  const quitDisplay =
+  let quitDetailDisplay: { line1: string; line2: string } = {
+    line1: t('quitDaysCount', { n: 0 }),
+    line2: '',
+  };
+  let quitHasStartedOnSelected = false;
+  let quitElapsedSecondsForMilestone = 0;
+
+  if (habit.type === 'quit') {
+    if (selectedDateKey === todayKey) {
+      quitHasStartedOnSelected = Boolean(habit.quitStartedAt);
+      const elapsedMs = habit.quitStartedAt ? getQuitElapsedMs(habit, nowMs) : 0;
+      quitElapsedSecondsForMilestone = Math.floor(elapsedMs / 1000);
+      quitDetailDisplay = habit.quitStartedAt
+        ? formatQuitDetailDuration(quitElapsedSecondsForMilestone, lang)
+        : { line1: t('quitDaysCount', { n: 0 }), line2: '' };
+    } else {
+      const daysOnDate = getQuitDaysOnDate(
+        habit,
+        habitEntries,
+        selectedDateKey,
+        dayRolloverHour,
+        resetDates,
+      );
+      quitHasStartedOnSelected = daysOnDate !== null;
+      quitElapsedSecondsForMilestone = daysOnDate !== null ? daysOnDate * 86400 : 0;
+      quitDetailDisplay = {
+        line1: t('quitDaysCount', { n: daysOnDate ?? 0 }),
+        line2: '',
+      };
+    }
+  }
+  const quitMilestone =
     habit.type === 'quit'
-      ? selectedDateKey === todayKey
-        ? formatQuitDuration(habit.quitStartedAt, nowMs, lang)
-        : (() => {
-            const d = getQuitDaysOnDate(
-              habit,
-              habitEntries,
-              selectedDateKey,
-              dayRolloverHour,
-              resetDates,
-            );
-            return d === null
-              ? { line1: '—', line2: '' }
-              : { line1: t('quitDaysCount', { n: d }), line2: '' };
-          })()
-      : null;
+      ? getQuitNextMilestone(habit, quitElapsedSecondsForMilestone, quitHasStartedOnSelected, lang)
+      : { label: null, percent: 0 };
+
+  const quitOrbitShowDot =
+    habit.type === 'quit' && quitHasStartedOnSelected && selectedDateKey === todayKey;
+  const quitOrbitRunning = quitOrbitShowDot && !habit.quitPausedAt;
+  const quitOrbitKey = `${habit.id}-${habit.quitStartedAt ?? 'none'}-${habit.quitPausedAt ?? 'run'}-${selectedDateKey}`;
 
   return (
     <div className="pb-24 lg:pb-10">
@@ -1164,8 +1368,8 @@ export function HabitDetailSheet({
         </div>
       </header>
 
-      {/* 3-Tab Subheader (Mobile underline tabs / Desktop shadcn pill segmented control) */}
-      <div className="grid grid-cols-3 border-b border-[var(--border-subtle)] mb-4 lg:inline-grid lg:grid-cols-3 lg:border lg:rounded-full lg:bg-[var(--bg-surface-2)] lg:p-1 lg:gap-1 lg:mb-6">
+      {/* 3-Tab Segmented Control */}
+      <div className="flex w-full lg:w-auto lg:inline-flex items-center gap-0.5 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] p-[3px] mb-4 lg:mb-6">
         {(
           [
             { id: 'track', label: t('detailTabTrack') },
@@ -1180,16 +1384,13 @@ export function HabitDetailSheet({
               type="button"
               onClick={() => setActiveTab(tab.id)}
               className={cn(
-                'relative py-2.5 lg:py-1.5 lg:px-4 lg:rounded-full text-xs sm:text-[13px] font-medium transition-colors cursor-pointer truncate px-1',
+                'flex-auto lg:flex-initial h-[30px] px-2.5 sm:px-4 rounded-full text-[13px] whitespace-nowrap transition-colors cursor-pointer flex items-center justify-center',
                 active
-                  ? 'text-[var(--text-primary)] font-semibold lg:bg-[var(--bg-surface-elevated)] lg:shadow-2xs'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]',
+                  ? 'bg-[var(--seg-active-bg)] text-[var(--text-primary)] font-semibold shadow-2xs'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)] font-medium',
               )}
             >
               {tab.label}
-              {active ? (
-                <span className="lg:hidden absolute inset-x-3 bottom-0 h-[2px] rounded-full bg-[var(--text-primary)]" />
-              ) : null}
             </button>
           );
         })}
@@ -1198,202 +1399,301 @@ export function HabitDetailSheet({
       {/* TAB 1: TRACK (Theo dõi) */}
       {activeTab === 'track' ? (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-start">
-          <div className="lg:col-span-5 lg:rounded-2xl lg:border lg:border-[var(--border-subtle)] lg:bg-[var(--bg-surface)] lg:p-4 space-y-4">
-          {/* Compact Month Calendar with proportional segment progress bars inside tiles */}
-          <div className="space-y-1.5">
-            <div className="grid grid-cols-7 gap-1.5 text-center text-[10px] text-[var(--text-muted)] pb-0.5">
-              {weekdayHeaders.map((w) => (
-                <div key={w}>{w}</div>
-              ))}
-            </div>
-
-            <div className="grid grid-cols-7 gap-1.5">
-              {grid.map((cell) => {
-                const isSelected = cell.dateKey === selectedDateKey;
-                const isToday = cell.dateKey === todayKey;
-                const isFuture = cell.dateKey > todayKey;
-                const daySkip = !isFuture ? skipByDate.get(cell.dateKey) : undefined;
-
-                let cellRatio = 0;
-                if (!isFuture) {
-                  if (habit.type === 'quit') {
-                    const qLevel = getQuitDayIntensity(
-                      habit,
-                      cell.dateKey,
-                      todayKey,
-                      resetDates,
-                      habitEntries,
-                    );
-                    cellRatio = qLevel === 4 ? 1 : qLevel === 1 ? 0.2 : 0;
-                  } else if (isMeasure) {
-                    const mVal = measureByDate.get(cell.dateKey);
-                    cellRatio = mVal !== undefined ? (habit.type === 'mood' ? mVal / 5 : 1) : 0;
-                  } else {
-                    const dv = totalsByDate.get(cell.dateKey) || 0;
-                    cellRatio =
-                      goalType === 'none'
-                        ? dv > 0
-                          ? 1
-                          : 0
-                        : Math.min(1, dv / Math.max(1, target));
-                  }
+          <div className="lg:col-span-5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 select-none">
+            {/* Calendar Header: [ Streak ] [ Month Year ] [ Locate Today ] */}
+            <div className="flex items-center justify-between gap-2 mb-4">
+              <div
+                title={
+                  habit.type !== 'quit' && !isMeasure
+                    ? t('streakTooltip', { n: selectedStreak })
+                    : undefined
                 }
-                const hasAnyProgress = cellRatio > 0;
-
-                return (
-                  <button
-                    key={cell.dateKey}
-                    type="button"
-                    disabled={isFuture}
-                    onClick={() => handleSelectCalendarDate(cell.dateKey, cell.inMonth)}
-                    className={cn(
-                      'h-10 rounded-xl flex flex-col items-center justify-between py-1.5 px-1.5 transition-all select-none',
-                      !cell.inMonth && 'opacity-35',
-                      isFuture && 'opacity-30 cursor-not-allowed',
-                      !isFuture && 'cursor-pointer',
-                      isSelected
-                        ? 'bg-[var(--pill-bg)] text-[var(--pill-fg)] font-semibold'
-                        : 'bg-[var(--bg-surface-2)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-elevated)]',
-                    )}
-                  >
-                    <span
-                      className={cn(
-                        'text-[13px] leading-none tabular-nums',
-                        isToday && !isSelected && 'underline underline-offset-2 font-bold',
-                      )}
-                    >
-                      {cell.dayNumber}
-                    </span>
-
-                    {!hasAnyProgress && daySkip ? (
-                      <span
-                        className={cn(
-                          'text-[9px] leading-none font-bold',
-                          isSelected ? 'text-[var(--pill-fg)]/80' : 'text-[var(--text-muted)]',
-                        )}
-                      >
-                        {daySkip === 'preserve' ? '»' : '×'}
-                      </span>
-                    ) : (
-                      <span
-                        style={{
-                          gridTemplateColumns: `repeat(${segmentCount}, minmax(0, 1fr))`,
-                          gap: segmentCount > 8 ? '1px' : '2px',
-                        }}
-                        className="w-full grid pt-1"
-                      >
-                        {Array.from({ length: segmentCount }, (_, segIdx) => {
-                          const segStart = segIdx / segmentCount;
-                          const segEnd = (segIdx + 1) / segmentCount;
-                          const segFill = Math.min(
-                            1,
-                            Math.max(0, (cellRatio - segStart) / (segEnd - segStart)),
-                          );
-
-                          return (
-                            <span
-                              key={segIdx}
-                              className={cn(
-                                'h-[3px] rounded-full overflow-hidden block',
-                                !hasAnyProgress
-                                  ? 'bg-transparent'
-                                  : isSelected
-                                    ? 'bg-[var(--pill-fg)]/25'
-                                    : 'bg-[var(--border-strong)]/40',
-                              )}
-                            >
-                              {segFill > 0 ? (
-                                <span
-                                  style={{ width: `${Math.round(segFill * 100)}%` }}
-                                  className={cn(
-                                    'block h-full rounded-full transition-[width] duration-200',
-                                    isSelected ? 'bg-[var(--pill-fg)]' : 'bg-[var(--text-primary)]',
-                                  )}
-                                />
-                              ) : null}
-                            </span>
-                          );
-                        })}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Streak + Date Label + Month Shift Row */}
-          <div className="flex items-center justify-between gap-2 pt-1">
-            <div className="h-10 px-3.5 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] inline-flex items-center gap-1.5 text-sm font-semibold tabular-nums">
-              {habit.type === 'quit' ? (
-                <>
-                  <Ban className="w-4 h-4 text-[var(--text-secondary)]" />
-                  <span>{currentStreak}</span>
-                </>
-              ) : habit.type === 'mood' ? (
-                <Smile className="w-4 h-4 text-[var(--text-secondary)]" />
-              ) : habit.type === 'weight' ? (
-                <Scale className="w-4 h-4 text-[var(--text-secondary)]" />
-              ) : (
-                <>
-                  {habit.type === 'journal' ? (
-                    <NotebookPen className="w-3.5 h-3.5 text-[var(--text-secondary)]" />
-                  ) : null}
-                  <span
-                    className={
-                      currentStreak > 0 ? 'text-[var(--text-primary)]' : 'text-[var(--text-muted)]'
-                    }
-                  >
-                    {currentStreak}
-                  </span>
-                  <Flame
-                    className={cn(
-                      'w-4 h-4',
-                      currentStreak > 0
-                        ? 'fill-current text-[var(--text-primary)]'
-                        : 'text-[var(--text-muted)]',
-                    )}
-                  />
-                </>
-              )}
-            </div>
-
-            <button
-              type="button"
-              onClick={jumpToToday}
-              title={formatMonthYear(viewYear, viewMonth0, lang)}
-              className="flex-1 h-10 px-4 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] text-sm font-semibold text-[var(--text-primary)] hover:border-[var(--border-strong)] truncate cursor-pointer"
-            >
-              {selectedBadgeLabel}
-            </button>
-
-            <div className="h-10 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] inline-flex items-center p-1 gap-0.5">
-              <button
-                type="button"
-                onClick={() => shiftMonth(-1)}
-                aria-label={t('prevWeek')}
-                className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-[var(--bg-surface)] cursor-pointer"
+                className="h-9 min-w-[36px] px-3 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] inline-flex items-center justify-center gap-1.5 text-[13px] font-semibold tabular-nums shrink-0"
               >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
+                {habit.type === 'quit' ? (
+                  <>
+                    <Ban className="w-3.5 h-3.5 text-[var(--text-secondary)]" />
+                    <span>{selectedStreak}</span>
+                  </>
+                ) : habit.type === 'mood' ? (
+                  <Smile className="w-4 h-4 text-[var(--text-secondary)]" />
+                ) : habit.type === 'weight' ? (
+                  <Scale className="w-4 h-4 text-[var(--text-secondary)]" />
+                ) : (
+                  <>
+                    {habit.type === 'journal' ? (
+                      <NotebookPen className="w-3.5 h-3.5 text-[var(--text-secondary)]" />
+                    ) : null}
+                    <span
+                      className={
+                        selectedStreak > 0
+                          ? 'text-[var(--text-primary)]'
+                          : 'text-[var(--text-muted)]'
+                      }
+                    >
+                      {selectedStreak}
+                    </span>
+                    <Flame
+                      className={cn(
+                        'w-3.5 h-3.5',
+                        selectedStreak > 0
+                          ? 'fill-current text-[var(--text-primary)]'
+                          : 'text-[var(--text-muted)]',
+                      )}
+                    />
+                  </>
+                )}
+              </div>
+
+              <div className="text-[15px] font-semibold tracking-[-0.01em] text-[var(--text-primary)] truncate text-center">
+                {formatFullMonthYear(viewYear, viewMonth0, lang)}
+              </div>
+
               <button
                 type="button"
                 onClick={jumpToToday}
                 aria-label={t('today')}
-                className="w-8 h-8 rounded-full bg-[var(--pill-bg)] text-[var(--pill-fg)] flex items-center justify-center cursor-pointer"
+                title={t('today')}
+                className={cn(
+                  'h-9 w-9 rounded-full border flex items-center justify-center transition-colors cursor-pointer shrink-0',
+                  isViewingTodayCalendar
+                    ? 'bg-[var(--bg-surface-2)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]'
+                    : 'bg-[var(--pill-bg)] border-[var(--pill-bg)] text-[var(--pill-fg)] hover:opacity-90',
+                )}
               >
-                <Calendar className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => shiftMonth(1)}
-                aria-label={t('nextWeek')}
-                className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-[var(--bg-surface)] cursor-pointer"
-              >
-                <ChevronRight className="w-4 h-4" />
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="w-[17px] h-[17px]"
+                  aria-hidden="true"
+                >
+                  <circle cx="12" cy="12" r="6.5" />
+                  <line x1="12" y1="2.5" x2="12" y2="5.5" />
+                  <line x1="12" y1="18.5" x2="12" y2="21.5" />
+                  <line x1="2.5" y1="12" x2="5.5" y2="12" />
+                  <line x1="18.5" y1="12" x2="21.5" y2="12" />
+                  <circle cx="12" cy="12" r="3" fill="currentColor" stroke="none" />
+                </svg>
               </button>
             </div>
-          </div>
+
+            {/* Swipeable 3-Panel Month Calendar */}
+            <div
+              ref={calSwipeRef}
+              className="overflow-hidden touch-pan-y select-none cursor-grab active:cursor-grabbing"
+              onTouchStart={(e) => {
+                if (calSnapTarget) return;
+                const touch = e.touches[0];
+                if (!touch) return;
+                calSwipeStartRef.current = { x: touch.clientX, y: touch.clientY };
+                calDragAxisRef.current = null;
+                calSwipedRef.current = false;
+              }}
+              onTouchMove={(e) => {
+                if (calSnapTarget) return;
+                const start = calSwipeStartRef.current;
+                const touch = e.touches[0];
+                if (!start || !touch) return;
+                const dx = touch.clientX - start.x;
+                const dy = touch.clientY - start.y;
+
+                if (calDragAxisRef.current === null) {
+                  if (Math.abs(dx) < 7 && Math.abs(dy) < 7) return;
+                  if (Math.abs(dx) > Math.abs(dy)) {
+                    calDragAxisRef.current = 'x';
+                    calSwipedRef.current = true;
+                  } else {
+                    calDragAxisRef.current = 'y';
+                    return;
+                  }
+                }
+                if (calDragAxisRef.current === 'x') {
+                  setCalDragOffsetPx(dx);
+                }
+              }}
+              onTouchEnd={(e) => {
+                const start = calSwipeStartRef.current;
+                const axis = calDragAxisRef.current;
+                calSwipeStartRef.current = null;
+                calDragAxisRef.current = null;
+                if (axis !== 'x' || !start) {
+                  setCalDragOffsetPx(0);
+                  return;
+                }
+                const touch = e.changedTouches[0];
+                const dx = touch ? touch.clientX - start.x : calDragOffsetPx;
+                finishCalendarSwipe(dx);
+              }}
+              onTouchCancel={() => {
+                const hadDrag = calDragAxisRef.current === 'x';
+                calSwipeStartRef.current = null;
+                calDragAxisRef.current = null;
+                if (hadDrag) {
+                  finishCalendarSwipe(calDragOffsetPx);
+                } else {
+                  setCalDragOffsetPx(0);
+                }
+              }}
+              onPointerDown={(e) => {
+                if (calSnapTarget || e.pointerType === 'touch') return;
+                if (e.pointerType === 'mouse' && e.button !== 0) return;
+                const startX = e.clientX;
+                const startY = e.clientY;
+                let lockedX = false;
+                calSwipedRef.current = false;
+
+                const handleMove = (ev: PointerEvent) => {
+                  const dx = ev.clientX - startX;
+                  const dy = ev.clientY - startY;
+                  if (!lockedX) {
+                    if (Math.abs(dx) < 7 && Math.abs(dy) < 7) return;
+                    if (Math.abs(dx) > Math.abs(dy)) {
+                      lockedX = true;
+                      calSwipedRef.current = true;
+                    } else {
+                      cleanup();
+                      return;
+                    }
+                  }
+                  setCalDragOffsetPx(dx);
+                };
+
+                const handleUp = (ev: PointerEvent) => {
+                  cleanup();
+                  if (lockedX) {
+                    finishCalendarSwipe(ev.clientX - startX);
+                  }
+                };
+
+                const handleCancel = () => {
+                  cleanup();
+                  if (lockedX) {
+                    finishCalendarSwipe(0);
+                  }
+                };
+
+                const cleanup = () => {
+                  window.removeEventListener('pointermove', handleMove);
+                  window.removeEventListener('pointerup', handleUp);
+                  window.removeEventListener('pointercancel', handleCancel);
+                };
+
+                window.addEventListener('pointermove', handleMove);
+                window.addEventListener('pointerup', handleUp);
+                window.addEventListener('pointercancel', handleCancel);
+              }}
+            >
+              <div
+                style={{
+                  transform:
+                    calSnapTarget === 'prev'
+                      ? 'translate3d(0%, 0, 0)'
+                      : calSnapTarget === 'next'
+                        ? 'translate3d(-66.666667%, 0, 0)'
+                        : `translate3d(calc(-33.333333% + ${calDragOffsetPx}px), 0, 0)`,
+                  transition: calSnapTarget ? 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none',
+                }}
+                className="flex w-[300%] will-change-transform"
+              >
+                {[prevGrid, grid, nextGrid].map((panelGrid, panelIdx) => (
+                  <div key={panelIdx} className="w-1/3 shrink-0 px-0.5">
+                    <div className="grid grid-cols-7 gap-1 text-center text-xs font-medium text-[var(--text-muted)] pb-2">
+                      {weekdayHeaders.map((w) => (
+                        <div key={w}>{w}</div>
+                      ))}
+                    </div>
+
+                    <div className="grid grid-cols-7 gap-y-1.5 gap-x-1">
+                      {panelGrid.map((cell) => {
+                        const isSelected = cell.dateKey === selectedDateKey;
+                        const isToday = cell.dateKey === todayKey;
+                        const isFuture = cell.dateKey > todayKey;
+                        const daySkip = !isFuture ? skipByDate.get(cell.dateKey) : undefined;
+
+                        let cellRatio = 0;
+                        if (!isFuture) {
+                          if (habit.type === 'quit') {
+                            const qLevel = getQuitDayIntensity(
+                              habit,
+                              cell.dateKey,
+                              todayKey,
+                              resetDates,
+                              habitEntries,
+                            );
+                            cellRatio = qLevel === 4 ? 1 : qLevel === 1 ? 0.2 : 0;
+                          } else if (isMeasure) {
+                            const mVal = measureByDate.get(cell.dateKey);
+                            cellRatio =
+                              mVal !== undefined ? (habit.type === 'mood' ? mVal / 5 : 1) : 0;
+                          } else {
+                            const dv = totalsByDate.get(cell.dateKey) || 0;
+                            cellRatio =
+                              goalType === 'none'
+                                ? dv > 0
+                                  ? 1
+                                  : 0
+                                : Math.min(1, dv / Math.max(1e-6, target));
+                          }
+                        }
+                        const hasAnyProgress = cellRatio > 0;
+                        const tileDisabled = isFuture && habit.type !== 'quit';
+
+                        return (
+                          <div key={cell.dateKey} className="flex items-center justify-center py-0.5">
+                            <button
+                              type="button"
+                              disabled={tileDisabled}
+                              onClick={() => {
+                                if (calSwipedRef.current) return;
+                                handleSelectCalendarDate(cell.dateKey, cell.inMonth);
+                              }}
+                              className={cn(
+                                'relative w-9 h-9 rounded-full flex items-center justify-center text-[13px] tabular-nums transition-all select-none',
+                                !cell.inMonth && !isSelected && 'opacity-40',
+                                isFuture && habit.type !== 'quit' && 'opacity-40 cursor-not-allowed',
+                                !tileDisabled && 'cursor-pointer',
+                                isSelected
+                                  ? 'bg-[var(--pill-bg)] text-[var(--pill-fg)] font-semibold ring-2 ring-[var(--border-strong)]/50 ring-offset-2 ring-offset-[var(--bg-surface)]'
+                                  : isToday
+                                    ? 'bg-[var(--bg-surface-elevated)] text-[var(--text-primary)] font-semibold hover:opacity-90'
+                                    : cell.inMonth
+                                      ? 'text-[var(--text-primary)] font-medium hover:bg-[var(--bg-surface-2)]'
+                                      : 'text-[var(--text-muted)] font-normal hover:bg-[var(--bg-surface-2)]/60',
+                              )}
+                            >
+                              {hasAnyProgress && !isSelected ? (
+                                <SegmentedProgressBorder
+                                  size={36}
+                                  radius={18}
+                                  strokeWidth={2}
+                                  segments={segmentCount}
+                                  ratio={cellRatio}
+                                  trackColor="var(--border-strong)"
+                                  progressColor={habit.color || 'var(--text-primary)'}
+                                  trackOpacity={segmentCount > 1 ? 0.45 : 0.16}
+                                  hideTrackWhenComplete
+                                />
+                              ) : !hasAnyProgress && daySkip && !isSelected ? (
+                                <span
+                                  aria-hidden="true"
+                                  className="pointer-events-none absolute inset-0.5 rounded-full border border-dashed border-[var(--border-strong)]/60"
+                                />
+                              ) : null}
+
+                              <span className="relative z-10 leading-none">{cell.dayNumber}</span>
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
 
           <div className="lg:col-span-7 space-y-4">
@@ -1439,16 +1739,40 @@ export function HabitDetailSheet({
                   trackOpacity={segmentCount > 1 ? 0.45 : 0.35}
                 />
 
-                <div className="relative z-10 text-xl font-bold tabular-nums leading-tight">
-                  {goalPeriod !== 'day' ? periodValue : currentValue} {unit}
-                </div>
-                <div className="relative z-10 text-xs text-[var(--text-secondary)] mt-1.5 tabular-nums">
-                  {goalType === 'none'
-                    ? t('goalNoTargetLabel')
-                    : goalType === 'negative'
-                      ? `${t('goalAtMost')}: ${habit.target} ${unit}${periodSuffix}`
-                      : `${t('detailTargetLine', { target: habit.target, unit })}${periodSuffix}`}
-                </div>
+                {(() => {
+                  const displayVal = goalPeriod !== 'day' ? periodValue : currentValue;
+                  const useHoursFormat =
+                    isHoursHabit &&
+                    (hasFractionalMinutes(habit.target) ||
+                      hasFractionalMinutes(displayVal) ||
+                      (habit.target > 0 && habit.target < 1));
+                  const targetLabelText = useHoursFormat
+                    ? formatHoursVerbose(habit.target, lang)
+                    : `${habit.target} ${unit}`;
+                  return (
+                    <>
+                      <div
+                        className={cn(
+                          'relative z-10 font-bold tabular-nums leading-tight',
+                          useHoursFormat ? 'text-lg' : 'text-xl',
+                        )}
+                      >
+                        {useHoursFormat
+                          ? formatHoursVerbose(displayVal, lang)
+                          : `${displayVal} ${unit}`}
+                      </div>
+                      <div className="relative z-10 text-xs text-[var(--text-secondary)] mt-1.5 tabular-nums">
+                        {goalType === 'none'
+                          ? t('goalNoTargetLabel')
+                          : goalType === 'negative'
+                            ? `${t('goalAtMost')}: ${targetLabelText}${periodSuffix}`
+                            : useHoursFormat
+                              ? `${t('detailTargetLine', { target: targetLabelText, unit: '' }).trim()}${periodSuffix}`
+                              : `${t('detailTargetLine', { target: habit.target, unit })}${periodSuffix}`}
+                      </div>
+                    </>
+                  );
+                })()}
                 {selectedDaySkip && currentValue < target ? (
                   <div className="relative z-10 text-[10px] font-medium text-[var(--text-muted)] mt-1.5 px-2 py-0.5 rounded-md bg-[var(--bg-surface-2)] border border-[var(--border-subtle)]">
                     {selectedDaySkip === 'preserve'
@@ -1468,24 +1792,131 @@ export function HabitDetailSheet({
               </button>
             </div>
           ) : habit.type === 'quit' ? (
-            <div className="flex flex-col items-center gap-3 py-2">
-              <div className="w-44 h-40 rounded-[26px] border-2 border-[var(--border-subtle)] bg-[var(--bg-surface)] flex flex-col items-center justify-center px-4 text-center">
-                <div className="text-xl font-bold tabular-nums">{quitDisplay?.line1}</div>
-                {quitDisplay?.line2 ? (
-                  <div className="text-sm text-[var(--text-secondary)] mt-1 tabular-nums">
-                    {quitDisplay.line2}
+            <div className="space-y-3 py-1">
+              <div className="flex items-stretch justify-center gap-3 sm:gap-4">
+                {/* Left: Square Progress Box + Milestone Bar */}
+                <div className="w-40 shrink-0 flex flex-col">
+                  <div className="relative w-40 h-40 rounded-[26px] bg-[var(--bg-surface)] flex flex-col items-center justify-center px-3 text-center">
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-[4px] rounded-[22px] overflow-hidden"
+                    >
+                      <span
+                        style={{ height: `${quitMilestone.percent}%` }}
+                        className="absolute inset-x-0 bottom-0 bg-[var(--pill-bg)]/[0.06] transition-[height] duration-300"
+                      />
+                    </span>
+                    <QuitOrbitBorder
+                      size={160}
+                      radius={22}
+                      inset={4}
+                      strokeWidth={2.2}
+                      trackColor="var(--border-strong)"
+                      trackOpacity={0.42}
+                      dotColor={habit.color || 'var(--text-primary)'}
+                      haloColor="var(--bg-surface)"
+                      showDot={quitOrbitShowDot}
+                      running={quitOrbitRunning}
+                      cycleKey={quitOrbitKey}
+                      phaseSeconds={quitOrbitPhaseSec}
+                    />
+                    <div className="relative z-10 text-base sm:text-[17px] font-bold tabular-nums leading-snug">
+                      {quitDetailDisplay.line1}
+                    </div>
+                    {quitDetailDisplay.line2 ? (
+                      <div className="relative z-10 text-sm font-medium text-[var(--text-secondary)] mt-1 tabular-nums">
+                        {quitDetailDisplay.line2}
+                      </div>
+                    ) : null}
+                    {habit.quitPausedAt && quitHasStartedOnSelected && selectedDateKey >= todayKey ? (
+                      <div className="relative z-10 text-[10px] font-medium text-[var(--text-muted)] mt-1.5">
+                        {t('quitPausedLabel')}
+                      </div>
+                    ) : null}
                   </div>
-                ) : null}
-                <div className="text-[11px] text-[var(--text-muted)] mt-2">
-                  {t('detailQuitSub')}
+
+                  <div className="flex items-center justify-between gap-1.5 pt-2 px-0.5 text-[11px] font-medium tabular-nums">
+                    <span className="text-[var(--text-secondary)] truncate">
+                      {t('quitMilestonePrefix')}{' '}
+                      <span className="text-[var(--text-primary)] font-semibold">
+                        {quitMilestone.label ?? t('quitMilestoneNone')}
+                      </span>
+                    </span>
+                    <span className="text-[var(--text-primary)] font-semibold shrink-0">
+                      {quitMilestone.percent}%
+                    </span>
+                  </div>
+                </div>
+
+                {/* Right: 3 Stacked Action Buttons */}
+                <div className="flex-1 min-w-0 max-w-[176px] flex flex-col gap-2.5 justify-start">
+                  <button
+                    type="button"
+                    onClick={() => openQuitActionModal('reset')}
+                    className="h-12 rounded-2xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] active:scale-[0.98] px-3.5 text-[13px] font-semibold text-[var(--text-primary)] flex items-center justify-center gap-2 transition-all cursor-pointer"
+                  >
+                    <RotateCw className="w-4 h-4 shrink-0 text-[var(--text-secondary)]" />
+                    <span className="truncate">{t('quitResetBtn')}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => openQuitActionModal(habit.quitPausedAt ? 'resume' : 'pause')}
+                    className="h-12 rounded-2xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] active:scale-[0.98] px-3.5 text-[13px] font-semibold text-[var(--text-primary)] flex items-center justify-center gap-2 transition-all cursor-pointer"
+                  >
+                    {habit.quitPausedAt ? (
+                      <Play className="w-4 h-4 shrink-0 text-[var(--text-secondary)]" />
+                    ) : (
+                      <Pause className="w-4 h-4 shrink-0 text-[var(--text-secondary)]" />
+                    )}
+                    <span className="truncate">
+                      {habit.quitPausedAt ? t('quitResumeBtn') : t('quitPauseBtn')}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setNoteOpen((v) => !v)}
+                    className={cn(
+                      'h-12 rounded-2xl border active:scale-[0.98] px-3.5 text-[13px] font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer',
+                      noteOpen
+                        ? 'bg-[var(--pill-bg)] text-[var(--pill-fg)] border-[var(--pill-bg)]'
+                        : 'bg-[var(--bg-surface-2)] border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-[var(--text-primary)]',
+                    )}
+                  >
+                    <SquarePen className="w-4 h-4 shrink-0" />
+                    <span className="truncate">{t('detailActionNote')}</span>
+                  </button>
                 </div>
               </div>
-              {selectedDateKey === todayKey ? (
-                <Button variant="secondary" onClick={() => onOpenQuitReset(habit)}>
-                  <RotateCw className="w-4 h-4" />
-                  {t('detailQuitResetBtn')}
-                </Button>
-              ) : null}
+
+              {/* Bottom Status Bar ("Kể từ..." / "Đặt lại để bắt đầu theo dõi!") */}
+              {quitHasStartedOnSelected && habit.quitStartedAt ? (
+                <button
+                  type="button"
+                  onClick={openQuitEditModal}
+                  className="w-full rounded-2xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] px-4 py-3 text-center transition-colors cursor-pointer"
+                >
+                  <div className="text-[11px] font-medium text-[var(--text-muted)]">
+                    {habit.quitPausedAt && selectedDateKey >= todayKey
+                      ? t('quitPausedSinceLabel')
+                      : t('quitSinceLabel')}
+                  </div>
+                  <div className="text-sm font-semibold text-[var(--text-primary)] mt-0.5 tabular-nums">
+                    {habit.quitPausedAt && selectedDateKey >= todayKey
+                      ? `${formatQuitSinceTimestamp(habit.quitPausedAt, lang)} · ${t('quitSinceLabel')} ${formatQuitSinceTimestamp(habit.quitStartedAt, lang)}`
+                      : formatQuitSinceTimestamp(habit.quitStartedAt, lang)}
+                  </div>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => openQuitActionModal('reset')}
+                  className="w-full rounded-2xl bg-[var(--bg-surface-2)]/60 border border-[var(--border-subtle)] hover:border-[var(--border-strong)] px-4 py-3.5 text-center text-xs font-medium text-[var(--text-secondary)] transition-colors cursor-pointer"
+                >
+                  {t('quitResetToStartPrompt')}
+                </button>
+              )}
             </div>
           ) : (
             <div className="flex flex-col items-center gap-3 py-2">
@@ -1559,7 +1990,7 @@ export function HabitDetailSheet({
                 <SquarePen className="w-4 h-4" />
               </button>
             </div>
-          ) : (
+          ) : habit.type === 'quit' ? null : (
             <div className="flex justify-center">
               <Button variant="secondary" onClick={() => setNoteOpen((v) => !v)}>
                 <SquarePen className="w-4 h-4" />
@@ -1609,7 +2040,13 @@ export function HabitDetailSheet({
                 >
                   <div className="text-[14px] font-bold tabular-nums text-[var(--text-primary)] truncate">
                     {entry.kind === 'progress'
-                      ? `${entry.value} ${unit}`
+                      ? isHoursHabit &&
+                        (hasFractionalMinutes(entry.value) ||
+                          hasFractionalMinutes(habit.target) ||
+                          (entry.value > 0 && entry.value < 1) ||
+                          (habit.target > 0 && habit.target < 1))
+                        ? formatHoursVerbose(entry.value, lang)
+                        : `${entry.value} ${unit}`
                       : entry.kind === 'measure'
                         ? habit.type === 'mood'
                           ? getMoodLabel(entry.value, lang)
@@ -1618,11 +2055,15 @@ export function HabitDetailSheet({
                           ? t('resetWithDuration', {
                               duration: formatDurationVerbose(entry.value, lang),
                             })
-                          : entry.kind === 'skip'
-                            ? entry.value >= 1
-                              ? t('skipStatusPreserveBadge')
-                              : t('skipStatusFailBadge')
-                            : t('noteLabel')}
+                          : entry.kind === 'pause'
+                            ? t('quitPausedEntryBadge')
+                            : entry.kind === 'resume'
+                              ? t('quitResumedEntryBadge')
+                              : entry.kind === 'skip'
+                                ? entry.value >= 1
+                                  ? t('skipStatusPreserveBadge')
+                                  : t('skipStatusFailBadge')
+                                : t('noteLabel')}
                   </div>
                   <div className="text-[11px] text-[var(--text-muted)] tabular-nums mt-1">
                     {formatEntryDateTime(entry)}
@@ -1646,7 +2087,7 @@ export function HabitDetailSheet({
           {/* Desktop combined Period Controls + Navigator */}
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
             {/* 5 Period Filter Pills (Tất cả | Năm | Tháng | Tuần | Ngày) */}
-            <div className="grid grid-cols-5 gap-1.5 lg:inline-grid lg:grid-cols-5 lg:gap-1 lg:rounded-full lg:bg-[var(--bg-surface-2)] lg:border lg:border-[var(--border-subtle)] lg:p-1">
+            <div className="grid grid-cols-5 lg:inline-grid lg:grid-cols-5 gap-0.5 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] p-[3px]">
               {(
                 [
                   { id: 'all', label: t('statsPeriodAll') },
@@ -1667,10 +2108,10 @@ export function HabitDetailSheet({
                       setSelectedBarIdx(null);
                     }}
                     className={cn(
-                      'h-9 lg:h-7 rounded-full lg:px-3 text-xs font-medium transition-colors cursor-pointer truncate px-1',
+                      'h-[30px] px-1.5 sm:px-3 rounded-full text-[12px] sm:text-[13px] transition-colors cursor-pointer truncate',
                       active
-                        ? 'bg-[var(--pill-bg)] text-[var(--pill-fg)] lg:bg-[var(--bg-surface-elevated)] lg:text-[var(--text-primary)] font-semibold'
-                        : 'bg-[var(--bg-surface-2)] lg:bg-transparent border lg:border-0 border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]',
+                        ? 'bg-[var(--seg-active-bg)] text-[var(--text-primary)] font-semibold shadow-2xs'
+                        : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)] font-medium',
                     )}
                   >
                     {p.label}
@@ -2177,7 +2618,14 @@ export function HabitDetailSheet({
                       </span>
                       {entry.kind === 'progress' ? (
                         <span className="tabular-nums">
-                          +{entry.value} {unit}
+                          +
+                          {isHoursHabit &&
+                          (hasFractionalMinutes(entry.value) ||
+                            hasFractionalMinutes(habit.target) ||
+                            (entry.value > 0 && entry.value < 1) ||
+                            (habit.target > 0 && habit.target < 1))
+                            ? formatHoursVerbose(entry.value, lang)
+                            : `${entry.value} ${unit}`}
                         </span>
                       ) : entry.kind === 'measure' ? (
                         <span className="tabular-nums">
@@ -2191,6 +2639,10 @@ export function HabitDetailSheet({
                             duration: formatDurationVerbose(entry.value, lang),
                           })}
                         </span>
+                      ) : entry.kind === 'pause' ? (
+                        <span>{t('quitPausedEntryBadge')}</span>
+                      ) : entry.kind === 'resume' ? (
+                        <span>{t('quitResumedEntryBadge')}</span>
                       ) : entry.kind === 'skip' ? (
                         <span>
                           {entry.value >= 1
@@ -2414,26 +2866,39 @@ export function HabitDetailSheet({
         open={inputModalOpen}
         onClose={() => setInputModalOpen(false)}
         title={t('detailSetTotalTitle', { date: formatFullDate(selectedDateKey, lang) })}
-        subtitle={t('quickModalSub', {
-          date: formatFullDate(selectedDateKey, lang),
-          current: currentValue,
-          target: habit.target,
-          unit,
-        })}
+        subtitle={
+          isHoursHabit &&
+          (hasFractionalMinutes(habit.target) ||
+            hasFractionalMinutes(currentValue) ||
+            (habit.target > 0 && habit.target < 1))
+            ? `${formatFullDate(selectedDateKey, lang)} · ${formatHoursVerbose(currentValue, lang)} / ${formatHoursVerbose(habit.target, lang)}`
+            : t('quickModalSub', {
+                date: formatFullDate(selectedDateKey, lang),
+                current: currentValue,
+                target: habit.target,
+                unit,
+              })
+        }
         maxWidthClass="max-w-md"
       >
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-2 gap-0.5 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] p-[3px]">
           <button
             type="button"
             onClick={() => {
               setInputMode('set');
-              setInputAmount(String(currentValue));
+              if (isHoursHabit) {
+                const split = splitHoursAndMinutes(currentValue);
+                setInputAmount(String(split.hours));
+                setInputMins(String(split.minutes));
+              } else {
+                setInputAmount(String(currentValue));
+              }
             }}
             className={cn(
-              'h-9 rounded-full text-xs font-semibold border cursor-pointer transition-colors',
+              'h-[30px] rounded-full text-[13px] cursor-pointer transition-colors',
               inputMode === 'set'
-                ? 'bg-[var(--pill-bg)] text-[var(--pill-fg)] border-[var(--pill-bg)]'
-                : 'bg-[var(--bg-surface-2)] text-[var(--text-secondary)] border-[var(--border-subtle)]',
+                ? 'bg-[var(--seg-active-bg)] text-[var(--text-primary)] font-semibold shadow-2xs'
+                : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)] font-medium',
             )}
           >
             {t('detailSetTotalMode')}
@@ -2442,13 +2907,19 @@ export function HabitDetailSheet({
             type="button"
             onClick={() => {
               setInputMode('add');
-              setInputAmount(String(step));
+              if (isHoursHabit) {
+                const split = splitHoursAndMinutes(step);
+                setInputAmount(String(split.hours));
+                setInputMins(String(split.minutes));
+              } else {
+                setInputAmount(String(step));
+              }
             }}
             className={cn(
-              'h-9 rounded-full text-xs font-semibold border cursor-pointer transition-colors',
+              'h-[30px] rounded-full text-[13px] cursor-pointer transition-colors',
               inputMode === 'add'
-                ? 'bg-[var(--pill-bg)] text-[var(--pill-fg)] border-[var(--pill-bg)]'
-                : 'bg-[var(--bg-surface-2)] text-[var(--text-secondary)] border-[var(--border-subtle)]',
+                ? 'bg-[var(--seg-active-bg)] text-[var(--text-primary)] font-semibold shadow-2xs'
+                : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)] font-medium',
             )}
           >
             {t('detailAddAmountMode')}
@@ -2459,7 +2930,15 @@ export function HabitDetailSheet({
           className="space-y-3"
           onSubmit={(e) => {
             e.preventDefault();
-            const parsed = Math.max(0, Math.round(Number(inputAmount) || 0));
+            let parsed = 0;
+            if (isHoursHabit) {
+              const h = Math.max(0, Math.round(Number(inputAmount) || 0));
+              const m = Math.max(0, Math.min(59, Math.round(Number(inputMins) || 0)));
+              const totalMins = h * 60 + m;
+              parsed = totalMins % 60 === 0 ? h : totalMins / 60;
+            } else {
+              parsed = Math.max(0, Math.round(Number(inputAmount) || 0));
+            }
             if (inputMode === 'set') {
               onSetDayTotal(habit, selectedDateKey, parsed, inputNote.trim());
             } else if (parsed > 0) {
@@ -2468,19 +2947,49 @@ export function HabitDetailSheet({
             setInputModalOpen(false);
           }}
         >
-          <div className="space-y-1.5">
-            <label className="text-xs font-medium text-[var(--text-secondary)]">
-              {t('detailValueLabel', { unit })}
-            </label>
-            <Input
-              type="number"
-              min={0}
-              max={10000}
-              autoFocus
-              value={inputAmount}
-              onChange={(e) => setInputAmount(e.target.value)}
-            />
-          </div>
+          {isHoursHabit ? (
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-[var(--text-secondary)]">
+                  {t('unitOptionHours')}
+                </label>
+                <Input
+                  type="number"
+                  min={0}
+                  max={9999}
+                  autoFocus
+                  value={inputAmount}
+                  onChange={(e) => setInputAmount(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-[var(--text-secondary)]">
+                  {t('unitOptionMinutes')}
+                </label>
+                <Input
+                  type="number"
+                  min={0}
+                  max={59}
+                  value={inputMins}
+                  onChange={(e) => setInputMins(e.target.value)}
+                />
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-[var(--text-secondary)]">
+                {t('detailValueLabel', { unit })}
+              </label>
+              <Input
+                type="number"
+                min={0}
+                max={10000}
+                autoFocus
+                value={inputAmount}
+                onChange={(e) => setInputAmount(e.target.value)}
+              />
+            </div>
+          )}
 
           <div className="space-y-1.5">
             <label className="text-xs font-medium text-[var(--text-secondary)]">
@@ -2522,14 +3031,26 @@ export function HabitDetailSheet({
             className="space-y-3"
             onSubmit={(e) => {
               e.preventDefault();
-              const nextVal =
-                editingEntry.kind === 'note'
-                  ? 0
-                  : editingEntry.kind === 'skip' || editingEntry.kind === 'reset'
-                    ? editingEntry.value
-                    : editingEntry.kind === 'measure' && habit.type === 'weight'
-                      ? Math.max(1, Number(editEntryVal) || editingEntry.value)
-                      : Math.max(0, Math.round(Number(editEntryVal) || 0));
+              let nextVal: number;
+              if (editingEntry.kind === 'note') {
+                nextVal = 0;
+              } else if (
+                editingEntry.kind === 'skip' ||
+                editingEntry.kind === 'reset' ||
+                editingEntry.kind === 'pause' ||
+                editingEntry.kind === 'resume'
+              ) {
+                nextVal = editingEntry.value;
+              } else if (editingEntry.kind === 'measure' && habit.type === 'weight') {
+                nextVal = Math.max(1, Number(editEntryVal) || editingEntry.value);
+              } else if (editingEntry.kind === 'progress' && isHoursHabit) {
+                const h = Math.max(0, Math.round(Number(editEntryVal) || 0));
+                const m = Math.max(0, Math.min(59, Math.round(Number(editEntryMins) || 0)));
+                const totalMins = h * 60 + m;
+                nextVal = totalMins % 60 === 0 ? h : totalMins / 60;
+              } else {
+                nextVal = Math.max(0, Math.round(Number(editEntryVal) || 0));
+              }
 
               if (editingEntry.kind === 'progress' && nextVal <= 0) {
                 onDeleteEntry(editingEntry.id);
@@ -2539,7 +3060,34 @@ export function HabitDetailSheet({
               setEditingEntry(null);
             }}
           >
-            {editingEntry.kind === 'progress' || editingEntry.kind === 'measure' ? (
+            {editingEntry.kind === 'progress' && isHoursHabit ? (
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-[var(--text-secondary)]">
+                    {t('unitOptionHours')}
+                  </label>
+                  <Input
+                    type="number"
+                    min={0}
+                    max={9999}
+                    value={editEntryVal}
+                    onChange={(e) => setEditEntryVal(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-[var(--text-secondary)]">
+                    {t('unitOptionMinutes')}
+                  </label>
+                  <Input
+                    type="number"
+                    min={0}
+                    max={59}
+                    value={editEntryMins}
+                    onChange={(e) => setEditEntryMins(e.target.value)}
+                  />
+                </div>
+              </div>
+            ) : editingEntry.kind === 'progress' || editingEntry.kind === 'measure' ? (
               <div className="space-y-1.5">
                 <label className="text-xs font-medium text-[var(--text-secondary)]">
                   {t('detailEntryValueLabel', {
@@ -2595,6 +3143,276 @@ export function HabitDetailSheet({
             </div>
           </form>
         ) : null}
+      </ModalSheet>
+
+      {/* Modal: Mục hoạt động mới (Quit Reset / Pause / Resume) */}
+      <ModalSheet
+        open={quitActionModalOpen}
+        onClose={() => setQuitActionModalOpen(false)}
+        title={t('quitNewActivityTitle')}
+        maxWidthClass="max-w-md"
+      >
+        <div className="space-y-3">
+          {quitActionError ? (
+            <div className="rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface-2)] px-3.5 py-2.5 flex items-center gap-2 text-xs font-medium text-[var(--text-primary)]">
+              <AlertCircle className="w-4 h-4 shrink-0 text-[var(--text-primary)]" />
+              <span>{quitActionError}</span>
+            </div>
+          ) : null}
+
+          <button
+            type="button"
+            onClick={() => {
+              setQuitActionMode('reset');
+              setQuitActionError(null);
+            }}
+            className={cn(
+              'w-full flex items-start gap-3 rounded-2xl p-3 text-left border transition-colors cursor-pointer',
+              quitActionMode === 'reset'
+                ? 'bg-[var(--bg-surface-2)] border-[var(--border-strong)]'
+                : 'bg-transparent border-[var(--border-subtle)] hover:bg-[var(--bg-surface-2)]/50',
+            )}
+          >
+            <span
+              className={cn(
+                'mt-0.5 w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0',
+                quitActionMode === 'reset'
+                  ? 'border-[var(--pill-bg)]'
+                  : 'border-[var(--text-muted)]',
+              )}
+            >
+              {quitActionMode === 'reset' ? (
+                <span className="w-2 h-2 rounded-full bg-[var(--pill-bg)]" />
+              ) : null}
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="text-sm font-semibold text-[var(--text-primary)]">
+                {t('quitResetStartTitle')}
+              </div>
+              <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+                {t('quitResetStartDesc')}
+              </p>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setQuitActionMode(habit.quitPausedAt ? 'resume' : 'pause');
+              setQuitActionError(null);
+            }}
+            className={cn(
+              'w-full flex items-start gap-3 rounded-2xl p-3 text-left border transition-colors cursor-pointer',
+              quitActionMode === 'pause' || quitActionMode === 'resume'
+                ? 'bg-[var(--bg-surface-2)] border-[var(--border-strong)]'
+                : 'bg-transparent border-[var(--border-subtle)] hover:bg-[var(--bg-surface-2)]/50',
+            )}
+          >
+            <span
+              className={cn(
+                'mt-0.5 w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0',
+                quitActionMode === 'pause' || quitActionMode === 'resume'
+                  ? 'border-[var(--pill-bg)]'
+                  : 'border-[var(--text-muted)]',
+              )}
+            >
+              {quitActionMode === 'pause' || quitActionMode === 'resume' ? (
+                <span className="w-2 h-2 rounded-full bg-[var(--pill-bg)]" />
+              ) : null}
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="text-sm font-semibold text-[var(--text-primary)]">
+                {habit.quitPausedAt ? t('quitResumeTrackingTitle') : t('quitPauseTrackingTitle')}
+              </div>
+              <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+                {habit.quitPausedAt ? t('quitResumeTrackingDesc') : t('quitPauseTrackingDesc')}
+              </p>
+            </div>
+          </button>
+
+          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-inset)] px-2 py-2">
+            <DateTimeWheelPicker
+              dateKey={quitActionDateKey}
+              todayKey={todayKey}
+              includeTime={true}
+              hour={quitActionHour}
+              minute={quitActionMinute}
+              visibleRows={5}
+              showWeekday={true}
+              onChangeDateKey={(dk) => {
+                setQuitActionDateKey(dk);
+                setQuitActionError(null);
+              }}
+              onChangeHour={(h) => {
+                setQuitActionHour(h);
+                setQuitActionError(null);
+              }}
+              onChangeMinute={(m) => {
+                setQuitActionMinute(m);
+                setQuitActionError(null);
+              }}
+            />
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setQuitActionNoteOpen((v) => !v)}
+              className="flex-1 h-11 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] px-4 text-xs font-medium text-[var(--text-primary)] flex items-center justify-center cursor-pointer"
+            >
+              {t('skipAttachJournalNote')}
+            </button>
+            <button
+              type="button"
+              onClick={() => setQuitActionNoteOpen((v) => !v)}
+              aria-label={t('skipAttachJournalNote')}
+              className={cn(
+                'w-11 h-11 rounded-full border flex items-center justify-center cursor-pointer transition-colors shrink-0',
+                quitActionNoteOpen
+                  ? 'bg-[var(--pill-bg)] text-[var(--pill-fg)] border-[var(--pill-bg)]'
+                  : 'bg-[var(--bg-surface-2)] border-[var(--border-subtle)] text-[var(--text-primary)] hover:border-[var(--border-strong)]',
+              )}
+            >
+              <SquarePen className="w-4 h-4" />
+            </button>
+          </div>
+
+          {quitActionNoteOpen ? (
+            <Input
+              autoFocus
+              value={quitActionNote}
+              onChange={(e) => setQuitActionNote(e.target.value)}
+              placeholder={t('addQuickNotePlaceholder')}
+            />
+          ) : null}
+
+          <div className="grid grid-cols-2 gap-2.5 pt-1">
+            <Button
+              type="button"
+              variant="secondary"
+              className="h-11"
+              onClick={() => setQuitActionModalOpen(false)}
+            >
+              <X className="w-4 h-4" />
+              <span>{t('cancel')}</span>
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              className="h-11"
+              onClick={() => {
+                const dt = parseDateKey(quitActionDateKey);
+                dt.setHours(quitActionHour, quitActionMinute, 0, 0);
+                if (quitActionDateKey > todayKey || dt.getTime() > Date.now()) {
+                  setQuitActionError(t('quitStartFutureError'));
+                  return;
+                }
+                const iso = dt.toISOString();
+                if (quitActionMode === 'reset') {
+                  onQuitResetAt(habit, iso, quitActionNote);
+                } else if (quitActionMode === 'pause') {
+                  onQuitPauseAt(habit, iso, quitActionNote);
+                } else {
+                  onQuitResumeAt(habit, iso, quitActionNote);
+                }
+                setQuitActionModalOpen(false);
+              }}
+            >
+              {quitActionMode === 'reset' ? (
+                <RotateCw className="w-4 h-4" />
+              ) : quitActionMode === 'pause' ? (
+                <Pause className="w-4 h-4" />
+              ) : (
+                <Play className="w-4 h-4" />
+              )}
+              <span>
+                {quitActionMode === 'reset'
+                  ? t('quitResetBtn')
+                  : quitActionMode === 'pause'
+                    ? t('quitPauseBtn')
+                    : t('quitResumeBtn')}
+              </span>
+            </Button>
+          </div>
+        </div>
+      </ModalSheet>
+
+      {/* Modal: Sửa Mục hoạt động (Edit / Delete Quit Start) */}
+      <ModalSheet
+        open={quitEditModalOpen}
+        onClose={() => setQuitEditModalOpen(false)}
+        title={t('quitEditActivityTitle')}
+        maxWidthClass="max-w-md"
+      >
+        <div className="space-y-3">
+          {quitEditError ? (
+            <div className="rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface-2)] px-3.5 py-2.5 flex items-center gap-2 text-xs font-medium text-[var(--text-primary)]">
+              <AlertCircle className="w-4 h-4 shrink-0 text-[var(--text-primary)]" />
+              <span>{quitEditError}</span>
+            </div>
+          ) : null}
+
+          <div className="text-xs font-medium text-[var(--text-secondary)] text-center">
+            {t('quitResetEntryLabel')}
+          </div>
+
+          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-inset)] px-2 py-2">
+            <DateTimeWheelPicker
+              dateKey={quitEditDateKey}
+              todayKey={todayKey}
+              includeTime={true}
+              hour={quitEditHour}
+              minute={quitEditMinute}
+              visibleRows={5}
+              showWeekday={true}
+              onChangeDateKey={(dk) => {
+                setQuitEditDateKey(dk);
+                setQuitEditError(null);
+              }}
+              onChangeHour={(h) => {
+                setQuitEditHour(h);
+                setQuitEditError(null);
+              }}
+              onChangeMinute={(m) => {
+                setQuitEditMinute(m);
+                setQuitEditError(null);
+              }}
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5 pt-1">
+            <Button
+              type="button"
+              variant="secondary"
+              className="h-11"
+              onClick={() => {
+                onDeleteQuitStart(habit);
+                setQuitEditModalOpen(false);
+              }}
+            >
+              <Trash2 className="w-4 h-4" />
+              <span>{t('delete')}</span>
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              className="h-11"
+              onClick={() => {
+                const dt = parseDateKey(quitEditDateKey);
+                dt.setHours(quitEditHour, quitEditMinute, 0, 0);
+                if (quitEditDateKey > todayKey || dt.getTime() > Date.now()) {
+                  setQuitEditError(t('quitStartFutureError'));
+                  return;
+                }
+                onUpdateQuitStart(habit, dt.toISOString());
+                setQuitEditModalOpen(false);
+              }}
+            >
+              <Save className="w-4 h-4" />
+              <span>{t('save')}</span>
+            </Button>
+          </div>
+        </div>
       </ModalSheet>
     </div>
   );

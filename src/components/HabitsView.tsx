@@ -251,9 +251,20 @@ export function HabitsView({
 
     let quitLines: { line1: string; line2?: string } | null = null;
     if (habit.type === 'quit') {
-      if (isTodaySelected) {
-        const live = formatQuitDuration(habit.quitStartedAt, nowMs, lang);
-        quitLines = { line1: live.line1, line2: live.line2 };
+      if (!habit.quitStartedAt) {
+        quitLines = { line1: '—' };
+      } else if (isTodaySelected) {
+        const live = formatQuitDuration(
+          habit.quitStartedAt,
+          nowMs,
+          lang,
+          habit.quitPausedAt,
+          habit.quitPausedMs,
+        );
+        quitLines = {
+          line1: live.line1,
+          line2: habit.quitPausedAt ? t('quitPausedLabel') : live.line2,
+        };
       } else if (isFutureSelected) {
         quitLines = { line1: '—' };
       } else {
@@ -343,7 +354,7 @@ export function HabitsView({
           <div className="h-6 w-px bg-[var(--border-subtle)]" />
 
           {/* Filter Segmented Tabs */}
-          <div className="inline-flex items-center gap-0.5 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] p-1">
+          <div className="inline-flex items-center gap-0.5 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] p-[3px]">
             {(
               [
                 { id: 'today', label: t('filterTodayView') },
@@ -356,10 +367,10 @@ export function HabitsView({
                 type="button"
                 onClick={() => setHomeFilter(opt.id)}
                 className={cn(
-                  'h-7 px-3 rounded-full text-xs font-medium whitespace-nowrap transition-colors cursor-pointer',
+                  'h-[30px] px-3.5 rounded-full text-[13px] whitespace-nowrap transition-colors cursor-pointer',
                   homeFilter === opt.id
-                    ? 'bg-[var(--bg-surface-elevated)] text-[var(--text-primary)] font-semibold shadow-2xs'
-                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]',
+                    ? 'bg-[var(--seg-active-bg)] text-[var(--text-primary)] font-semibold shadow-2xs'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)] font-medium',
                 )}
               >
                 {opt.label}
@@ -368,7 +379,7 @@ export function HabitsView({
           </div>
 
           {/* View Mode Segmented Switcher */}
-          <div className="hidden xl:inline-flex items-center gap-0.5 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] p-1">
+          <div className="hidden xl:inline-flex items-center gap-0.5 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] p-[3px]">
             {(
               [
                 { id: 'compact', label: t('viewCompact'), icon: Menu },
@@ -387,9 +398,9 @@ export function HabitsView({
                   aria-label={opt.label}
                   onClick={() => onUpdateSettings({ viewMode: opt.id })}
                   className={cn(
-                    'h-7 w-7 rounded-full flex items-center justify-center transition-colors cursor-pointer',
+                    'h-[30px] w-[30px] rounded-full flex items-center justify-center transition-colors cursor-pointer',
                     active
-                      ? 'bg-[var(--bg-surface-elevated)] text-[var(--text-primary)] shadow-2xs'
+                      ? 'bg-[var(--seg-active-bg)] text-[var(--text-primary)] shadow-2xs'
                       : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]',
                   )}
                 >
@@ -538,7 +549,7 @@ export function HabitsView({
                 : 'text-[var(--text-primary)] hover:bg-[var(--bg-surface)]',
             )}
           >
-            <Menu className="w-[18px] h-[18px]" />
+            <Menu className="w-[19px] h-[19px]" strokeWidth={2} />
           </button>
           <button
             type="button"
@@ -546,7 +557,7 @@ export function HabitsView({
             aria-label={t('openStats')}
             className="h-9 w-9 rounded-full flex items-center justify-center text-[var(--text-primary)] hover:bg-[var(--bg-surface)] transition-colors cursor-pointer"
           >
-            <BarChart2 className="w-[18px] h-[18px]" />
+            <BarChart2 className="w-[19px] h-[19px]" strokeWidth={2} />
           </button>
         </div>
 
@@ -569,10 +580,11 @@ export function HabitsView({
             onClick={onManualSync}
             title={syncStatus.message || t('syncNasTooltip')}
             aria-label={t('syncNasAria')}
-            className="h-11 w-11 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer relative"
+            className="h-11 w-11 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer relative"
           >
             <RefreshCw
-              className={cn('w-4 h-4', syncStatus.state === 'syncing' && 'animate-spin')}
+              className={cn('w-[19px] h-[19px]', syncStatus.state === 'syncing' && 'animate-spin')}
+              strokeWidth={2}
             />
             {syncStatus.state === 'error' ? (
               <span className="absolute top-2 right-2 w-1.5 h-1.5 rounded-full bg-zinc-400" />
@@ -585,7 +597,7 @@ export function HabitsView({
               onClick={() => onSelectDateKey(todayKey)}
               aria-label={t('today')}
               title={t('today')}
-              className="h-11 w-11 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer"
+              className="h-11 w-11 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
             >
               <svg
                 viewBox="0 0 24 24"
@@ -610,9 +622,9 @@ export function HabitsView({
               type="button"
               onClick={onOpenTimer}
               aria-label={t('openTimer')}
-              className="h-11 w-11 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer relative"
+              className="h-11 w-11 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer relative"
             >
-              <Timer className="w-[19px] h-[19px]" />
+              <Timer className="w-[19px] h-[19px]" strokeWidth={2} />
               {isTimerActive ? (
                 <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-[var(--pill-bg)] animate-ping" />
               ) : null}
@@ -1337,7 +1349,7 @@ export function HabitsView({
             <div className="text-xs font-semibold text-[var(--text-secondary)] mb-2">
               {t('themeLabel')}
             </div>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-3 gap-0.5 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] p-[3px]">
               {(
                 [
                   { id: 'oled', label: t('themeOled') },
@@ -1350,10 +1362,10 @@ export function HabitsView({
                   type="button"
                   onClick={() => onUpdateSettings({ theme: th.id })}
                   className={cn(
-                    'h-10 rounded-full text-xs font-semibold border cursor-pointer transition-colors',
+                    'h-[30px] rounded-full text-[13px] cursor-pointer transition-colors',
                     settings.theme === th.id
-                      ? 'bg-[var(--pill-bg)] text-[var(--pill-fg)] border-[var(--pill-bg)]'
-                      : 'bg-[var(--bg-surface-2)] border-[var(--border-subtle)] text-[var(--text-secondary)]',
+                      ? 'bg-[var(--seg-active-bg)] text-[var(--text-primary)] font-semibold shadow-2xs'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)] font-medium',
                   )}
                 >
                   {th.label}

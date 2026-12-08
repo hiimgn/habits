@@ -8,7 +8,9 @@ import {
   type ButtonHTMLAttributes,
   type HTMLAttributes,
   type InputHTMLAttributes,
+  type MouseEvent,
   type ReactNode,
+  type RefObject,
 } from 'react';
 import { createPortal } from 'react-dom';
 import { HelpCircle, X } from 'lucide-react';
@@ -133,6 +135,9 @@ export function ModalSheet({
   subtitle,
   children,
   maxWidthClass = 'max-w-lg',
+  centered = false,
+  hideCloseButton = false,
+  hideHeaderDivider = false,
 }: {
   open: boolean;
   onClose: () => void;
@@ -140,39 +145,62 @@ export function ModalSheet({
   subtitle?: string;
   children: ReactNode;
   maxWidthClass?: string;
+  centered?: boolean;
+  hideCloseButton?: boolean;
+  hideHeaderDivider?: boolean;
 }) {
   const { t } = useI18n();
   if (!open) return null;
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-xs p-0 sm:p-4"
+      className={cn(
+        'fixed inset-0 z-50 flex justify-center bg-black/75 backdrop-blur-xs',
+        centered ? 'items-center p-4' : 'items-end sm:items-center p-0 sm:p-4',
+      )}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
       <div
         className={cn(
-          'w-full rounded-t-3xl sm:rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-2xl max-h-[90vh] flex flex-col overflow-hidden',
+          'w-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-2xl max-h-[90vh] flex flex-col overflow-hidden',
+          centered ? 'rounded-2xl' : 'rounded-t-3xl sm:rounded-2xl',
           maxWidthClass,
         )}
       >
-        <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-[var(--border-subtle)] shrink-0">
+        <div
+          className={cn(
+            'flex items-center justify-between gap-3 px-5 shrink-0',
+            hideHeaderDivider
+              ? 'pt-5 pb-2'
+              : 'py-4 border-b border-[var(--border-subtle)]',
+          )}
+        >
           <div className="min-w-0">
             <h2 className="text-[15px] font-semibold tracking-[-0.01em] truncate">{title}</h2>
             {subtitle ? (
               <p className="text-xs text-[var(--text-muted)] truncate mt-0.5">{subtitle}</p>
             ) : null}
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t('close')}
-            className="h-8 w-8 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-elevated)] transition-colors cursor-pointer shrink-0"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          {!hideCloseButton ? (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={t('close')}
+              className="h-8 w-8 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-elevated)] transition-colors cursor-pointer shrink-0"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          ) : null}
         </div>
-        <div className="overflow-y-auto p-5 space-y-4">{children}</div>
+        <div
+          className={cn(
+            'overflow-y-auto px-5 pb-5 space-y-4',
+            hideHeaderDivider ? 'pt-1' : 'pt-5',
+          )}
+        >
+          {children}
+        </div>
       </div>
     </div>
   );
@@ -308,17 +336,116 @@ export function SegmentedProgressBorder({
   );
 }
 
+interface QuitOrbitBorderProps {
+  size: number;
+  radius: number;
+  inset?: number;
+  strokeWidth?: number;
+  trackColor?: string;
+  trackOpacity?: number;
+  dotColor?: string;
+  haloColor?: string;
+  showDot: boolean;
+  running: boolean;
+  cycleKey: string;
+  phaseSeconds: number;
+}
+
+/**
+ * Rounded-square SVG border track with a monochrome dot that completes
+ * one full clockwise lap every 60 seconds, freezing in place when paused.
+ */
+export function QuitOrbitBorder({
+  size,
+  radius,
+  inset = 4,
+  strokeWidth = 2.2,
+  trackColor = 'var(--border-strong)',
+  trackOpacity = 0.42,
+  dotColor = 'var(--text-primary)',
+  haloColor = 'var(--bg-surface)',
+  showDot,
+  running,
+  cycleKey,
+  phaseSeconds,
+}: QuitOrbitBorderProps) {
+  const minPos = inset;
+  const maxPos = size - inset;
+  const r = Math.min(radius, (maxPos - minPos) / 2);
+  const cx = size / 2;
+
+  const pathD = `M ${cx} ${minPos} H ${maxPos - r} A ${r} ${r} 0 0 1 ${maxPos} ${minPos + r} V ${maxPos - r} A ${r} ${r} 0 0 1 ${maxPos - r} ${maxPos} H ${minPos + r} A ${r} ${r} 0 0 1 ${minPos} ${maxPos - r} V ${minPos + r} A ${r} ${r} 0 0 1 ${minPos + r} ${minPos} Z`;
+
+  const clampedPhase = ((phaseSeconds % 60) + 60) % 60;
+  const staticOffset = -((clampedPhase / 60) * 1000);
+  const dotAnimStyle = running
+    ? {
+        animation: 'quit-border-orbit 60s linear infinite',
+        animationDelay: `-${clampedPhase.toFixed(3)}s`,
+      }
+    : undefined;
+
+  return (
+    <svg
+      viewBox={`0 0 ${size} ${size}`}
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 w-full h-full overflow-visible"
+    >
+      <path
+        d={pathD}
+        fill="none"
+        stroke={trackColor}
+        strokeWidth={strokeWidth}
+        opacity={trackOpacity}
+      />
+      {showDot ? (
+        <g key={cycleKey}>
+          <path
+            d={pathD}
+            fill="none"
+            pathLength={1000}
+            stroke={haloColor}
+            strokeWidth={9.5}
+            strokeLinecap="round"
+            strokeDasharray="0.1 1000"
+            strokeDashoffset={running ? undefined : staticOffset}
+            style={dotAnimStyle}
+          />
+          <path
+            d={pathD}
+            fill="none"
+            pathLength={1000}
+            stroke={dotColor}
+            strokeWidth={6}
+            strokeLinecap="round"
+            strokeDasharray="0.1 1000"
+            strokeDashoffset={running ? undefined : staticOffset}
+            style={dotAnimStyle}
+          />
+        </g>
+      ) : null}
+    </svg>
+  );
+}
+
 /** Floating speech-bubble help popover triggered by `?` and dismissed on outside tap. */
 export function HelpBubble({
   helpText,
   ariaLabel,
   variant = 'ghost',
   className,
+  renderTrigger,
 }: {
   helpText: string;
   ariaLabel: string;
   variant?: 'ghost' | 'pill';
   className?: string;
+  renderTrigger?: (props: {
+    ref: RefObject<HTMLButtonElement | null>;
+    open: boolean;
+    onClick: (e: MouseEvent<HTMLButtonElement>) => void;
+    ariaDescribedBy: string | undefined;
+  }) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -389,29 +516,40 @@ export function HelpBubble({
     };
   }, [open]);
 
+  const handleToggle = (e: MouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    setOpen((v) => !v);
+  };
+
   return (
     <>
-      <button
-        ref={triggerRef}
-        type="button"
-        onClick={(e) => {
-          e.stopPropagation();
-          setOpen((v) => !v);
-        }}
-        aria-label={ariaLabel}
-        aria-expanded={open}
-        aria-describedby={open ? tooltipId : undefined}
-        className={cn(
-          'inline-flex items-center justify-center rounded-full cursor-pointer transition-colors shrink-0',
-          variant === 'pill'
-            ? 'w-5 h-5 bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-            : 'w-4 h-4 text-[var(--text-muted)] hover:text-[var(--text-primary)]',
-          open && 'text-[var(--text-primary)]',
-          className,
-        )}
-      >
-        <HelpCircle className="w-3.5 h-3.5" />
-      </button>
+      {renderTrigger ? (
+        renderTrigger({
+          ref: triggerRef,
+          open,
+          onClick: handleToggle,
+          ariaDescribedBy: open ? tooltipId : undefined,
+        })
+      ) : (
+        <button
+          ref={triggerRef}
+          type="button"
+          onClick={handleToggle}
+          aria-label={ariaLabel}
+          aria-expanded={open}
+          aria-describedby={open ? tooltipId : undefined}
+          className={cn(
+            'inline-flex items-center justify-center rounded-full cursor-pointer transition-colors shrink-0',
+            variant === 'pill'
+              ? 'w-5 h-5 bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+              : 'w-4 h-4 text-[var(--text-muted)] hover:text-[var(--text-primary)]',
+            open && 'text-[var(--text-primary)]',
+            className,
+          )}
+        >
+          <HelpCircle className="w-3.5 h-3.5" />
+        </button>
+      )}
 
       {open && typeof document !== 'undefined'
         ? createPortal(

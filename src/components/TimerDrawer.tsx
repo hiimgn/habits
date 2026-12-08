@@ -19,7 +19,7 @@ import {
 import { DateTimeWheelPicker } from '@/components/DateTimeWheelPicker';
 import { DurationWheelPicker } from '@/components/DurationWheelPicker';
 import { Button, HelpBubble, Input, ModalSheet } from '@/components/ui';
-import { isTargetHabit } from '@/lib/date';
+import { isHoursUnit, isTargetHabit } from '@/lib/date';
 import { displayUnit, useI18n, type Lang } from '@/lib/i18n';
 import { cn, createId } from '@/lib/utils';
 import type { ActiveTimerState, Habit, TimerEvent, TimerLap } from '@/types/habit';
@@ -287,7 +287,16 @@ export function TimerDrawer({
       const nextMode = nextHabit.timerDefaultMode || 'stopwatch';
       const nextTargetSec =
         nextHabit.timerDefaultCountdownSeconds ??
-        (nextHabit.type === 'timer' ? Math.max(1, nextHabit.target) * 60 : 15 * 60);
+        (nextHabit.type === 'timer'
+          ? Math.max(
+              60,
+              Math.round(
+                isHoursUnit(nextHabit.unit)
+                  ? Math.max(1 / 60, nextHabit.target || 1) * 3600
+                  : Math.max(1, nextHabit.target) * 60,
+              ),
+            )
+          : 15 * 60);
       onUpdateTimer({
         habitId: nextId,
         mode: nextMode,
@@ -513,16 +522,16 @@ export function TimerDrawer({
 
         {/* Top 2-Mode Segmented Pill Switcher (Bấm giờ | Đếm ngược) */}
         <div className="px-4 sm:px-5 pt-3.5 shrink-0">
-          <div className="grid grid-cols-2 gap-1 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] p-1">
+          <div className="grid grid-cols-2 gap-0.5 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] p-[3px]">
             <button
               type="button"
               disabled={isRunning}
               onClick={() => handleSwitchMode('stopwatch')}
               className={cn(
-                'h-9 rounded-full text-xs sm:text-[13px] font-semibold transition-colors cursor-pointer disabled:cursor-not-allowed',
+                'h-[30px] rounded-full text-[13.5px] transition-colors cursor-pointer disabled:cursor-not-allowed',
                 activeMode === 'stopwatch'
-                  ? 'bg-[var(--bg-surface-elevated)] text-[var(--text-primary)] shadow-2xs'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]',
+                  ? 'bg-[var(--seg-active-bg)] text-[var(--text-primary)] font-semibold shadow-2xs'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)] font-medium',
               )}
             >
               {t('timerStopwatchTab')}
@@ -532,10 +541,10 @@ export function TimerDrawer({
               disabled={isRunning}
               onClick={() => handleSwitchMode('countdown')}
               className={cn(
-                'h-9 rounded-full text-xs sm:text-[13px] font-semibold transition-colors cursor-pointer disabled:cursor-not-allowed',
+                'h-[30px] rounded-full text-[13.5px] transition-colors cursor-pointer disabled:cursor-not-allowed',
                 activeMode === 'countdown'
-                  ? 'bg-[var(--bg-surface-elevated)] text-[var(--text-primary)] shadow-2xs'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]',
+                  ? 'bg-[var(--seg-active-bg)] text-[var(--text-primary)] font-semibold shadow-2xs'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)] font-medium',
               )}
             >
               {t('timerCountdownTab')}
@@ -706,15 +715,15 @@ export function TimerDrawer({
               {/* Sub-tabs: Vòng | Sự kiện */}
               {showSubTabs ? (
                 <div className="flex-1 flex flex-col min-h-[160px] pt-1">
-                  <div className="grid grid-cols-2 gap-1 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] p-1 mb-3 shrink-0">
+                  <div className="grid grid-cols-2 gap-0.5 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] p-[3px] mb-3 shrink-0">
                     <button
                       type="button"
                       onClick={() => setSubTab('laps')}
                       className={cn(
-                        'h-8 rounded-full text-xs font-semibold transition-colors cursor-pointer',
+                        'h-[30px] rounded-full text-[13px] transition-colors cursor-pointer',
                         subTab === 'laps'
-                          ? 'bg-[var(--bg-surface-elevated)] text-[var(--text-primary)]'
-                          : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]',
+                          ? 'bg-[var(--seg-active-bg)] text-[var(--text-primary)] font-semibold shadow-2xs'
+                          : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)] font-medium',
                       )}
                     >
                       {t('timerLapsTab')}
@@ -724,10 +733,10 @@ export function TimerDrawer({
                       type="button"
                       onClick={() => setSubTab('events')}
                       className={cn(
-                        'h-8 rounded-full text-xs font-semibold transition-colors cursor-pointer',
+                        'h-[30px] rounded-full text-[13px] transition-colors cursor-pointer',
                         subTab === 'events'
-                          ? 'bg-[var(--bg-surface-elevated)] text-[var(--text-primary)]'
-                          : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]',
+                          ? 'bg-[var(--seg-active-bg)] text-[var(--text-primary)] font-semibold shadow-2xs'
+                          : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)] font-medium',
                       )}
                     >
                       {t('timerEventsTab')}
@@ -1019,7 +1028,13 @@ export function TimerDrawer({
             </button>
 
             <span className="text-sm font-medium text-[var(--text-secondary)]">
-              {saveHabit ? displayUnit(saveHabit.unit, lang) : lang === 'vi' ? 'phút' : 'min'}
+              {saveHabit
+                ? isHoursUnit(saveHabit.unit)
+                  ? t('timerUnitMin')
+                  : displayUnit(saveHabit.unit, lang)
+                : lang === 'vi'
+                  ? 'phút'
+                  : 'min'}
             </span>
           </div>
 
@@ -1111,9 +1126,13 @@ export function TimerDrawer({
               disabled={isFutureDate || !saveHabitId || parsedSaveValue <= 0}
               onClick={() => {
                 if (isFutureDate || !saveHabitId || parsedSaveValue <= 0) return;
+                const commitVal =
+                  saveHabit && isHoursUnit(saveHabit.unit)
+                    ? parsedSaveValue / 60
+                    : parsedSaveValue;
                 onCommitActivity({
                   habitId: saveHabitId,
-                  value: parsedSaveValue,
+                  value: commitVal,
                   dateKey: entryDateKey,
                   includeTime,
                   hour: entryHour,

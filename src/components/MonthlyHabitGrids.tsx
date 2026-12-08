@@ -60,7 +60,7 @@ export function MonthlyHabitGrids({
         const measures = buildMeasureByDate(entries, habit.id);
         const isMeasure = habit.type === 'mood' || habit.type === 'weight';
         const targetBased = isTargetHabit(habit);
-        const target = Math.max(1, habit.target);
+        const target = habit.target > 0 ? habit.target : 1;
 
         let hitCount = 0;
         let elapsedDays = 0;
@@ -117,8 +117,12 @@ export function MonthlyHabitGrids({
                     level = getQuitDayIntensity(habit, cell.dateKey, todayKey, resets, entries);
                   } else if (isMeasure) {
                     level = getMeasureIntensity(habit.type, measures.get(cell.dateKey));
+                  } else if (habit.goalType === 'none') {
+                    level = (totals.get(cell.dateKey) || 0) > 0 ? 4 : 0;
+                  } else if (habit.goalType === 'negative') {
+                    level = isHabitGoalSatisfied(habit, totals.get(cell.dateKey) || 0) ? 4 : 1;
                   } else {
-                    level = getIntensityLevel((totals.get(cell.dateKey) || 0) / target);
+                    level = getIntensityLevel((totals.get(cell.dateKey) || 0) / Math.max(1e-6, target));
                   }
                 }
 

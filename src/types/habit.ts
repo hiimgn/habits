@@ -48,6 +48,9 @@ export interface HabitDraft {
   timerDefaultMode?: 'stopwatch' | 'countdown';
   timerDefaultCountdownSeconds?: number;
   reminders?: HabitReminder[];
+  quitStartedAt?: string | null;
+  quitMilestonesEnabled?: boolean;
+  quitMilestones?: string[];
 }
 
 export interface Habit {
@@ -91,6 +94,14 @@ export interface Habit {
   reminders?: HabitReminder[];
   /** ISO timestamp when current abstinence streak started (quit habits only). */
   quitStartedAt: string | null;
+  /** ISO timestamp when tracking was paused (quit habits only). */
+  quitPausedAt?: string | null;
+  /** Cumulative milliseconds paused during the current streak (quit habits only). */
+  quitPausedMs?: number;
+  /** Whether quit milestone notifications are enabled (quit habits only). */
+  quitMilestonesEnabled?: boolean;
+  /** Enabled quit milestone IDs (e.g. '1d', '1w', '1m', '1y'). */
+  quitMilestones?: string[];
   /** Optional due date (YYYY-MM-DD) for task items only; null means no deadline. */
   dueDateKey?: string | null;
   sortOrder: number;
@@ -100,7 +111,7 @@ export interface Habit {
   deletedAt: string | null;
 }
 
-export type EntryKind = 'progress' | 'reset' | 'note' | 'measure' | 'skip';
+export type EntryKind = 'progress' | 'reset' | 'note' | 'measure' | 'skip' | 'pause' | 'resume';
 
 export interface HabitEntry {
   id: string;

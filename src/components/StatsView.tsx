@@ -18,6 +18,7 @@ import {
   buildMeasureByDate,
   buildQuitResetDates,
   formatFullMonthYear,
+  formatHoursVerbose,
   formatWeekRange,
   getIntensityLevel,
   getMeasureIntensity,
@@ -26,7 +27,9 @@ import {
   getQuitDayIntensity,
   getWeekdayHeaders,
   getYearWeekColumns,
+  hasFractionalMinutes,
   isHabitGoalSatisfied,
+  isHoursUnit,
   isTargetHabit,
   parseDateKey,
 } from '@/lib/date';
@@ -127,7 +130,7 @@ export function StatsView({
       const val = measures.get(dateKey);
       return { level: getMeasureIntensity(habit.type, val), hit: val !== undefined };
     }
-    const target = Math.max(1, habit.target);
+    const target = habit.target > 0 ? habit.target : 1;
     const val = totals.get(dateKey) || 0;
     const hit = isHabitGoalSatisfied(habit, val);
     const level =
@@ -139,7 +142,7 @@ export function StatsView({
           ? hit
             ? 4
             : 1
-          : getIntensityLevel(val / target);
+          : getIntensityLevel(val / Math.max(1e-6, target));
     return { level, hit };
   };
 
@@ -309,7 +312,7 @@ export function StatsView({
 
       {/* Period Switcher + Navigation Toolbar */}
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
-        <div className="grid grid-cols-3 gap-2 lg:inline-grid lg:grid-cols-3 lg:gap-1 lg:rounded-full lg:bg-[var(--bg-surface)] lg:border lg:border-[var(--border-subtle)] lg:p-1">
+        <div className="grid grid-cols-3 lg:inline-grid lg:grid-cols-3 gap-0.5 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] p-[3px]">
           {(
             [
               { id: 'week', label: t('periodWeek'), icon: Columns3 },
@@ -325,10 +328,10 @@ export function StatsView({
                 type="button"
                 onClick={() => setPeriod(tab.id)}
                 className={cn(
-                  'h-10 lg:h-8 lg:px-4 rounded-full border lg:border-0 text-xs flex items-center justify-center gap-2 cursor-pointer transition-colors',
+                  'h-[30px] px-2.5 lg:px-4 rounded-full text-[13px] flex items-center justify-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap',
                   active
-                    ? 'bg-[var(--pill-bg)] text-[var(--pill-fg)] border-[var(--pill-bg)] lg:bg-[var(--bg-surface-elevated)] lg:text-[var(--text-primary)] font-semibold'
-                    : 'bg-[var(--bg-surface)] lg:bg-transparent text-[var(--text-secondary)] border-[var(--border-subtle)] font-medium hover:text-[var(--text-primary)]',
+                    ? 'bg-[var(--seg-active-bg)] text-[var(--text-primary)] font-semibold shadow-2xs'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)] font-medium',
                 )}
               >
                 <Icon className="w-3.5 h-3.5 shrink-0" />
@@ -482,15 +485,19 @@ export function StatsView({
                     <span className="text-[12px] font-semibold truncate">
                       {item.habit.name}
                       {isTargetHabit(item.habit) && item.habit.goalType !== 'none'
-                        ? ` - ${t('perDaySuffix', {
-                            target: item.habit.target,
-                            unit: displayHabitUnit(
-                              item.habit.unit,
-                              item.habit.unitPlural,
-                              item.habit.target,
-                              lang,
-                            ),
-                          })}`
+                        ? isHoursUnit(item.habit.unit) &&
+                          (hasFractionalMinutes(item.habit.target) ||
+                            (item.habit.target > 0 && item.habit.target < 1))
+                          ? ` - ${formatHoursVerbose(item.habit.target, lang)} ${t('goalPerConnector')} ${t('goalPeriodDay').toLowerCase()}`
+                          : ` - ${t('perDaySuffix', {
+                              target: item.habit.target,
+                              unit: displayHabitUnit(
+                                item.habit.unit,
+                                item.habit.unitPlural,
+                                item.habit.target,
+                                lang,
+                              ),
+                            })}`
                         : ''}
                     </span>
                   </div>
@@ -499,15 +506,15 @@ export function StatsView({
                   </span>
                 </button>
 
-                <div className="rounded-b-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-2">
+                <div className="rounded-b-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-1.5 sm:p-2">
                   <div
                     style={{
                       gridTemplateColumns: `repeat(${yearCols.length}, minmax(0, 1fr))`,
                     }}
-                    className="grid gap-[1.5px] sm:gap-[3px]"
+                    className="grid gap-[1px] sm:gap-[2.5px]"
                   >
                     {yearCols.map((col, cIdx) => (
-                      <div key={cIdx} className="flex flex-col gap-[1.5px] sm:gap-[3px]">
+                      <div key={cIdx} className="flex flex-col gap-[1px] sm:gap-[2.5px]">
                         {col.map((cell) => {
                           const inactive = !cell.inYear || cell.dateKey > todayKey;
                           const { level } = inactive
@@ -519,7 +526,7 @@ export function StatsView({
                               title={`${item.habit.name} · ${cell.dateKey}`}
                               style={{ backgroundColor: getIntensityBarStyle(level) }}
                               className={cn(
-                                'aspect-square w-full rounded-[1.5px] sm:rounded-[2px]',
+                                'aspect-square w-full rounded-[1px] sm:rounded-[2px]',
                                 inactive && 'opacity-25',
                               )}
                             />

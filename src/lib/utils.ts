@@ -43,3 +43,24 @@ export function matchesSearch(text: string, query: string): boolean {
     normalizeVietnamese(text).includes(normalizeVietnamese(trimmed))
   );
 }
+
+/** Canonicalize habit name for duplicate detection (trim, collapse spaces, case-insensitive). */
+export function normalizeHabitNameKey(name: string): string {
+  return name.trim().replace(/\s+/g, ' ').normalize('NFC').toLowerCase();
+}
+
+/** Find an existing non-deleted, non-task habit matching `name` (optionally excluding `excludeId`). */
+export function findDuplicateHabit<
+  T extends { id: string; name: string; type?: string; deletedAt?: string | null },
+>(habits: T[], name: string, excludeId?: string): T | undefined {
+  const key = normalizeHabitNameKey(name);
+  if (!key) return undefined;
+  return habits.find(
+    (h) =>
+      !h.deletedAt &&
+      h.type !== 'task' &&
+      h.id !== excludeId &&
+      normalizeHabitNameKey(h.name) === key,
+  );
+}
+

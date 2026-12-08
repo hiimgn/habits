@@ -26,9 +26,13 @@ import {
   buildMeasureByDate,
   formatDateKey,
   formatFullDate,
+  formatHoursVerbose,
   getEffectiveDateKey,
   getHabitStepAmount,
   getLatestMeasureOnOrBefore,
+  getQuitElapsedMs,
+  hasFractionalMinutes,
+  isHoursUnit,
   type SkipMode,
 } from '@/lib/date';
 import {
@@ -50,7 +54,7 @@ import {
   importBackupJsonText,
   syncWithServer,
 } from '@/lib/sync';
-import { cn, createId } from '@/lib/utils';
+import { cn, createId, findDuplicateHabit } from '@/lib/utils';
 import type {
   ActiveTimerState,
   AppSettings,
@@ -239,15 +243,46 @@ export function App() {
     return created;
   };
 
-  const handleSaveHabit = async (values: HabitDraft, existingId?: string) => {
+  const nonTaskHabits = useMemo(
+    () => habits.filter((h) => !h.deletedAt && h.type !== 'task'),
+    [habits],
+  );
+
+  const handleOpenExistingHabit = useCallback((habit: Habit) => {
+    setFormOpen(false);
+    setEditingHabit(null);
+    setFormInitial(null);
+    setNewHabitOpen(false);
+    setActiveTab('habits');
+    setDetailHabitId(habit.id);
+  }, []);
+
+  const handleSaveHabit = async (values: HabitDraft, existingId?: string): Promise<boolean> => {
+    const duplicate = findDuplicateHabit(habits, values.name, existingId);
+    if (duplicate) {
+      showToast(t('duplicateHabitToast', { name: duplicate.name }));
+      return false;
+    }
+
     const nowIso = new Date().toISOString();
     if (existingId) {
       const existing = habits.find((h) => h.id === existingId);
-      if (!existing) return;
+      if (!existing) return false;
       const updated: Habit = {
         ...existing,
         ...values,
-        quitStartedAt: values.type === 'quit' ? existing.quitStartedAt || nowIso : null,
+        quitStartedAt:
+          values.type === 'quit'
+            ? values.quitStartedAt || existing.quitStartedAt || nowIso
+            : null,
+        quitMilestonesEnabled:
+          values.type === 'quit'
+            ? values.quitMilestonesEnabled ?? existing.quitMilestonesEnabled ?? true
+            : undefined,
+        quitMilestones:
+          values.type === 'quit'
+            ? values.quitMilestones ?? existing.quitMilestones
+            : undefined,
         updatedAt: nowIso,
       };
       await db.habits.put(updated);
@@ -276,7 +311,10 @@ export function App() {
         timerDefaultMode: values.timerDefaultMode ?? 'stopwatch',
         timerDefaultCountdownSeconds: values.timerDefaultCountdownSeconds ?? 900,
         reminders: values.reminders ?? [],
-        quitStartedAt: values.type === 'quit' ? nowIso : null,
+        quitStartedAt: values.type === 'quit' ? values.quitStartedAt || nowIso : null,
+        quitMilestonesEnabled:
+          values.type === 'quit' ? values.quitMilestonesEnabled ?? true : undefined,
+        quitMilestones: values.type === 'quit' ? values.quitMilestones : undefined,
         sortOrder: maxOrder + 1,
         archived: false,
         createdAt: nowIso,
@@ -287,6 +325,7 @@ export function App() {
       showToast(t('toastAdded', { name: values.name }));
     }
     await reloadFromDb();
+    return true;
   };
 
   const handleSaveTask = async (name: string, dueDateKey: string | null, existingId?: string) => {
@@ -402,20 +441,26 @@ export function App() {
     );
     const currentTotal = dayEntries.reduce((s, e) => s + e.value, 0);
     const stepAmt = getHabitStepAmount(habit);
+    const isHoursHabit = isHoursUnit(habit.unit);
+    const effectiveTarget = habit.target > 0 ? habit.target : 1;
 
     if (
       habit.type === 'count' &&
       habit.target <= 1 &&
-      stepAmt === 1 &&
+      (stepAmt === 1 || (isHoursHabit && habit.target < 1 && (habit.stepAmount ?? 1) <= 1)) &&
       (habit.goalType || 'positive') === 'positive' &&
       (habit.goalPeriod || 'day') === 'day'
     ) {
-      if (currentTotal >= 1) {
+      if (isHoursHabit && habit.target > 0 && habit.target < 1 && stepAmt < habit.target - 1e-6) {
+        await addProgressEntry(habit, dateKey, stepAmt);
+        return;
+      }
+      if (currentTotal >= effectiveTarget - 1e-6) {
         await db.entries.bulkPut(
           dayEntries.map((e) => ({ ...e, deletedAt: nowIso, updatedAt: nowIso })),
         );
       } else {
-        await addProgressEntry(habit, dateKey, 1);
+        await addProgressEntry(habit, dateKey, habit.target > 0 ? habit.target : 1);
       }
       await reloadFromDb();
       return;
@@ -426,17 +471,19 @@ export function App() {
       return;
     }
 
-    if (currentTotal >= Math.max(1, habit.target) && stepAmt === 1) {
+    if (currentTotal >= effectiveTarget - 1e-6 && (stepAmt === 1 || (isHoursHabit && (habit.stepAmount ?? 1) <= 1))) {
       await db.entries.bulkPut(
         dayEntries.map((e) => ({ ...e, deletedAt: nowIso, updatedAt: nowIso })),
       );
       await reloadFromDb();
     } else {
-      await addProgressEntry(
-        habit,
-        dateKey,
-        stepAmt > 1 ? stepAmt : Math.min(30, Math.max(1, habit.target)),
-      );
+      const addVal =
+        (habit.stepAmount ?? 1) > 1
+          ? stepAmt
+          : isHoursHabit
+            ? Math.min(0.5, effectiveTarget)
+            : Math.min(30, effectiveTarget);
+      await addProgressEntry(habit, dateKey, addVal);
     }
   };
 
@@ -581,10 +628,197 @@ export function App() {
     };
     await db.transaction('rw', db.habits, db.entries, async () => {
       await db.entries.put(resetEntry);
-      await db.habits.put({ ...habit, quitStartedAt: nowIso, updatedAt: nowIso });
+      await db.habits.put({
+        ...habit,
+        quitStartedAt: nowIso,
+        quitPausedAt: null,
+        quitPausedMs: 0,
+        updatedAt: nowIso,
+      });
     });
     await reloadFromDb();
     showToast(t('toastResetQuit', { name: habit.name }));
+  };
+
+  const handleQuitResetAt = async (habit: Habit, atIso: string, note: string) => {
+    const nowIso = new Date().toISOString();
+    const atMs = new Date(atIso).getTime();
+    const safeAtMs = Number.isFinite(atMs) ? atMs : Date.now();
+    const safeAtIso = new Date(safeAtMs).toISOString();
+    const atDateKey = formatDateKey(new Date(safeAtMs));
+    const elapsedSeconds = Math.floor(getQuitElapsedMs(habit, safeAtMs) / 1000);
+
+    await db.transaction('rw', db.habits, db.entries, async () => {
+      if (habit.quitStartedAt) {
+        await db.entries.put({
+          id: createId(),
+          habitId: habit.id,
+          dateKey: atDateKey,
+          kind: 'reset',
+          value: elapsedSeconds,
+          note: note.trim(),
+          previousQuitStart: habit.quitStartedAt,
+          occurredAt: safeAtIso,
+          updatedAt: nowIso,
+          deletedAt: null,
+        });
+      } else if (note.trim()) {
+        await db.entries.put({
+          id: createId(),
+          habitId: habit.id,
+          dateKey: atDateKey,
+          kind: 'note',
+          value: 0,
+          note: note.trim(),
+          occurredAt: safeAtIso,
+          updatedAt: nowIso,
+          deletedAt: null,
+        });
+      }
+      await db.habits.put({
+        ...habit,
+        quitStartedAt: safeAtIso,
+        quitPausedAt: null,
+        quitPausedMs: 0,
+        updatedAt: nowIso,
+      });
+    });
+    await reloadFromDb();
+    showToast(t('toastResetQuit', { name: habit.name }));
+  };
+
+  const handleQuitPauseAt = async (habit: Habit, atIso: string, note: string) => {
+    const nowIso = new Date().toISOString();
+    const atMs = new Date(atIso).getTime();
+    const safeAtMs = Number.isFinite(atMs) ? atMs : Date.now();
+    const safeAtIso = new Date(safeAtMs).toISOString();
+    const atDateKey = formatDateKey(new Date(safeAtMs));
+    const elapsedSeconds = Math.floor(getQuitElapsedMs(habit, safeAtMs) / 1000);
+
+    await db.transaction('rw', db.habits, db.entries, async () => {
+      await db.entries.put({
+        id: createId(),
+        habitId: habit.id,
+        dateKey: atDateKey,
+        kind: 'pause',
+        value: elapsedSeconds,
+        note: note.trim(),
+        occurredAt: safeAtIso,
+        updatedAt: nowIso,
+        deletedAt: null,
+      });
+      await db.habits.put({
+        ...habit,
+        quitPausedAt: safeAtIso,
+        updatedAt: nowIso,
+      });
+    });
+    await reloadFromDb();
+    showToast(t('toastPausedQuit', { name: habit.name }));
+  };
+
+  const handleQuitResumeAt = async (habit: Habit, atIso: string, note: string) => {
+    const nowIso = new Date().toISOString();
+    const atMs = new Date(atIso).getTime();
+    const safeAtMs = Number.isFinite(atMs) ? atMs : Date.now();
+    const safeAtIso = new Date(safeAtMs).toISOString();
+    const atDateKey = formatDateKey(new Date(safeAtMs));
+    const pauseStartMs = habit.quitPausedAt ? new Date(habit.quitPausedAt).getTime() : safeAtMs;
+    const addedPauseMs = Number.isFinite(pauseStartMs) ? Math.max(0, safeAtMs - pauseStartMs) : 0;
+
+    await db.transaction('rw', db.habits, db.entries, async () => {
+      await db.entries.put({
+        id: createId(),
+        habitId: habit.id,
+        dateKey: atDateKey,
+        kind: 'resume',
+        value: 0,
+        note: note.trim(),
+        occurredAt: safeAtIso,
+        updatedAt: nowIso,
+        deletedAt: null,
+      });
+      await db.habits.put({
+        ...habit,
+        quitPausedAt: null,
+        quitPausedMs: Math.max(0, habit.quitPausedMs || 0) + addedPauseMs,
+        updatedAt: nowIso,
+      });
+    });
+    await reloadFromDb();
+    showToast(t('toastResumedQuit', { name: habit.name }));
+  };
+
+  const handleUpdateQuitStart = async (habit: Habit, newIso: string) => {
+    const nowIso = new Date().toISOString();
+    const oldIso = habit.quitStartedAt;
+    const newMs = new Date(newIso).getTime();
+    const safeNewIso = Number.isFinite(newMs) ? new Date(newMs).toISOString() : nowIso;
+    const newDateKey = formatDateKey(new Date(safeNewIso));
+    const matchingReset = oldIso
+      ? entries.find(
+          (e) =>
+            !e.deletedAt &&
+            e.habitId === habit.id &&
+            e.kind === 'reset' &&
+            e.occurredAt === oldIso,
+        )
+      : undefined;
+    const pauseMs = habit.quitPausedAt ? new Date(habit.quitPausedAt).getTime() : NaN;
+    const invalidPause = Number.isFinite(pauseMs) && pauseMs < new Date(safeNewIso).getTime();
+
+    await db.transaction('rw', db.habits, db.entries, async () => {
+      if (matchingReset) {
+        await db.entries.put({
+          ...matchingReset,
+          dateKey: newDateKey,
+          occurredAt: safeNewIso,
+          updatedAt: nowIso,
+        });
+      }
+      await db.habits.put({
+        ...habit,
+        quitStartedAt: safeNewIso,
+        quitPausedAt: invalidPause ? null : habit.quitPausedAt,
+        quitPausedMs: invalidPause ? 0 : habit.quitPausedMs,
+        updatedAt: nowIso,
+      });
+    });
+    await reloadFromDb();
+    showToast(t('toastUpdated', { name: habit.name }));
+  };
+
+  const handleDeleteQuitStart = async (habit: Habit) => {
+    const nowIso = new Date().toISOString();
+    const oldIso = habit.quitStartedAt;
+    const matchingReset = oldIso
+      ? entries.find(
+          (e) =>
+            !e.deletedAt &&
+            e.habitId === habit.id &&
+            e.kind === 'reset' &&
+            e.occurredAt === oldIso,
+        )
+      : undefined;
+
+    await db.transaction('rw', db.habits, db.entries, async () => {
+      if (matchingReset) {
+        await db.entries.put({
+          ...matchingReset,
+          deletedAt: nowIso,
+          updatedAt: nowIso,
+        });
+      }
+      await db.habits.put({
+        ...habit,
+        quitStartedAt: null,
+        quitPausedAt: null,
+        quitPausedMs: 0,
+        updatedAt: nowIso,
+      });
+    });
+    await reloadFromDb();
+    showToast(t('toastUpdated', { name: habit.name }));
   };
 
   const handleAddNote = async (habitId: string, dateKey: string, note: string) => {
@@ -867,7 +1101,9 @@ export function App() {
             <main className="flex-1 w-full max-w-md lg:max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 pt-1 lg:py-5">
             {newHabitOpen ? (
               <NewHabitPage
+                existingHabits={nonTaskHabits}
                 onBack={() => setNewHabitOpen(false)}
+                onOpenExistingHabit={handleOpenExistingHabit}
                 onPickSuggestion={(draft) => {
                   setFormInitial(draft);
                   setEditingHabit(null);
@@ -981,7 +1217,16 @@ export function App() {
                       mode: h.timerDefaultMode || 'stopwatch',
                       targetSeconds:
                         h.timerDefaultCountdownSeconds ??
-                        (h.type === 'timer' ? Math.max(1, h.target) * 60 : 15 * 60),
+                        (h.type === 'timer'
+                          ? Math.max(
+                              60,
+                              Math.round(
+                                isHoursUnit(h.unit)
+                                  ? Math.max(1 / 60, h.target || 1) * 3600
+                                  : Math.max(1, h.target) * 60,
+                              ),
+                            )
+                          : 15 * 60),
                       startedAtMs: null,
                       accumulatedSeconds: 0,
                       accumulatedMs: 0,
@@ -991,7 +1236,11 @@ export function App() {
                   }
                   setTimerDrawerOpen(true);
                 }}
-                onOpenQuitReset={(h) => setQuitResetHabitId(h.id)}
+                onQuitResetAt={handleQuitResetAt}
+                onQuitPauseAt={handleQuitPauseAt}
+                onQuitResumeAt={handleQuitResumeAt}
+                onUpdateQuitStart={handleUpdateQuitStart}
+                onDeleteQuitStart={handleDeleteQuitStart}
                 onOpenMeasureModal={(h, dk) => {
                   setMeasureModalDateKey(dk);
                   if (h.type === 'mood') setMoodHabitId(h.id);
@@ -1127,6 +1376,7 @@ export function App() {
             open={formOpen}
             editingHabit={editingHabit}
             initialValues={formInitial}
+            existingHabits={nonTaskHabits}
             customLists={settings.customLists || []}
             onCreateCustomList={handleCreateCustomList}
             onClose={() => {
@@ -1134,12 +1384,15 @@ export function App() {
               setEditingHabit(null);
               setFormInitial(null);
             }}
+            onOpenExistingHabit={handleOpenExistingHabit}
             onSave={async (values, existingId) => {
-              await handleSaveHabit(values, existingId);
+              const saved = await handleSaveHabit(values, existingId);
+              if (!saved) return false;
               if (newHabitOpen) {
                 setNewHabitOpen(false);
                 setActiveTab('habits');
               }
+              return true;
             }}
             onDelete={handleDeleteHabit}
           />
@@ -1221,7 +1474,14 @@ export function App() {
             selectedDateKey={selectedDateKey}
             currentValue={timerQuickCurrentVal}
             onClose={() => setTimerQuickHabitId(null)}
-            onLogMinutes={(h, mins, note) => addProgressEntry(h, selectedDateKey, mins, note)}
+            onLogMinutes={(h, mins, note) =>
+              addProgressEntry(
+                h,
+                selectedDateKey,
+                isHoursUnit(h.unit) ? mins / 60 : mins,
+                note,
+              )
+            }
             onStartTimer={(h) => {
               const now = Date.now();
               handleUpdateTimer({
@@ -1229,7 +1489,16 @@ export function App() {
                 mode: h.timerDefaultMode || 'stopwatch',
                 targetSeconds:
                   h.timerDefaultCountdownSeconds ??
-                  (h.type === 'timer' ? Math.max(1, h.target) * 60 : 15 * 60),
+                  (h.type === 'timer'
+                    ? Math.max(
+                        60,
+                        Math.round(
+                          isHoursUnit(h.unit)
+                            ? Math.max(1 / 60, h.target || 1) * 3600
+                            : Math.max(1, h.target) * 60,
+                        ),
+                      )
+                    : 15 * 60),
                 startedAtMs: now,
                 accumulatedSeconds: 0,
                 accumulatedMs: 0,
@@ -1275,12 +1544,21 @@ export function App() {
               });
               setSelectedDateKey(dateKey);
               setDetailHabitId(h.id);
+              const isHours = isHoursUnit(h.unit);
+              const toastAmount =
+                isHours && (hasFractionalMinutes(value) || value < 1)
+                  ? formatHoursVerbose(value, settings.language)
+                  : `${value}`;
+              const toastUnit =
+                isHours && (hasFractionalMinutes(value) || value < 1)
+                  ? ''
+                  : displayUnit(h.unit, settings.language);
               showToast(
                 t('toastTimerCommitted', {
-                  mins: value,
-                  unit: displayUnit(h.unit, settings.language),
+                  mins: toastAmount,
+                  unit: toastUnit,
                   name: h.name,
-                }),
+                }).replace(/\s{2,}/g, ' '),
               );
             }}
           />

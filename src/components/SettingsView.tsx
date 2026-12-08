@@ -84,7 +84,7 @@ export function SettingsView({
                 <p className="text-[11px] text-[var(--text-muted)]">{t('languageCardDesc')}</p>
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-0.5 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] p-[3px]">
               {(
                 [
                   { id: 'vi', label: t('langVi') },
@@ -96,10 +96,10 @@ export function SettingsView({
                   type="button"
                   onClick={() => onUpdateSettings({ language: opt.id })}
                   className={cn(
-                    'h-9 rounded-full border text-xs font-semibold cursor-pointer transition-colors',
+                    'h-[30px] rounded-full text-[13px] cursor-pointer transition-colors',
                     settings.language === opt.id
-                      ? 'bg-[var(--pill-bg)] text-[var(--pill-fg)] border-[var(--pill-bg)]'
-                      : 'bg-[var(--bg-surface-2)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)]',
+                      ? 'bg-[var(--seg-active-bg)] text-[var(--text-primary)] font-semibold shadow-2xs'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)] font-medium',
                   )}
                 >
                   {opt.label}
@@ -116,7 +116,7 @@ export function SettingsView({
               <div className="text-xs font-medium text-[var(--text-secondary)] mb-2">
                 {t('themeSectionLabel')}
               </div>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-3 gap-0.5 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] p-[3px]">
                 {(
                   [
                     { id: 'oled', label: t('themeOledFull') },
@@ -129,10 +129,10 @@ export function SettingsView({
                     type="button"
                     onClick={() => onUpdateSettings({ theme: opt.id })}
                     className={cn(
-                      'h-9 rounded-full border text-xs font-semibold cursor-pointer transition-colors',
+                      'h-[30px] rounded-full text-[13px] cursor-pointer transition-colors',
                       settings.theme === opt.id
-                        ? 'bg-[var(--pill-bg)] text-[var(--pill-fg)] border-[var(--pill-bg)]'
-                        : 'bg-[var(--bg-surface-2)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)]',
+                        ? 'bg-[var(--seg-active-bg)] text-[var(--text-primary)] font-semibold shadow-2xs'
+                        : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)] font-medium',
                     )}
                   >
                     {opt.label}

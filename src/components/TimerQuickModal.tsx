@@ -1,7 +1,12 @@
 import { useState } from 'react';
 import { Play, Plus } from 'lucide-react';
 import { Button, Input, ModalSheet } from '@/components/ui';
-import { formatFullDate } from '@/lib/date';
+import {
+  formatFullDate,
+  formatHoursVerbose,
+  hasFractionalMinutes,
+  isHoursUnit,
+} from '@/lib/date';
 import { displayUnit, useI18n } from '@/lib/i18n';
 import type { Habit } from '@/types/habit';
 
@@ -27,20 +32,30 @@ export function TimerQuickModal({
   const [note, setNote] = useState('');
   if (!habit) return null;
 
+  const isHours = isHoursUnit(habit.unit);
   const unit = displayUnit(habit.unit, lang);
   const shortMin = lang === 'vi' ? 'ph' : 'm';
+  const minuteUnit = lang === 'vi' ? 'phút' : 'min';
+  const useDurationSub =
+    isHours &&
+    (hasFractionalMinutes(habit.target) ||
+      hasFractionalMinutes(currentValue) ||
+      (habit.target > 0 && habit.target < 1));
+  const subtitleText = useDurationSub
+    ? `${formatFullDate(selectedDateKey, lang)} · ${formatHoursVerbose(currentValue, lang)} / ${formatHoursVerbose(habit.target, lang)}`
+    : t('quickModalSub', {
+        date: formatFullDate(selectedDateKey, lang),
+        current: currentValue,
+        target: habit.target,
+        unit,
+      });
 
   return (
     <ModalSheet
       open={Boolean(habit)}
       onClose={onClose}
       title={habit.name}
-      subtitle={t('quickModalSub', {
-        date: formatFullDate(selectedDateKey, lang),
-        current: currentValue,
-        target: habit.target,
-        unit,
-      })}
+      subtitle={subtitleText}
       maxWidthClass="max-w-md"
     >
       <Button
@@ -106,7 +121,10 @@ export function TimerQuickModal({
         </div>
         <Button type="submit" variant="outline" className="w-full">
           <Plus className="w-4 h-4" />
-          {t('quickSubmitAdd', { val: Math.max(1, Number(customMin) || 0), unit })}
+          {t('quickSubmitAdd', {
+            val: Math.max(1, Number(customMin) || 0),
+            unit: isHours ? minuteUnit : unit,
+          })}
         </Button>
       </form>
     </ModalSheet>

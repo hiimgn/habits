@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
   Ban,
+  Check,
   ChevronLeft,
   ChevronRight,
   Heart,
@@ -11,7 +12,7 @@ import {
   SquareCheck,
   X,
 } from 'lucide-react';
-import { Input } from '@/components/ui';
+import { Button, Input, ModalSheet } from '@/components/ui';
 import { TrackingTypePicker } from '@/components/TrackingTypePicker';
 import { useI18n } from '@/lib/i18n';
 import {
@@ -20,13 +21,15 @@ import {
   type Suggestion,
   type SuggestionSection,
 } from '@/lib/suggestions';
-import { cn, matchesSearch } from '@/lib/utils';
-import type { HabitDraft, HabitType } from '@/types/habit';
+import { cn, matchesSearch, normalizeHabitNameKey } from '@/lib/utils';
+import type { Habit, HabitDraft, HabitType } from '@/types/habit';
 
 interface NewHabitPageProps {
+  existingHabits?: Habit[];
   onBack: () => void;
   onPickSuggestion: (draft: HabitDraft) => void;
   onCustomHabit: (prefillName?: string, trackingType?: HabitType) => void;
+  onOpenExistingHabit?: (habit: Habit) => void;
 }
 
 function renderSectionIcon(name: SuggestionSection['iconName']) {
@@ -48,9 +51,11 @@ function renderSectionIcon(name: SuggestionSection['iconName']) {
 }
 
 export function NewHabitPage({
+  existingHabits = [],
   onBack,
   onPickSuggestion,
   onCustomHabit,
+  onOpenExistingHabit,
 }: NewHabitPageProps) {
   const { lang, t } = useI18n();
   const [searchMode, setSearchMode] = useState(false);
@@ -58,6 +63,19 @@ export function NewHabitPage({
   const [customStepOpen, setCustomStepOpen] = useState(false);
   const [customPrefillName, setCustomPrefillName] = useState<string | undefined>(undefined);
   const [customType, setCustomType] = useState<HabitType>('count');
+  const [duplicatePromptHabit, setDuplicatePromptHabit] = useState<Habit | null>(null);
+
+  const existingByKey = useMemo(() => {
+    const map = new Map<string, Habit>();
+    for (const h of existingHabits) {
+      if (h.deletedAt || h.type === 'task') continue;
+      const key = normalizeHabitNameKey(h.name);
+      if (key && !map.has(key)) {
+        map.set(key, h);
+      }
+    }
+    return map;
+  }, [existingHabits]);
 
   const allSuggestions = useMemo<Suggestion[]>(() => {
     const items: Suggestion[] = [];
@@ -75,6 +93,18 @@ export function NewHabitPage({
   }, [allSuggestions, query, lang]);
 
   const isSearchingWithQuery = searchMode && query.trim().length > 0;
+  const queryExistingHabit = isSearchingWithQuery
+    ? existingByKey.get(normalizeHabitNameKey(query))
+    : undefined;
+
+  const handleSuggestionClick = (item: Suggestion) => {
+    const existing = existingByKey.get(normalizeHabitNameKey(item.label[lang]));
+    if (existing) {
+      setDuplicatePromptHabit(existing);
+      return;
+    }
+    onPickSuggestion(toHabitDraft(item, lang));
+  };
 
   return (
     <div className="min-h-[calc(100vh-4rem)] flex flex-col pb-20 lg:pb-6">
@@ -129,20 +159,55 @@ export function NewHabitPage({
           <div className="py-5 space-y-4">
             {filteredSuggestions.length > 0 ? (
               <div className="flex flex-wrap gap-2">
-                {filteredSuggestions.map((item, idx) => (
-                  <button
-                    key={`${item.label[lang]}-${idx}`}
-                    type="button"
-                    onClick={() => onPickSuggestion(toHabitDraft(item, lang))}
-                    style={{
-                      backgroundColor: `var(--chip-${(idx % 3) + 1})`,
-                      color: 'var(--chip-fg)',
-                    }}
-                    className="shrink-0 h-10 px-4 rounded-full text-[14px] font-medium active:scale-95 transition-transform cursor-pointer"
-                  >
-                    {item.label[lang]}
-                  </button>
-                ))}
+                {filteredSuggestions.map((item, idx) => {
+                  const existing = existingByKey.get(normalizeHabitNameKey(item.label[lang]));
+                  return (
+                    <button
+                      key={`${item.label[lang]}-${idx}`}
+                      type="button"
+                      onClick={() => handleSuggestionClick(item)}
+                      title={existing ? t('suggestionAlreadyAdded') : undefined}
+                      style={
+                        existing
+                          ? undefined
+                          : {
+                              backgroundColor: `var(--chip-${(idx % 3) + 1})`,
+                              color: 'var(--chip-fg)',
+                            }
+                      }
+                      className={cn(
+                        'shrink-0 h-10 px-4 rounded-full text-[14px] font-medium active:scale-95 transition-transform cursor-pointer inline-flex items-center gap-1.5',
+                        existing &&
+                          'bg-[var(--bg-surface-2)] text-[var(--text-secondary)] border border-[var(--border-subtle)] opacity-75',
+                      )}
+                    >
+                      {existing ? <Check className="w-3.5 h-3.5 shrink-0" /> : null}
+                      <span>{item.label[lang]}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : queryExistingHabit ? (
+              <div className="py-8 text-center space-y-3 max-w-sm mx-auto">
+                <p className="text-sm text-[var(--text-secondary)]">
+                  {queryExistingHabit.archived
+                    ? t('duplicateHabitArchivedWarning', { name: queryExistingHabit.name })
+                    : t('duplicateHabitWarning', { name: queryExistingHabit.name })}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (onOpenExistingHabit) {
+                      onOpenExistingHabit(queryExistingHabit);
+                    } else {
+                      setDuplicatePromptHabit(queryExistingHabit);
+                    }
+                  }}
+                  className="inline-flex items-center gap-2 h-10 px-5 rounded-full bg-[var(--pill-bg)] text-[var(--pill-fg)] text-sm font-semibold cursor-pointer active:scale-95 transition-transform"
+                >
+                  {t('duplicateHabitOpenExisting')}
+                  <ChevronRight className="w-4 h-4" />
+                </button>
               </div>
             ) : (
               <div className="py-8 text-center space-y-3">
@@ -196,20 +261,33 @@ export function NewHabitPage({
                       ) : null}
 
                       <div className="flex gap-2 overflow-x-auto lg:overflow-visible lg:flex-wrap no-scrollbar -mr-3.5 sm:-mr-6 lg:mr-0 pr-3.5 sm:pr-6 lg:pr-0 flex-1">
-                        {row.items.map((item, idx) => (
-                          <button
-                            key={item.label.en}
-                            type="button"
-                            onClick={() => onPickSuggestion(toHabitDraft(item, lang))}
-                            style={{
-                              backgroundColor: `var(--chip-${((idx + rIdx) % 3) + 1})`,
-                              color: 'var(--chip-fg)',
-                            }}
-                            className="shrink-0 h-10 px-4 rounded-full text-[14px] font-medium active:scale-95 transition-transform cursor-pointer hover:opacity-90"
-                          >
-                            {item.label[lang]}
-                          </button>
-                        ))}
+                        {row.items.map((item, idx) => {
+                          const existing = existingByKey.get(normalizeHabitNameKey(item.label[lang]));
+                          return (
+                            <button
+                              key={item.label.en}
+                              type="button"
+                              onClick={() => handleSuggestionClick(item)}
+                              title={existing ? t('suggestionAlreadyAdded') : undefined}
+                              style={
+                                existing
+                                  ? undefined
+                                  : {
+                                      backgroundColor: `var(--chip-${((idx + rIdx) % 3) + 1})`,
+                                      color: 'var(--chip-fg)',
+                                    }
+                              }
+                              className={cn(
+                                'shrink-0 h-10 px-4 rounded-full text-[14px] font-medium active:scale-95 transition-transform cursor-pointer hover:opacity-90 inline-flex items-center gap-1.5',
+                                existing &&
+                                  'bg-[var(--bg-surface-2)] text-[var(--text-secondary)] border border-[var(--border-subtle)] opacity-75',
+                              )}
+                            >
+                              {existing ? <Check className="w-3.5 h-3.5 shrink-0" /> : null}
+                              <span>{item.label[lang]}</span>
+                            </button>
+                          );
+                        })}
                         {row.placeholders
                           ? Array.from({ length: row.placeholders }).map((_, pIdx) => (
                               <div
@@ -279,6 +357,44 @@ export function NewHabitPage({
           onCustomHabit(customPrefillName, customType);
         }}
       />
+
+      <ModalSheet
+        open={Boolean(duplicatePromptHabit)}
+        onClose={() => setDuplicatePromptHabit(null)}
+        title={t('duplicateHabitDialogTitle')}
+        maxWidthClass="max-w-xs"
+        centered
+        hideCloseButton
+        hideHeaderDivider
+      >
+        {duplicatePromptHabit ? (
+          <div className="space-y-5">
+            <p className="text-sm text-[var(--text-secondary)]">
+              {duplicatePromptHabit.archived
+                ? t('duplicateHabitArchivedWarning', { name: duplicatePromptHabit.name })
+                : t('duplicateHabitWarning', { name: duplicatePromptHabit.name })}
+            </p>
+
+            <div className="flex items-center justify-end gap-2.5">
+              <Button variant="secondary" onClick={() => setDuplicatePromptHabit(null)}>
+                {t('close')}
+              </Button>
+              {onOpenExistingHabit ? (
+                <Button
+                  variant="primary"
+                  onClick={() => {
+                    const target = duplicatePromptHabit;
+                    setDuplicatePromptHabit(null);
+                    onOpenExistingHabit(target);
+                  }}
+                >
+                  {t('duplicateHabitOpenExisting')}
+                </Button>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
+      </ModalSheet>
     </div>
   );
 }

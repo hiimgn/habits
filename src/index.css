@@ -10,6 +10,7 @@
   --bg-surface: #111113;
   --bg-surface-2: #18181b;
   --bg-surface-elevated: #27272a;
+  --seg-active-bg: #27272a;
   --bg-inset: #09090b;
   --border-subtle: #27272a;
   --border-strong: #52525b;
@@ -34,6 +35,7 @@ html[data-theme="oled"] {
   --bg-surface: #0b0b0d;
   --bg-surface-2: #141417;
   --bg-surface-elevated: #202024;
+  --seg-active-bg: #232329;
   --bg-inset: #050506;
   --border-subtle: #232327;
   --border-strong: #52525b;
@@ -58,6 +60,7 @@ html[data-theme="dark"] {
   --bg-surface: #111113;
   --bg-surface-2: #18181b;
   --bg-surface-elevated: #27272a;
+  --seg-active-bg: #27272a;
   --bg-inset: #09090b;
   --border-subtle: #27272a;
   --border-strong: #52525b;
@@ -82,6 +85,7 @@ html[data-theme="light"] {
   --bg-surface: #ffffff;
   --bg-surface-2: #f4f4f5;
   --bg-surface-elevated: #e4e4e7;
+  --seg-active-bg: #ffffff;
   --bg-inset: #fafafa;
   --border-subtle: #e4e4e7;
   --border-strong: #71717a;
@@ -154,3 +158,13 @@ input[type="number"].no-spinner {
     pointer-events: none;
   }
 }
+
+@keyframes quit-border-orbit {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: -1000;
+  }
+}
+

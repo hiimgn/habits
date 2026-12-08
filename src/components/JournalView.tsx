@@ -153,6 +153,14 @@ export function JournalView({
                               duration: formatDurationVerbose(entry.value, lang),
                             })}
                           </span>
+                        ) : entry.kind === 'pause' ? (
+                          <span className="text-[11px] text-[var(--text-secondary)] border border-[var(--border-subtle)] rounded-full px-2 py-0.5">
+                            {t('quitPausedEntryBadge')}
+                          </span>
+                        ) : entry.kind === 'resume' ? (
+                          <span className="text-[11px] text-[var(--text-secondary)] border border-[var(--border-subtle)] rounded-full px-2 py-0.5">
+                            {t('quitResumedEntryBadge')}
+                          </span>
                         ) : entry.kind === 'measure' && habit ? (
                           <span className="text-[11px] text-[var(--text-secondary)] tabular-nums">
                             {habit.type === 'mood'

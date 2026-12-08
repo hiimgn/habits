@@ -22,7 +22,13 @@ export function QuitResetModal({
   const [note, setNote] = useState('');
   if (!habit) return null;
 
-  const { totalSeconds } = formatQuitDuration(habit.quitStartedAt, nowMs, lang);
+  const { totalSeconds } = formatQuitDuration(
+    habit.quitStartedAt,
+    nowMs,
+    lang,
+    habit.quitPausedAt,
+    habit.quitPausedMs,
+  );
 
   return (
     <ModalSheet
