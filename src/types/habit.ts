@@ -1,11 +1,31 @@
 import type { Lang } from '@/lib/i18n';
 
-export type HabitType = 'count' | 'timer' | 'quit' | 'mood' | 'weight' | 'task';
+export type HabitType = 'count' | 'timer' | 'quit' | 'mood' | 'weight' | 'journal' | 'task';
 export type HabitSection = 'daily' | 'other';
 export type ThemeMode = 'oled' | 'dark' | 'light';
 export type ViewMode = 'compact' | 'weekly' | 'monthly' | 'yearly';
 export type CompletedBehavior = 'keep' | 'bottom' | 'hide';
 export type NavTab = 'habits' | 'journal' | 'calendar' | 'stats' | 'settings';
+
+export type HabitGoalType = 'positive' | 'negative' | 'none';
+export type HabitGoalPeriod = 'day' | 'week' | 'month' | 'year' | 'custom';
+export type HabitDayScheduleMode = 'everyDay' | 'specificDays' | 'daysPerWeek';
+export type HabitPriority = 'none' | 'low' | 'medium' | 'high';
+
+export interface HabitReminder {
+  id: string;
+  hour: number;
+  minute: number;
+  /** JS Date.getDay() convention: 0 = Sun, 1 = Mon .. 6 = Sat. */
+  days: number[];
+  enabled: boolean;
+  label?: string;
+}
+
+export interface HabitList {
+  id: string;
+  name: string;
+}
 
 export interface HabitDraft {
   name: string;
@@ -13,7 +33,21 @@ export interface HabitDraft {
   section: HabitSection;
   target: number;
   unit: string;
+  unitPlural?: string;
   weeklyDays: number[];
+  dayScheduleMode?: HabitDayScheduleMode;
+  daysPerWeek?: number;
+  color?: string | null;
+  goalType?: HabitGoalType;
+  goalPeriod?: HabitGoalPeriod;
+  customPeriodDays?: number;
+  description?: string;
+  listId?: string;
+  priority?: HabitPriority;
+  stepAmount?: number;
+  timerDefaultMode?: 'stopwatch' | 'countdown';
+  timerDefaultCountdownSeconds?: number;
+  reminders?: HabitReminder[];
 }
 
 export interface Habit {
@@ -21,12 +55,40 @@ export interface Habit {
   name: string;
   type: HabitType;
   section: HabitSection;
-  /** Target count or minutes per active day (0 for quit/weight habits). */
+  /** Target count or minutes per active period (0 for quit/weight habits). */
   target: number;
   /** Unit label shown beside progress (e.g., "time", "min", "trang", "ly"). */
   unit: string;
+  /** Optional plural unit label for custom units (e.g., "ounces"). */
+  unitPlural?: string;
   /** Days of week using JS Date.getDay() convention: 0 = Sun, 1 = Mon .. 6 = Sat. */
   weeklyDays: number[];
+  /** Schedule mode when goalPeriod === 'day'. */
+  dayScheduleMode?: HabitDayScheduleMode;
+  /** Target active days per week (1..7) when dayScheduleMode === 'daysPerWeek'. */
+  daysPerWeek?: number;
+  /** Optional custom accent color hex; null/undefined uses monochrome theme. */
+  color?: string | null;
+  /** Goal direction: positive ("at least"), negative ("at most"), or none. */
+  goalType?: HabitGoalType;
+  /** Goal evaluation window. */
+  goalPeriod?: HabitGoalPeriod;
+  /** Interval in days when goalPeriod === 'custom'. */
+  customPeriodDays?: number;
+  /** Optional description / motivation note. */
+  description?: string;
+  /** Optional custom list ID ('default' or custom list ID). */
+  listId?: string;
+  /** Optional priority flag. */
+  priority?: HabitPriority;
+  /** Increment added when tapping quick-action (+). Defaults to 1. */
+  stepAmount?: number;
+  /** Default timer tab when launching timer from this habit. */
+  timerDefaultMode?: 'stopwatch' | 'countdown';
+  /** Default countdown duration in seconds (defaults to 15 * 60). */
+  timerDefaultCountdownSeconds?: number;
+  /** Scheduled reminder alerts for this habit. */
+  reminders?: HabitReminder[];
   /** ISO timestamp when current abstinence streak started (quit habits only). */
   quitStartedAt: string | null;
   /** Optional due date (YYYY-MM-DD) for task items only; null means no deadline. */
@@ -69,6 +131,8 @@ export interface AppSettings {
   serverUrl: string;
   syncPin: string;
   autoSync: boolean;
+  /** User-created custom habit lists for grouping/filtering. */
+  customLists?: HabitList[];
 }
 
 export interface TimerLap {

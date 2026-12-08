@@ -9,6 +9,7 @@ import {
   getMonthCalendarGrid,
   getMonthDays,
   getQuitDayIntensity,
+  isHabitGoalSatisfied,
   isTargetHabit,
 } from '@/lib/date';
 import { useI18n } from '@/lib/i18n';
@@ -73,7 +74,7 @@ export function MonthlyHabitGrids({
             }
           } else if (isMeasure) {
             if (measures.get(dk) !== undefined) hitCount += 1;
-          } else if ((totals.get(dk) || 0) >= target) {
+          } else if (isHabitGoalSatisfied(habit, totals.get(dk) || 0)) {
             hitCount += 1;
           }
         }

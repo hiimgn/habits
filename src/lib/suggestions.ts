@@ -51,6 +51,14 @@ export function toHabitDraft(item: Suggestion, lang: Lang): HabitDraft {
     target: item.target,
     unit: item.unit[lang],
     weeklyDays: [...ALL_DAYS],
+    goalType: 'positive',
+    goalPeriod: 'day',
+    stepAmount: 1,
+    priority: 'none',
+    listId: 'default',
+    timerDefaultMode: 'stopwatch',
+    timerDefaultCountdownSeconds: 15 * 60,
+    reminders: [],
   };
 }
 
@@ -133,7 +141,7 @@ export const SUGGESTION_SECTIONS: SuggestionSection[] = [
     ],
   },
   {
-    id: 'health-connect',
+    id: 'health-manual',
     titleKey: 'catHealth',
     descKey: 'catHealthDesc',
     iconName: 'heart',
@@ -156,10 +164,10 @@ export const SUGGESTION_SECTIONS: SuggestionSection[] = [
     rows: [
       {
         items: [
-          makeSuggestion('Viết nhật ký', 'Journal', 'count', 'daily', 1, 'lần', 'times'),
-          makeSuggestion('Tự suy ngẫm', 'Self Reflection', 'count', 'daily', 1, 'lần', 'times'),
-          makeSuggestion('Khẳng định tích cực', 'Positive Affirmations', 'count', 'daily', 1, 'lần', 'times'),
-          makeSuggestion('Biết ơn 3 điều', '3 Gratitudes', 'count', 'daily', 1, 'lần', 'times'),
+          makeSuggestion('Viết nhật ký', 'Journal', 'journal', 'daily', 1, 'lần', 'times'),
+          makeSuggestion('Tự suy ngẫm', 'Self Reflection', 'journal', 'daily', 1, 'lần', 'times'),
+          makeSuggestion('Khẳng định tích cực', 'Positive Affirmations', 'journal', 'daily', 1, 'lần', 'times'),
+          makeSuggestion('Biết ơn 3 điều', '3 Gratitudes', 'journal', 'daily', 1, 'lần', 'times'),
         ],
       },
     ],

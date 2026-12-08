@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { Input } from '@/components/ui';
+import { TrackingTypePicker } from '@/components/TrackingTypePicker';
 import { useI18n } from '@/lib/i18n';
 import {
   SUGGESTION_SECTIONS,
@@ -20,12 +21,12 @@ import {
   type SuggestionSection,
 } from '@/lib/suggestions';
 import { cn, matchesSearch } from '@/lib/utils';
-import type { HabitDraft } from '@/types/habit';
+import type { HabitDraft, HabitType } from '@/types/habit';
 
 interface NewHabitPageProps {
   onBack: () => void;
   onPickSuggestion: (draft: HabitDraft) => void;
-  onCustomHabit: (prefillName?: string) => void;
+  onCustomHabit: (prefillName?: string, trackingType?: HabitType) => void;
 }
 
 function renderSectionIcon(name: SuggestionSection['iconName']) {
@@ -54,6 +55,9 @@ export function NewHabitPage({
   const { lang, t } = useI18n();
   const [searchMode, setSearchMode] = useState(false);
   const [query, setQuery] = useState('');
+  const [customStepOpen, setCustomStepOpen] = useState(false);
+  const [customPrefillName, setCustomPrefillName] = useState<string | undefined>(undefined);
+  const [customType, setCustomType] = useState<HabitType>('count');
 
   const allSuggestions = useMemo<Suggestion[]>(() => {
     const items: Suggestion[] = [];
@@ -147,7 +151,11 @@ export function NewHabitPage({
                 </p>
                 <button
                   type="button"
-                  onClick={() => onCustomHabit(query.trim())}
+                  onClick={() => {
+                    setCustomPrefillName(query.trim());
+                    setCustomType('count');
+                    setCustomStepOpen(true);
+                  }}
                   className="inline-flex items-center gap-2 h-10 px-5 rounded-full bg-[var(--pill-bg)] text-[var(--pill-fg)] text-sm font-semibold cursor-pointer active:scale-95 transition-transform"
                 >
                   {t('createCustomQueryBtn', { query: query.trim() })}
@@ -248,13 +256,29 @@ export function NewHabitPage({
 
         <button
           type="button"
-          onClick={() => onCustomHabit()}
+          onClick={() => {
+            setCustomPrefillName(undefined);
+            setCustomType('count');
+            setCustomStepOpen(true);
+          }}
           className="h-11 lg:h-10 lg:px-5 rounded-full bg-[var(--pill-bg)] text-[var(--pill-fg)] text-sm font-semibold flex items-center justify-between lg:justify-center lg:gap-2 px-4 cursor-pointer active:scale-[0.99] transition-all hover:opacity-90"
         >
           <span>{t('customHabitBtn')}</span>
           <ChevronRight className="w-4 h-4 shrink-0" />
         </button>
       </div>
+
+      <TrackingTypePicker
+        open={customStepOpen}
+        habitName={customPrefillName || ''}
+        selectedType={customType}
+        onSelectType={setCustomType}
+        onBack={() => setCustomStepOpen(false)}
+        onNext={() => {
+          setCustomStepOpen(false);
+          onCustomHabit(customPrefillName, customType);
+        }}
+      />
     </div>
   );
 }

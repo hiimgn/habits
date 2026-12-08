@@ -34,12 +34,14 @@ import {
   formatFullDate,
   formatMonthYear,
   formatQuitDuration,
+  getHabitPeriodTotal,
   getMondayWeekDays,
   getQuitDaysOnDate,
+  isHabitGoalSatisfied,
   parseDateKey,
 } from '@/lib/date';
 import { useI18n } from '@/lib/i18n';
-import { cn, matchesSearch } from '@/lib/utils';
+import { cn, createId, matchesSearch } from '@/lib/utils';
 import type {
   ActiveTimerState,
   AppSettings,
@@ -102,6 +104,8 @@ export function HabitsView({
   const [fabOpen, setFabOpen] = useState(false);
   const [desktopCreateOpen, setDesktopCreateOpen] = useState(false);
   const [homeFilter, setHomeFilter] = useState<HomeFilter>('today');
+  const [selectedListId, setSelectedListId] = useState<string>('all');
+  const [newListNameInput, setNewListNameInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
 
   const [listsCollapsed, setListsCollapsed] = useState(false);
@@ -219,6 +223,12 @@ export function HabitsView({
         );
 
   // Per-date habit state
+  const customLists = settings.customLists || [];
+  const activeCustomList =
+    selectedListId !== 'all'
+      ? customLists.find((l) => l.id === selectedListId) || null
+      : null;
+
   const nonTaskHabits = activeHabits.filter((h) => h.type !== 'task');
   const enriched = nonTaskHabits.map((habit) => {
     const totalsByDate = buildHabitTotalsByDate(entries, habit.id);
@@ -226,13 +236,13 @@ export function HabitsView({
     const quitResetDates = buildQuitResetDates(entries, habit.id);
     const measureByDate = buildMeasureByDate(entries, habit.id);
     const habitEntries = entries.filter((e) => !e.deletedAt && e.habitId === habit.id);
-    const currentValue = totalsByDate.get(selectedDateKey) || 0;
+    const periodTotal = getHabitPeriodTotal(habit, totalsByDate, selectedDateKey);
     const skipToday = skipByDate.get(selectedDateKey);
 
     const isCompleted =
       habit.type === 'mood' || habit.type === 'weight'
         ? measureByDate.has(selectedDateKey)
-        : habit.type !== 'quit' && currentValue >= Math.max(1, habit.target);
+        : habit.type !== 'quit' && isHabitGoalSatisfied(habit, periodTotal);
 
     const currentStreak = isFutureSelected
       ? 0
@@ -272,10 +282,16 @@ export function HabitsView({
     };
   });
 
+  const matchesListFilter = (habit: Habit) =>
+    !activeCustomList || (habit.listId || 'default') === activeCustomList.id;
+
   const filterAndSort = (section: 'daily' | 'other') => {
     if (homeFilter === 'tasks') return [];
     let list = enriched.filter(
-      (item) => item.habit.section === section && matchesSearch(item.habit.name, searchQuery),
+      (item) =>
+        item.habit.section === section &&
+        matchesListFilter(item.habit) &&
+        matchesSearch(item.habit.name, searchQuery),
     );
     if (settings.completedBehavior === 'hide') {
       list = list.filter((item) => !item.isCompleted && !item.skipToday);
@@ -295,7 +311,10 @@ export function HabitsView({
     homeFilter === 'tasks'
       ? []
       : enriched.filter(
-          (item) => item.habit.section === 'daily' && matchesSearch(item.habit.name, searchQuery),
+          (item) =>
+            item.habit.section === 'daily' &&
+            matchesListFilter(item.habit) &&
+            matchesSearch(item.habit.name, searchQuery),
         );
   const dailyTotalCount = allDailyInSection.length;
   const dailyCompletedCount = allDailyInSection.filter((item) => item.isCompleted).length;
@@ -303,7 +322,8 @@ export function HabitsView({
 
   const dailyList = filterAndSort('daily');
   const otherList = filterAndSort('other');
-  const hasActiveFilterOrSearch = homeFilter !== 'today' || searchQuery.trim().length > 0;
+  const hasActiveFilterOrSearch =
+    homeFilter !== 'today' || Boolean(activeCustomList) || searchQuery.trim().length > 0;
   const totalDisplayedCount = displayedTasks.length + dailyList.length + otherList.length;
 
   return (
@@ -799,6 +819,16 @@ export function HabitsView({
               <X className="w-3.5 h-3.5" />
             </button>
           ) : null}
+          {activeCustomList ? (
+            <button
+              type="button"
+              onClick={() => setSelectedListId('all')}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[var(--pill-bg)] text-[var(--pill-fg)] px-3.5 py-1 text-xs font-semibold cursor-pointer"
+            >
+              <span>{activeCustomList.name}</span>
+              <X className="w-3.5 h-3.5" />
+            </button>
+          ) : null}
           {searchQuery.trim() ? (
             <button
               type="button"
@@ -1100,13 +1130,14 @@ export function HabitsView({
                       ] as const
                     ).map((opt) => {
                       const Icon = opt.icon;
-                      const active = homeFilter === opt.id;
+                      const active = homeFilter === opt.id && selectedListId === 'all';
                       return (
                         <button
                           key={opt.id}
                           type="button"
                           onClick={() => {
                             setHomeFilter(opt.id);
+                            setSelectedListId('all');
                             setDrawerOpen(false);
                           }}
                           className={cn(
@@ -1124,6 +1155,39 @@ export function HabitsView({
                           </div>
                           <span className="text-xs text-[var(--text-muted)] tabular-nums pr-1">
                             {opt.count}
+                          </span>
+                        </button>
+                      );
+                    })}
+                    {customLists.map((list) => {
+                      const active = selectedListId === list.id;
+                      const count = nonTaskHabits.filter(
+                        (h) => (h.listId || 'default') === list.id,
+                      ).length;
+                      return (
+                        <button
+                          key={list.id}
+                          type="button"
+                          onClick={() => {
+                            setHomeFilter('habits');
+                            setSelectedListId(list.id);
+                            setDrawerOpen(false);
+                          }}
+                          className={cn(
+                            'w-full flex items-center justify-between gap-2.5 px-2.5 py-1.5 rounded-full text-sm transition-colors cursor-pointer',
+                            active
+                              ? 'bg-[var(--bg-surface-2)] text-[var(--text-primary)] font-semibold'
+                              : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-2)]/60 font-medium',
+                          )}
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <span className="w-8 h-8 rounded-full bg-[var(--bg-inset)] border border-[var(--border-subtle)] flex items-center justify-center shrink-0">
+                              <Rows3 className="w-4 h-4" />
+                            </span>
+                            <span className="truncate">{list.name}</span>
+                          </div>
+                          <span className="text-xs text-[var(--text-muted)] tabular-nums pr-1">
+                            {count}
                           </span>
                         </button>
                       );
@@ -1296,6 +1360,82 @@ export function HabitsView({
                 </button>
               ))}
             </div>
+          </div>
+
+          <div className="border-t border-[var(--border-subtle)] pt-3 space-y-2.5">
+            <div className="text-xs font-semibold text-[var(--text-secondary)]">
+              {t('customListsManageTitle')}
+            </div>
+            <form
+              className="flex items-center gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const trimmed = newListNameInput.trim();
+                if (!trimmed) return;
+                const nextList = { id: createId(), name: trimmed };
+                onUpdateSettings({ customLists: [...customLists, nextList] });
+                setNewListNameInput('');
+              }}
+            >
+              <Input
+                value={newListNameInput}
+                onChange={(e) => setNewListNameInput(e.target.value)}
+                placeholder={t('listNamePlaceholder')}
+                className="h-9 text-xs"
+              />
+              <button
+                type="submit"
+                className="h-9 px-4 rounded-full bg-[var(--pill-bg)] text-[var(--pill-fg)] text-xs font-semibold shrink-0 cursor-pointer hover:opacity-90"
+              >
+                {t('createListOption')}
+              </button>
+            </form>
+
+            {customLists.length === 0 ? (
+              <div className="text-xs text-[var(--text-muted)] py-1">
+                {t('customListsEmpty')}
+              </div>
+            ) : (
+              <div className="space-y-1.5">
+                {customLists.map((list) => {
+                  const active = selectedListId === list.id;
+                  return (
+                    <div
+                      key={list.id}
+                      className="flex items-center justify-between gap-2 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] pl-3.5 pr-1.5 py-1"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedListId(active ? 'all' : list.id);
+                          setHomeFilter(active ? 'today' : 'habits');
+                          setManageOpen(false);
+                        }}
+                        className={cn(
+                          'flex-1 text-left text-xs truncate cursor-pointer',
+                          active ? 'font-bold text-[var(--text-primary)]' : 'font-medium text-[var(--text-secondary)]',
+                        )}
+                      >
+                        {list.name}
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={t('delete')}
+                        onClick={() => {
+                          if (selectedListId === list.id) setSelectedListId('all');
+                          onUpdateSettings({
+                            customLists: customLists.filter((item) => item.id !== list.id),
+                          });
+                        }}
+                        className="w-7 h-7 rounded-full flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface)] cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
       </ModalSheet>

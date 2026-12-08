@@ -210,24 +210,101 @@ export function getMeasureIntensity(
   return 4;
 }
 
-/** True for habits tracked against a daily numeric target (count or timer). */
+/** True for habits tracked against a numeric target (count, timer, or journal). */
 export function isTargetHabit(habit: Habit): boolean {
-  return habit.type === 'count' || habit.type === 'timer';
+  return habit.type === 'count' || habit.type === 'timer' || habit.type === 'journal';
+}
+
+export function getHabitStepAmount(habit: Pick<Habit, 'type' | 'target' | 'stepAmount'>): number {
+  if (habit.stepAmount && habit.stepAmount > 0) {
+    return Math.round(habit.stepAmount);
+  }
+  return 1;
+}
+
+/** Return the [startDateKey, endDateKey] inclusive window containing dateKey for a habit's goalPeriod. */
+export function getHabitPeriodBounds(
+  habit: Pick<Habit, 'goalPeriod' | 'customPeriodDays' | 'createdAt'>,
+  dateKey: string,
+): { startKey: string; endKey: string; period: NonNullable<Habit['goalPeriod']> } {
+  const period = habit.goalPeriod || 'day';
+  if (period === 'week') {
+    const mon = getMondayKey(dateKey);
+    return { startKey: mon, endKey: addDays(mon, 6), period };
+  }
+  if (period === 'month') {
+    const dt = parseDateKey(dateKey);
+    const y = dt.getFullYear();
+    const m0 = dt.getMonth();
+    const lastDay = new Date(y, m0 + 1, 0).getDate();
+    const prefix = `${y}-${String(m0 + 1).padStart(2, '0')}`;
+    return { startKey: `${prefix}-01`, endKey: `${prefix}-${String(lastDay).padStart(2, '0')}`, period };
+  }
+  if (period === 'year') {
+    const y = dateKey.slice(0, 4);
+    return { startKey: `${y}-01-01`, endKey: `${y}-12-31`, period };
+  }
+  if (period === 'custom' && (habit.customPeriodDays || 1) > 1) {
+    const span = Math.max(2, Math.round(habit.customPeriodDays || 2));
+    const anchorKey = habit.createdAt ? formatDateKey(new Date(habit.createdAt)) : dateKey;
+    const diff = Math.round(
+      (parseDateKey(dateKey).getTime() - parseDateKey(anchorKey).getTime()) / 86400000,
+    );
+    const bucketIdx = Math.floor(diff / span);
+    const startKey = addDays(anchorKey, bucketIdx * span);
+    return { startKey, endKey: addDays(startKey, span - 1), period };
+  }
+  return { startKey: dateKey, endKey: dateKey, period: 'day' };
+}
+
+/** Sum logged progress inside the habit's goalPeriod containing dateKey. */
+export function getHabitPeriodTotal(
+  habit: Pick<Habit, 'goalPeriod' | 'customPeriodDays' | 'createdAt'>,
+  totalsByDate: Map<string, number>,
+  dateKey: string,
+): number {
+  const { startKey, endKey, period } = getHabitPeriodBounds(habit, dateKey);
+  if (period === 'day') {
+    return totalsByDate.get(dateKey) || 0;
+  }
+  let sum = 0;
+  for (const [dk, val] of totalsByDate.entries()) {
+    if (dk >= startKey && dk <= endKey) {
+      sum += val;
+    }
+  }
+  return sum;
+}
+
+/** Determine whether a numeric value satisfies a habit's goalType & target. */
+export function isHabitGoalSatisfied(
+  habit: Pick<Habit, 'type' | 'target' | 'goalType'>,
+  value: number,
+): boolean {
+  const goalType = habit.goalType || 'positive';
+  if (goalType === 'none') {
+    return value > 0;
+  }
+  if (goalType === 'negative') {
+    return value <= Math.max(0, habit.target);
+  }
+  return value >= Math.max(1, habit.target);
 }
 
 /**
  * General formula computing how many progress segments/dashes a habit displays
  * on its + button, detail progress box, and calendar tiles:
  * - Single-step habits (target <= 1, quit, mood, weight, task) -> 1 solid segment
- * - Count habits (target > 1) -> exact target when <= 12, otherwise clean divisor in [4..10]
+ * - Count/Journal habits (target > 1) -> exact target when <= 12, otherwise clean divisor in [4..10]
  * - Timer habits (target > 1) -> clean time chunking (e.g. 60m -> 4x15m, 90m -> 6x15m, 25m -> 5x5m)
  */
-export function getHabitSegmentCount(habit: Pick<Habit, 'type' | 'target'>): number {
-  if (habit.type !== 'count' && habit.type !== 'timer') return 1;
+export function getHabitSegmentCount(habit: Pick<Habit, 'type' | 'target' | 'goalType'>): number {
+  if (habit.type !== 'count' && habit.type !== 'timer' && habit.type !== 'journal') return 1;
+  if (habit.goalType === 'none') return 1;
   const target = Math.max(1, Math.round(habit.target || 1));
   if (target <= 1) return 1;
 
-  if (habit.type === 'count') {
+  if (habit.type === 'count' || habit.type === 'journal') {
     if (target <= 12) return target;
     for (const candidate of [6, 5, 8, 4, 10, 7, 9, 3, 12]) {
       if (target % candidate === 0) return candidate;
@@ -313,15 +390,14 @@ export interface StreakRun {
   isCurrent: boolean;
 }
 
-/** Return all consecutive streak runs (>= 1 completed day) respecting weeklyDays and skipByDate. */
+/** Return all consecutive streak runs (>= 1 completed day) respecting weeklyDays, goalType, goalPeriod, and skipByDate. */
 export function getHabitStreakRuns(
   habit: Habit,
   totalsByDate: Map<string, number>,
   todayKey: string,
   skipByDate?: Map<string, SkipMode>,
 ): StreakRun[] {
-  if (habit.type !== 'count' && habit.type !== 'timer') return [];
-  const target = Math.max(1, habit.target);
+  if (habit.type !== 'count' && habit.type !== 'timer' && habit.type !== 'journal') return [];
   const scheduled = new Set(habit.weeklyDays?.length ? habit.weeklyDays : [0, 1, 2, 3, 4, 5, 6]);
 
   let earliestKey = formatDateKey(new Date(habit.createdAt));
@@ -350,15 +426,31 @@ export function getHabitStreakRuns(
   };
 
   let scan = earliestKey;
+  const isPeriodBased = (habit.goalPeriod || 'day') !== 'day';
+  const isDaysPerWeek = !isPeriodBased && habit.dayScheduleMode === 'daysPerWeek';
+  const allowedWeekRest = isDaysPerWeek
+    ? Math.max(0, 7 - Math.max(1, Math.min(7, Math.round(habit.daysPerWeek || 7))))
+    : 0;
+  let activeWeekKey = '';
+  let activeWeekMisses = 0;
+
   for (let guard = 0; guard < 1800 && scan <= todayKey; guard += 1) {
     const dt = parseDateKey(scan);
-    const isScheduled = scheduled.has(dt.getDay());
-    const val = totalsByDate.get(scan) || 0;
+    const weekKey = getMondayKey(scan);
+    if (weekKey !== activeWeekKey) {
+      activeWeekKey = weekKey;
+      activeWeekMisses = 0;
+    }
+    const isScheduled = isDaysPerWeek ? true : scheduled.has(dt.getDay());
+    const val = isPeriodBased
+      ? getHabitPeriodTotal(habit, totalsByDate, scan)
+      : totalsByDate.get(scan) || 0;
+    const hit = isHabitGoalSatisfied(habit, val);
     const skip = skipByDate?.get(scan);
 
     if (skip === 'fail') {
       flushRun();
-    } else if (val >= target) {
+    } else if (hit) {
       if (running === 0) runStart = scan;
       runEnd = scan;
       running += 1;
@@ -366,6 +458,8 @@ export function getHabitStreakRuns(
       // Rest day or skip-preserve keeps the active streak alive.
     } else if (scan === todayKey) {
       // Today hasn't been completed yet, so don't close an unbroken streak from yesterday yet.
+    } else if (isDaysPerWeek && activeWeekMisses < allowedWeekRest) {
+      activeWeekMisses += 1;
     } else {
       flushRun();
     }
@@ -401,27 +495,50 @@ export function calculateHabitStreaks(
     return { currentStreak: currentDays, bestStreak: currentDays };
   }
 
-  const target = Math.max(1, habit.target);
   const scheduled = new Set(habit.weeklyDays?.length ? habit.weeklyDays : [0, 1, 2, 3, 4, 5, 6]);
+  const earliestKey = formatDateKey(new Date(habit.createdAt));
+  const isPeriodBased = (habit.goalPeriod || 'day') !== 'day';
+  const isDaysPerWeek = !isPeriodBased && habit.dayScheduleMode === 'daysPerWeek';
+  const allowedWeekRest = isDaysPerWeek
+    ? Math.max(0, 7 - Math.max(1, Math.min(7, Math.round(habit.daysPerWeek || 7))))
+    : 0;
 
   const todaySkip = skipByDate?.get(todayKey);
-  const todayTotal = totalsByDate.get(todayKey) || 0;
+  const todayVal = isPeriodBased
+    ? getHabitPeriodTotal(habit, totalsByDate, todayKey)
+    : totalsByDate.get(todayKey) || 0;
+  const todayHit = isHabitGoalSatisfied(habit, todayVal);
 
   let currentStreak = 0;
+  let activeWeekKey = '';
+  let activeWeekMisses = 0;
   if (todaySkip !== 'fail') {
-    let cursor = todayTotal >= target ? todayKey : addDays(todayKey, -1);
+    let cursor = todayHit ? todayKey : addDays(todayKey, -1);
     for (let guard = 0; guard < 1200; guard += 1) {
+      if (habit.goalType === 'negative' && cursor < earliestKey && !totalsByDate.has(cursor)) {
+        break;
+      }
       const dt = parseDateKey(cursor);
-      const isScheduled = scheduled.has(dt.getDay());
-      const val = totalsByDate.get(cursor) || 0;
+      const weekKey = getMondayKey(cursor);
+      if (weekKey !== activeWeekKey) {
+        activeWeekKey = weekKey;
+        activeWeekMisses = 0;
+      }
+      const isScheduled = isDaysPerWeek ? true : scheduled.has(dt.getDay());
+      const val = isPeriodBased
+        ? getHabitPeriodTotal(habit, totalsByDate, cursor)
+        : totalsByDate.get(cursor) || 0;
+      const hit = isHabitGoalSatisfied(habit, val);
       const skip = skipByDate?.get(cursor);
 
       if (skip === 'fail') {
         break;
-      } else if (val >= target) {
+      } else if (hit) {
         currentStreak += 1;
       } else if (skip === 'preserve' || !isScheduled) {
         // Preserved skip or rest day does not break streak.
+      } else if (isDaysPerWeek && activeWeekMisses < allowedWeekRest) {
+        activeWeekMisses += 1;
       } else {
         break;
       }

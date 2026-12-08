@@ -33,6 +33,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   serverUrl: '',
   syncPin: '',
   autoSync: true,
+  customLists: [],
 };
 
 const SETTINGS_META_KEY = 'app_settings_v1';

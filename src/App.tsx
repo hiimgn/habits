@@ -19,18 +19,15 @@ import { QuitResetModal } from '@/components/QuitResetModal';
 import { SettingsView } from '@/components/SettingsView';
 import { StatsView } from '@/components/StatsView';
 import { TaskFormModal } from '@/components/TaskFormModal';
-import {
-  TimerDrawer,
-  formatClock,
-  getTimerElapsedMs,
-  getTimerElapsedSeconds,
-} from '@/components/TimerDrawer';
+import { TimerDrawer, formatClock, getTimerElapsedMs, getTimerElapsedSeconds } from '@/components/TimerDrawer';
 import { TimerQuickModal } from '@/components/TimerQuickModal';
+import { Button, ModalSheet } from '@/components/ui';
 import {
   buildMeasureByDate,
   formatDateKey,
   formatFullDate,
   getEffectiveDateKey,
+  getHabitStepAmount,
   getLatestMeasureOnOrBefore,
   type SkipMode,
 } from '@/lib/date';
@@ -60,6 +57,8 @@ import type {
   Habit,
   HabitDraft,
   HabitEntry,
+  HabitList,
+  HabitType,
   NavTab,
   SyncStatusInfo,
 } from '@/types/habit';
@@ -90,6 +89,8 @@ export function App() {
   const [quitResetHabitId, setQuitResetHabitId] = useState<string | null>(null);
   const [moodHabitId, setMoodHabitId] = useState<string | null>(null);
   const [weightHabitId, setWeightHabitId] = useState<string | null>(null);
+  const [journalQuickHabitId, setJournalQuickHabitId] = useState<string | null>(null);
+  const [journalQuickNote, setJournalQuickNote] = useState('');
   const [measureModalDateKey, setMeasureModalDateKey] = useState(() =>
     getEffectiveDateKey(new Date(), DEFAULT_SETTINGS.dayRolloverHour),
   );
@@ -230,6 +231,14 @@ export function App() {
     }
   };
 
+  const handleCreateCustomList = async (name: string): Promise<HabitList> => {
+    const created: HabitList = { id: createId(), name: name.trim() };
+    await handleUpdateSettings({
+      customLists: [...(settings.customLists || []), created],
+    });
+    return created;
+  };
+
   const handleSaveHabit = async (values: HabitDraft, existingId?: string) => {
     const nowIso = new Date().toISOString();
     if (existingId) {
@@ -252,7 +261,21 @@ export function App() {
         section: values.section,
         target: values.target,
         unit: values.unit,
+        unitPlural: values.unitPlural,
         weeklyDays: values.weeklyDays,
+        dayScheduleMode: values.dayScheduleMode ?? 'everyDay',
+        daysPerWeek: values.daysPerWeek,
+        color: values.color ?? null,
+        goalType: values.goalType ?? 'positive',
+        goalPeriod: values.goalPeriod ?? 'day',
+        customPeriodDays: values.customPeriodDays,
+        description: values.description ?? '',
+        listId: values.listId ?? 'default',
+        priority: values.priority ?? 'none',
+        stepAmount: values.stepAmount ?? 1,
+        timerDefaultMode: values.timerDefaultMode ?? 'stopwatch',
+        timerDefaultCountdownSeconds: values.timerDefaultCountdownSeconds ?? 900,
+        reminders: values.reminders ?? [],
         quitStartedAt: values.type === 'quit' ? nowIso : null,
         sortOrder: maxOrder + 1,
         archived: false,
@@ -378,8 +401,15 @@ export function App() {
       (e) => !e.deletedAt && e.habitId === habit.id && e.dateKey === dateKey && e.kind === 'progress',
     );
     const currentTotal = dayEntries.reduce((s, e) => s + e.value, 0);
+    const stepAmt = getHabitStepAmount(habit);
 
-    if (habit.type === 'count' && habit.target <= 1) {
+    if (
+      habit.type === 'count' &&
+      habit.target <= 1 &&
+      stepAmt === 1 &&
+      (habit.goalType || 'positive') === 'positive' &&
+      (habit.goalPeriod || 'day') === 'day'
+    ) {
       if (currentTotal >= 1) {
         await db.entries.bulkPut(
           dayEntries.map((e) => ({ ...e, deletedAt: nowIso, updatedAt: nowIso })),
@@ -391,18 +421,22 @@ export function App() {
       return;
     }
 
-    if (habit.type === 'count') {
-      await addProgressEntry(habit, dateKey, 1);
+    if (habit.type === 'count' || habit.type === 'journal') {
+      await addProgressEntry(habit, dateKey, stepAmt);
       return;
     }
 
-    if (currentTotal >= Math.max(1, habit.target)) {
+    if (currentTotal >= Math.max(1, habit.target) && stepAmt === 1) {
       await db.entries.bulkPut(
         dayEntries.map((e) => ({ ...e, deletedAt: nowIso, updatedAt: nowIso })),
       );
       await reloadFromDb();
     } else {
-      await addProgressEntry(habit, dateKey, Math.min(30, Math.max(1, habit.target)));
+      await addProgressEntry(
+        habit,
+        dateKey,
+        stepAmt > 1 ? stepAmt : Math.min(30, Math.max(1, habit.target)),
+      );
     }
   };
 
@@ -423,6 +457,11 @@ export function App() {
 
     if (habit.type === 'count') {
       await toggleDayProgress(habit, selectedDateKey);
+      return;
+    }
+    if (habit.type === 'journal') {
+      setJournalQuickNote('');
+      setJournalQuickHabitId(habit.id);
       return;
     }
     if (habit.type === 'timer') {
@@ -550,17 +589,40 @@ export function App() {
 
   const handleAddNote = async (habitId: string, dateKey: string, note: string) => {
     const nowIso = new Date().toISOString();
-    await db.entries.put({
-      id: createId(),
-      habitId,
-      dateKey,
-      kind: 'note',
-      value: 0,
-      note,
-      occurredAt: nowIso,
-      updatedAt: nowIso,
-      deletedAt: null,
-    });
+    const targetHabit = habits.find((h) => h.id === habitId);
+    const trimmed = note.trim();
+    const itemsToPut: HabitEntry[] = [
+      {
+        id: createId(),
+        habitId,
+        dateKey,
+        kind: 'note',
+        value: 0,
+        note,
+        occurredAt: nowIso,
+        updatedAt: nowIso,
+        deletedAt: null,
+      },
+    ];
+    if (targetHabit?.type === 'journal' && trimmed) {
+      const unitLower = (targetHabit.unit || '').trim().toLowerCase();
+      const autoAmount =
+        unitLower === 'từ' || unitLower === 'word' || unitLower === 'words'
+          ? Math.max(1, trimmed.split(/\s+/).length)
+          : 1;
+      itemsToPut.push({
+        id: createId(),
+        habitId,
+        dateKey,
+        kind: 'progress',
+        value: autoAmount,
+        note: trimmed,
+        occurredAt: nowIso,
+        updatedAt: nowIso,
+        deletedAt: null,
+      });
+    }
+    await db.entries.bulkPut(itemsToPut);
     await reloadFromDb();
     showToast(t('toastSavedNote'));
   };
@@ -633,6 +695,7 @@ export function App() {
   const quitResetHabit = habits.find((h) => h.id === quitResetHabitId) || null;
   const moodHabit = habits.find((h) => h.id === moodHabitId) || null;
   const weightHabit = habits.find((h) => h.id === weightHabitId) || null;
+  const journalQuickHabit = habits.find((h) => h.id === journalQuickHabitId) || null;
 
   const moodCurrentValue = moodHabit
     ? buildMeasureByDate(entries, moodHabit.id).get(measureModalDateKey)
@@ -810,19 +873,81 @@ export function App() {
                   setEditingHabit(null);
                   setFormOpen(true);
                 }}
-                onCustomHabit={(prefillName) => {
-                  setFormInitial(
-                    prefillName
+                onCustomHabit={(prefillName?: string, trackingType?: HabitType) => {
+                  const chosenType = trackingType || 'count';
+                  const defaultDraft: HabitDraft =
+                    chosenType === 'timer'
                       ? {
-                          name: prefillName,
-                          type: 'count',
+                          name: prefillName || '',
+                          type: 'timer',
                           section: 'daily',
-                          target: 1,
-                          unit: settings.language === 'vi' ? 'lần' : 'times',
+                          target: 30,
+                          unit: settings.language === 'vi' ? 'phút' : 'minutes',
                           weeklyDays: [0, 1, 2, 3, 4, 5, 6],
+                          color: null,
+                          goalType: 'positive',
+                          goalPeriod: 'day',
+                          stepAmount: 1,
+                          priority: 'none',
+                          listId: 'default',
+                          timerDefaultMode: 'stopwatch',
+                          timerDefaultCountdownSeconds: 1800,
+                          reminders: [],
                         }
-                      : null,
-                  );
+                      : chosenType === 'quit'
+                        ? {
+                            name: prefillName || '',
+                            type: 'quit',
+                            section: 'daily',
+                            target: 0,
+                            unit: settings.language === 'vi' ? 'ngày' : 'days',
+                            weeklyDays: [0, 1, 2, 3, 4, 5, 6],
+                            color: null,
+                            goalType: 'positive',
+                            goalPeriod: 'day',
+                            stepAmount: 1,
+                            priority: 'none',
+                            listId: 'default',
+                            timerDefaultMode: 'stopwatch',
+                            timerDefaultCountdownSeconds: 900,
+                            reminders: [],
+                          }
+                        : chosenType === 'weight'
+                          ? {
+                              name: prefillName || '',
+                              type: 'weight',
+                              section: 'other',
+                              target: 0,
+                              unit: 'kg',
+                              weeklyDays: [0, 1, 2, 3, 4, 5, 6],
+                              color: null,
+                              goalType: 'positive',
+                              goalPeriod: 'day',
+                              stepAmount: 1,
+                              priority: 'none',
+                              listId: 'default',
+                              timerDefaultMode: 'stopwatch',
+                              timerDefaultCountdownSeconds: 900,
+                              reminders: [],
+                            }
+                          : {
+                              name: prefillName || '',
+                              type: chosenType,
+                              section: 'daily',
+                              target: 1,
+                              unit: settings.language === 'vi' ? 'lần' : 'times',
+                              weeklyDays: [0, 1, 2, 3, 4, 5, 6],
+                              color: null,
+                              goalType: 'positive',
+                              goalPeriod: 'day',
+                              stepAmount: 1,
+                              priority: 'none',
+                              listId: 'default',
+                              timerDefaultMode: 'stopwatch',
+                              timerDefaultCountdownSeconds: 900,
+                              reminders: [],
+                            };
+                  setFormInitial(defaultDraft);
                   setEditingHabit(null);
                   setFormOpen(true);
                 }}
@@ -853,8 +978,10 @@ export function App() {
                   if (!activeTimer || (!hasRunningOrPaused && activeTimer.habitId !== h.id)) {
                     handleUpdateTimer({
                       habitId: h.id,
-                      mode: 'stopwatch',
-                      targetSeconds: Math.max(1, h.target) * 60,
+                      mode: h.timerDefaultMode || 'stopwatch',
+                      targetSeconds:
+                        h.timerDefaultCountdownSeconds ??
+                        (h.type === 'timer' ? Math.max(1, h.target) * 60 : 15 * 60),
                       startedAtMs: null,
                       accumulatedSeconds: 0,
                       accumulatedMs: 0,
@@ -1000,6 +1127,8 @@ export function App() {
             open={formOpen}
             editingHabit={editingHabit}
             initialValues={formInitial}
+            customLists={settings.customLists || []}
+            onCreateCustomList={handleCreateCustomList}
             onClose={() => {
               setFormOpen(false);
               setEditingHabit(null);
@@ -1014,6 +1143,50 @@ export function App() {
             }}
             onDelete={handleDeleteHabit}
           />
+
+          <ModalSheet
+            open={Boolean(journalQuickHabit)}
+            onClose={() => setJournalQuickHabitId(null)}
+            title={journalQuickHabit ? journalQuickHabit.name : t('journalQuickLogTitle')}
+            subtitle={t('journalQuickLogTitle')}
+            maxWidthClass="max-w-md"
+          >
+            {journalQuickHabit ? (
+              <form
+                className="space-y-3"
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const trimmed = journalQuickNote.trim();
+                  if (!trimmed) return;
+                  await handleAddNote(journalQuickHabit.id, selectedDateKey, trimmed);
+                  setJournalQuickHabitId(null);
+                  setJournalQuickNote('');
+                }}
+              >
+                <textarea
+                  autoFocus
+                  rows={4}
+                  value={journalQuickNote}
+                  onChange={(e) => setJournalQuickNote(e.target.value)}
+                  placeholder={t('journalQuickLogPlaceholder')}
+                  className="w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--border-strong)] resize-none"
+                />
+                <div className="flex gap-2 pt-1">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    className="flex-1"
+                    onClick={() => setJournalQuickHabitId(null)}
+                  >
+                    {t('cancel')}
+                  </Button>
+                  <Button type="submit" variant="primary" className="flex-1">
+                    {t('saveNote')}
+                  </Button>
+                </div>
+              </form>
+            ) : null}
+          </ModalSheet>
 
           <TaskFormModal
             open={taskFormOpen}
@@ -1053,8 +1226,10 @@ export function App() {
               const now = Date.now();
               handleUpdateTimer({
                 habitId: h.id,
-                mode: 'stopwatch',
-                targetSeconds: Math.max(1, h.target) * 60,
+                mode: h.timerDefaultMode || 'stopwatch',
+                targetSeconds:
+                  h.timerDefaultCountdownSeconds ??
+                  (h.type === 'timer' ? Math.max(1, h.target) * 60 : 15 * 60),
                 startedAtMs: now,
                 accumulatedSeconds: 0,
                 accumulatedMs: 0,

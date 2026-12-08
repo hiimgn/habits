@@ -1,8 +1,22 @@
 import { useMemo } from 'react';
-import { Ban, Check, FastForward, Flame, Pause, Plus, RotateCw, Scale, Smile, X } from 'lucide-react';
+import {
+  Ban,
+  Check,
+  FastForward,
+  Flame,
+  NotebookPen,
+  Pause,
+  Plus,
+  RotateCw,
+  Scale,
+  Smile,
+  X,
+} from 'lucide-react';
 import { SegmentedProgressBorder, getIntensityBarStyle } from '@/components/ui';
+import { getAccentContrastText } from '@/lib/colors';
 import {
   formatDayMonth,
+  getHabitPeriodTotal,
   getHabitSegmentCount,
   getIntensityLevel,
   getLatestMeasureOnOrBefore,
@@ -10,11 +24,12 @@ import {
   getMonthCalendarGrid,
   getQuitDayIntensity,
   getYearWeekColumns,
+  isHabitGoalSatisfied,
   parseDateKey,
   type SkipMode,
   type WeekDayInfo,
 } from '@/lib/date';
-import { displayUnit, useI18n } from '@/lib/i18n';
+import { displayHabitUnit, useI18n } from '@/lib/i18n';
 import { getMoodLabel } from '@/lib/mood';
 import { cn } from '@/lib/utils';
 import type { Habit, HabitEntry, ViewMode } from '@/types/habit';
@@ -66,8 +81,10 @@ export function HabitCard({
   onQuickAction,
 }: HabitCardProps) {
   const { lang, t } = useI18n();
-  const currentValue = totalsByDate.get(selectedDateKey) || 0;
-  const target = Math.max(1, habit.target);
+  const goalType = habit.goalType || 'positive';
+  const goalPeriod = habit.goalPeriod || 'day';
+  const periodValue = getHabitPeriodTotal(habit, totalsByDate, selectedDateKey);
+  const target = goalType === 'negative' ? Math.max(0, habit.target) : Math.max(1, habit.target);
   const measureSelectedValue = measureByDate.get(selectedDateKey);
   const latestWeight =
     habit.type === 'weight'
@@ -77,10 +94,12 @@ export function HabitCard({
   const isCompleted =
     habit.type === 'mood' || habit.type === 'weight'
       ? measureSelectedValue !== undefined
-      : habit.type !== 'quit' && currentValue >= target;
+      : habit.type !== 'quit' && isHabitGoalSatisfied(habit, periodValue);
 
   const isTargetCompleted =
-    (habit.type === 'count' || habit.type === 'timer') && currentValue >= target;
+    (habit.type === 'count' || habit.type === 'timer' || habit.type === 'journal') &&
+    goalType === 'positive' &&
+    periodValue >= target;
 
   const isQuitDimmed = habit.type === 'quit' && selectedDateKey !== todayKey;
   const actionDimmed = isFuture || isQuitDimmed;
@@ -106,8 +125,49 @@ export function HabitCard({
     if (habit.type === 'mood' || habit.type === 'weight') {
       return getMeasureIntensity(habit.type, measureByDate.get(dateKey));
     }
-    return getIntensityLevel((totalsByDate.get(dateKey) || 0) / target);
+    const val = totalsByDate.get(dateKey) || 0;
+    if (goalType === 'none') {
+      return val > 0 ? 4 : 0;
+    }
+    if (goalType === 'negative') {
+      return val <= target ? 4 : 1;
+    }
+    return getIntensityLevel(val / Math.max(1, target));
   };
+
+  const pillColorStyle = habit.color
+    ? {
+        backgroundColor: habit.color,
+        color: getAccentContrastText(habit.color),
+      }
+    : undefined;
+
+  const unitLabel = displayHabitUnit(
+    habit.unit,
+    habit.unitPlural,
+    goalType === 'none' ? periodValue : habit.target,
+    lang,
+  );
+
+  const periodSuffix =
+    goalPeriod === 'week'
+      ? ` ${t('periodWeekSuffix')}`
+      : goalPeriod === 'month'
+        ? ` ${t('periodMonthSuffix')}`
+        : goalPeriod === 'year'
+          ? ` ${t('periodYearSuffix')}`
+          : goalPeriod === 'custom'
+            ? ` ${t('periodCustomSuffix', { n: habit.customPeriodDays || 2 })}`
+            : '';
+
+  const priorityLabel =
+    habit.priority === 'high'
+      ? t('priorityShortHigh')
+      : habit.priority === 'medium'
+        ? t('priorityShortMedium')
+        : habit.priority === 'low'
+          ? t('priorityShortLow')
+          : null;
 
   return (
     <div
@@ -132,8 +192,10 @@ export function HabitCard({
           )}
         >
           <span
+            style={pillColorStyle}
             className={cn(
-              'inline-flex items-center rounded-full bg-[var(--pill-bg)] text-[var(--pill-fg)] px-3.5 py-1.5 text-[13px] font-semibold leading-none tracking-[-0.01em] truncate max-w-[148px] sm:max-w-[230px] group-hover:opacity-90 transition-opacity',
+              'inline-flex items-center rounded-full px-3.5 py-1.5 text-[13px] font-semibold leading-none tracking-[-0.01em] truncate max-w-[148px] sm:max-w-[230px] group-hover:opacity-90 transition-opacity',
+              !pillColorStyle && 'bg-[var(--pill-bg)] text-[var(--pill-fg)]',
               isTargetCompleted && 'line-through',
             )}
           >
@@ -166,6 +228,9 @@ export function HabitCard({
               title={t('streakTooltip', { n: streak })}
               className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-inset)] border border-[var(--border-subtle)] px-2.5 py-1 text-[12px] font-semibold tabular-nums shrink-0"
             >
+              {habit.type === 'journal' ? (
+                <NotebookPen className="w-3 h-3 text-[var(--text-secondary)]" />
+              ) : null}
               <span className={streak > 0 ? 'text-[var(--text-primary)]' : 'text-[var(--text-muted)]'}>
                 {streak}
               </span>
@@ -177,6 +242,12 @@ export function HabitCard({
               />
             </span>
           )}
+
+          {priorityLabel ? (
+            <span className="hidden sm:inline-flex items-center rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-secondary)] shrink-0">
+              {priorityLabel}
+            </span>
+          ) : null}
         </button>
 
         <div className="flex items-center gap-2.5 shrink-0">
@@ -221,7 +292,11 @@ export function HabitCard({
                   isCompleted ? 'text-[var(--text-primary)]' : 'text-[var(--text-secondary)]',
                 )}
               >
-                {currentValue} / {habit.target} {displayUnit(habit.unit, lang)}
+                {goalType === 'none'
+                  ? `${periodValue} ${unitLabel}`
+                  : goalType === 'negative'
+                    ? `${periodValue} / ${habit.target} ${unitLabel}${periodSuffix}`
+                    : `${periodValue} / ${habit.target} ${unitLabel}${periodSuffix}`}
               </span>
               {skipMode && !isCompleted ? (
                 <div className="text-[10px] font-medium text-[var(--text-muted)] leading-none mt-0.5">
@@ -241,7 +316,18 @@ export function HabitCard({
                   : 0
                 : habit.type === 'quit'
                   ? 0
-                  : Math.min(1, Math.max(0, currentValue / target));
+                  : goalType === 'none'
+                    ? periodValue > 0
+                      ? 1
+                      : 0
+                    : target === 0
+                      ? periodValue === 0
+                        ? 1
+                        : 1
+                      : Math.min(1, Math.max(0, periodValue / Math.max(1, target)));
+
+            const showCheckStyle =
+              goalType === 'negative' ? false : isCompleted;
 
             return (
               <button
@@ -259,11 +345,14 @@ export function HabitCard({
                     'bg-[var(--pill-bg)] text-[var(--pill-fg)] animate-pulse',
                   habit.type === 'timer' &&
                     !isTimerRunningHere &&
-                    (isCompleted
+                    (showCheckStyle
                       ? 'bg-[var(--pill-bg)] text-[var(--pill-fg)]'
                       : 'bg-transparent text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)]'),
-                  (habit.type === 'count' || habit.type === 'mood' || habit.type === 'weight') &&
-                    (isCompleted
+                  (habit.type === 'count' ||
+                    habit.type === 'journal' ||
+                    habit.type === 'mood' ||
+                    habit.type === 'weight') &&
+                    (showCheckStyle
                       ? 'bg-[var(--pill-bg)] text-[var(--pill-fg)]'
                       : 'bg-[var(--bg-surface-2)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-elevated)]'),
                   habit.type === 'quit' &&
@@ -278,7 +367,9 @@ export function HabitCard({
                     segments={segments}
                     ratio={progressRatio}
                     trackColor={segments > 1 ? 'var(--border-strong)' : 'var(--border-subtle)'}
-                    progressColor={isCompleted ? 'var(--pill-bg)' : 'var(--text-primary)'}
+                    progressColor={
+                      habit.color || (showCheckStyle ? 'var(--pill-bg)' : 'var(--text-primary)')
+                    }
                     trackOpacity={segments > 1 ? 0.65 : 1}
                     hideTrackWhenComplete
                   />
@@ -296,12 +387,14 @@ export function HabitCard({
                   )
                 ) : isTimerRunningHere ? (
                   <Pause className="w-4 h-4 fill-current relative z-10" />
-                ) : isCompleted ? (
+                ) : showCheckStyle ? (
                   <Check className="w-5 h-5 stroke-[2.5] relative z-10" />
                 ) : skipMode === 'preserve' ? (
                   <FastForward className="w-4 h-4 relative z-10 text-[var(--text-secondary)]" />
                 ) : skipMode === 'fail' ? (
                   <X className="w-4 h-4 relative z-10 text-[var(--text-muted)]" />
+                ) : habit.type === 'journal' ? (
+                  <NotebookPen className="w-4 h-4 relative z-10" />
                 ) : (
                   <Plus className="w-5 h-5 relative z-10" />
                 )}

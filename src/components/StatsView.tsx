@@ -26,10 +26,11 @@ import {
   getQuitDayIntensity,
   getWeekdayHeaders,
   getYearWeekColumns,
+  isHabitGoalSatisfied,
   isTargetHabit,
   parseDateKey,
 } from '@/lib/date';
-import { displayUnit, useI18n } from '@/lib/i18n';
+import { displayHabitUnit, useI18n } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import type { Habit, HabitEntry } from '@/types/habit';
 
@@ -128,7 +129,18 @@ export function StatsView({
     }
     const target = Math.max(1, habit.target);
     const val = totals.get(dateKey) || 0;
-    return { level: getIntensityLevel(val / target), hit: val >= target };
+    const hit = isHabitGoalSatisfied(habit, val);
+    const level =
+      habit.goalType === 'none'
+        ? val > 0
+          ? 4
+          : 0
+        : habit.goalType === 'negative'
+          ? hit
+            ? 4
+            : 1
+          : getIntensityLevel(val / target);
+    return { level, hit };
   };
 
   // Weekly groups
@@ -469,10 +481,15 @@ export function StatsView({
                     <CircleCheck className="w-3.5 h-3.5 shrink-0 text-[var(--text-secondary)]" />
                     <span className="text-[12px] font-semibold truncate">
                       {item.habit.name}
-                      {isTargetHabit(item.habit)
+                      {isTargetHabit(item.habit) && item.habit.goalType !== 'none'
                         ? ` - ${t('perDaySuffix', {
                             target: item.habit.target,
-                            unit: displayUnit(item.habit.unit, lang),
+                            unit: displayHabitUnit(
+                              item.habit.unit,
+                              item.habit.unitPlural,
+                              item.habit.target,
+                              lang,
+                            ),
                           })}`
                         : ''}
                     </span>

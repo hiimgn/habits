@@ -8,9 +8,9 @@ import {
   Flag,
   Flame,
   Hash,
-  HelpCircle,
   Minus,
   MoreHorizontal,
+  NotebookPen,
   Pencil,
   Plus,
   RotateCw,
@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import {
   Button,
+  HelpBubble,
   Input,
   ModalSheet,
   SegmentedProgressBorder,
@@ -44,7 +45,9 @@ import {
   formatMonthYear,
   formatQuitDuration,
   formatWeekRange,
+  getHabitPeriodTotal,
   getHabitSegmentCount,
+  getHabitStepAmount,
   getHabitStreakRuns,
   getLatestMeasureOnOrBefore,
   getMondayKey,
@@ -53,11 +56,12 @@ import {
   getQuitDayIntensity,
   getQuitDaysOnDate,
   getWeekdayHeaders,
+  isHabitGoalSatisfied,
   isTargetHabit,
   parseDateKey,
   type SkipMode,
 } from '@/lib/date';
-import { displayUnit, useI18n, type Lang } from '@/lib/i18n';
+import { displayHabitUnit, useI18n, type Lang } from '@/lib/i18n';
 import { getMoodLabel } from '@/lib/mood';
 import { cn } from '@/lib/utils';
 import type { Habit, HabitEntry } from '@/types/habit';
@@ -231,7 +235,6 @@ export function HabitDetailSheet({
   const [statsAnchorKey, setStatsAnchorKey] = useState(safeInitialDate);
   const [statsAvgUnit, setStatsAvgUnit] = useState<AvgGranularity>('week');
   const [selectedBarIdx, setSelectedBarIdx] = useState<number | null>(null);
-  const [recordsHelpOpen, setRecordsHelpOpen] = useState(false);
   const [allStreaksOpen, setAllStreaksOpen] = useState(false);
 
   useEffect(() => {
@@ -246,7 +249,6 @@ export function HabitDetailSheet({
     setStatsAnchorKey(clamped);
     setStatsAvgUnit('week');
     setSelectedBarIdx(null);
-    setRecordsHelpOpen(false);
     setAllStreaksOpen(false);
     setMenuOpen(false);
     setConfirmDeleteHabit(false);
@@ -337,7 +339,7 @@ export function HabitDetailSheet({
     let periodTotalLabel = t('statsTotalMonth');
     let periodAvgLabel = t('statsAvgMonth');
     let periodAvgSub = '';
-    let periodTotalSub = displayUnit(habit.unit, lang);
+    let periodTotalSub = displayHabitUnit(habit.unit, habit.unitPlural, 2, lang);
 
     if (isQuitType) {
       periodTotalSub = t('daysUnit');
@@ -644,7 +646,9 @@ export function HabitDetailSheet({
     }
 
     if (!isMeasureType) {
-      const avgUnitName = isQuitType ? t('daysUnit') : displayUnit(habit.unit, lang);
+      const avgUnitName = isQuitType
+        ? t('daysUnit')
+        : displayHabitUnit(habit.unit, habit.unitPlural, 2, lang);
       if (activeAvgUnit === 'month') {
         periodAvg = periodTotal / Math.max(1, elapsedSpanMonths);
         periodAvgSub = t('statsUnitPerMonth', { unit: avgUnitName });
@@ -893,7 +897,9 @@ export function HabitDetailSheet({
 
   const isMeasure = habit.type === 'mood' || habit.type === 'weight';
   const targetBased = isTargetHabit(habit);
-  const unit = displayUnit(habit.unit, lang);
+  const goalType = habit.goalType || 'positive';
+  const goalPeriod = habit.goalPeriod || 'day';
+  const unit = displayHabitUnit(habit.unit, habit.unitPlural, habit.target, lang);
   const recordUnit =
     habit.type === 'quit'
       ? t('daysUnit')
@@ -902,11 +908,13 @@ export function HabitDetailSheet({
           ? 'lần'
           : 'logs'
         : unit;
-  const target = Math.max(1, habit.target);
+  const target = goalType === 'negative' ? Math.max(0, habit.target) : Math.max(1, habit.target);
   const isTimer = habit.type === 'timer';
-  const step = isTimer ? (target >= 30 ? 15 : target >= 10 ? 5 : 1) : 1;
+  const customStep = getHabitStepAmount(habit);
+  const step = isTimer && customStep <= 1 ? (target >= 30 ? 15 : target >= 10 ? 5 : 1) : customStep;
 
   const currentValue = totalsByDate.get(selectedDateKey) || 0;
+  const periodValue = getHabitPeriodTotal(habit, totalsByDate, selectedDateKey);
   const selectedDaySkip = skipByDate.get(selectedDateKey);
   const selectedMeasureVal = measureByDate.get(selectedDateKey);
   const latestWeightOnDay =
@@ -916,7 +924,7 @@ export function HabitDetailSheet({
 
   const isCompletedOnSelected = isMeasure
     ? selectedMeasureVal !== undefined
-    : habit.type !== 'quit' && currentValue >= target;
+    : habit.type !== 'quit' && isHabitGoalSatisfied(habit, periodValue);
 
   const progressRatio = isMeasure
     ? isCompletedOnSelected
@@ -924,8 +932,23 @@ export function HabitDetailSheet({
       : 0
     : habit.type === 'quit'
       ? 0
-      : Math.min(1, Math.max(0, currentValue / target));
+      : goalType === 'none'
+        ? periodValue > 0
+          ? 1
+          : 0
+        : Math.min(1, Math.max(0, periodValue / Math.max(1, target)));
   const progressPercent = Math.round(progressRatio * 1000) / 10;
+
+  const periodSuffix =
+    goalPeriod === 'week'
+      ? ` ${t('periodWeekSuffix')}`
+      : goalPeriod === 'month'
+        ? ` ${t('periodMonthSuffix')}`
+        : goalPeriod === 'year'
+          ? ` ${t('periodYearSuffix')}`
+          : goalPeriod === 'custom'
+            ? ` ${t('periodCustomSuffix', { n: habit.customPeriodDays || 2 })}`
+            : '';
 
   const { currentStreak, bestStreak } = calculateHabitStreaks(
     habit,
@@ -1042,9 +1065,16 @@ export function HabitDetailSheet({
           <ChevronLeft className="w-5 h-5 lg:w-4 lg:h-4" />
         </button>
 
-        <h1 className="text-[17px] lg:text-xl font-semibold tracking-[-0.01em] truncate text-center px-2">
-          {habit.name}
-        </h1>
+        <div className="min-w-0 text-center px-2">
+          <h1 className="text-[17px] lg:text-xl font-semibold tracking-[-0.01em] truncate">
+            {habit.name}
+          </h1>
+          {habit.description?.trim() ? (
+            <p className="text-[11px] text-[var(--text-secondary)] truncate mt-0.5">
+              {habit.description.trim()}
+            </p>
+          ) : null}
+        </div>
 
         <div className="relative flex items-center rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] p-0.5 shrink-0">
           <button
@@ -1199,7 +1229,13 @@ export function HabitDetailSheet({
                     const mVal = measureByDate.get(cell.dateKey);
                     cellRatio = mVal !== undefined ? (habit.type === 'mood' ? mVal / 5 : 1) : 0;
                   } else {
-                    cellRatio = Math.min(1, (totalsByDate.get(cell.dateKey) || 0) / target);
+                    const dv = totalsByDate.get(cell.dateKey) || 0;
+                    cellRatio =
+                      goalType === 'none'
+                        ? dv > 0
+                          ? 1
+                          : 0
+                        : Math.min(1, dv / Math.max(1, target));
                   }
                 }
                 const hasAnyProgress = cellRatio > 0;
@@ -1300,6 +1336,9 @@ export function HabitDetailSheet({
                 <Scale className="w-4 h-4 text-[var(--text-secondary)]" />
               ) : (
                 <>
+                  {habit.type === 'journal' ? (
+                    <NotebookPen className="w-3.5 h-3.5 text-[var(--text-secondary)]" />
+                  ) : null}
                   <span
                     className={
                       currentStreak > 0 ? 'text-[var(--text-primary)]' : 'text-[var(--text-muted)]'
@@ -1396,15 +1435,19 @@ export function HabitDetailSheet({
                   segments={segmentCount}
                   ratio={progressRatio}
                   trackColor="var(--border-strong)"
-                  progressColor="var(--text-primary)"
+                  progressColor={habit.color || 'var(--text-primary)'}
                   trackOpacity={segmentCount > 1 ? 0.45 : 0.35}
                 />
 
                 <div className="relative z-10 text-xl font-bold tabular-nums leading-tight">
-                  {currentValue} {unit}
+                  {goalPeriod !== 'day' ? periodValue : currentValue} {unit}
                 </div>
                 <div className="relative z-10 text-xs text-[var(--text-secondary)] mt-1.5 tabular-nums">
-                  {t('detailTargetLine', { target: habit.target, unit })}
+                  {goalType === 'none'
+                    ? t('goalNoTargetLabel')
+                    : goalType === 'negative'
+                      ? `${t('goalAtMost')}: ${habit.target} ${unit}${periodSuffix}`
+                      : `${t('detailTargetLine', { target: habit.target, unit })}${periodSuffix}`}
                 </div>
                 {selectedDaySkip && currentValue < target ? (
                   <div className="relative z-10 text-[10px] font-medium text-[var(--text-muted)] mt-1.5 px-2 py-0.5 rounded-md bg-[var(--bg-surface-2)] border border-[var(--border-subtle)]">
@@ -1814,21 +1857,12 @@ export function HabitDetailSheet({
               <h2 className="text-[15px] font-semibold text-[var(--text-primary)]">
                 {t('statsRecordsTitle')}
               </h2>
-              <button
-                type="button"
-                onClick={() => setRecordsHelpOpen((v) => !v)}
-                aria-label={t('statsRecordsTitle')}
-                className="w-5 h-5 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-              >
-                <HelpCircle className="w-3.5 h-3.5" />
-              </button>
+              <HelpBubble
+                variant="pill"
+                helpText={t('statsRecordsHelp')}
+                ariaLabel={t('statsRecordsTitle')}
+              />
             </div>
-
-            {recordsHelpOpen ? (
-              <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-4 py-2.5 text-xs text-[var(--text-secondary)] text-center lg:text-left leading-relaxed">
-                {t('statsRecordsHelp')}
-              </div>
-            ) : null}
 
             {/* Longest Streak + View All Streaks */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
