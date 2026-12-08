@@ -148,6 +148,7 @@ const EN_FULL_WEEKDAYS = [
 function formatEntryDateTime(entry: HabitEntry): string {
   const [y, m, d] = entry.dateKey.split('-');
   const datePart = y && m && d ? `${d}/${m}/${y}` : entry.dateKey;
+  if (entry.hasTime === false) return datePart;
   const dt = new Date(entry.occurredAt);
   if (Number.isNaN(dt.getTime())) return datePart;
   const hh = String(dt.getHours()).padStart(2, '0');

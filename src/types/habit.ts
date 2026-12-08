@@ -51,6 +51,8 @@ export interface HabitEntry {
   note: string;
   /** Previous quit start timestamp stored when a quit habit is reset. */
   previousQuitStart?: string | null;
+  /** False when logged without a specific clock time (date-only entry). */
+  hasTime?: boolean;
   occurredAt: string;
   updatedAt: string;
   deletedAt: string | null;
@@ -69,12 +71,28 @@ export interface AppSettings {
   autoSync: boolean;
 }
 
+export interface TimerLap {
+  id: string;
+  lapNumber: number;
+  cumulativeMs: number;
+  splitMs: number;
+}
+
+export interface TimerEvent {
+  id: string;
+  kind: 'start' | 'lap' | 'pause' | 'resume';
+  atMs: number;
+}
+
 export interface ActiveTimerState {
   habitId: string;
   mode: 'stopwatch' | 'countdown';
   targetSeconds: number;
   startedAtMs: number | null;
   accumulatedSeconds: number;
+  accumulatedMs?: number;
+  laps?: TimerLap[];
+  events?: TimerEvent[];
 }
 
 export interface SyncStatusInfo {

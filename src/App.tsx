@@ -19,7 +19,12 @@ import { QuitResetModal } from '@/components/QuitResetModal';
 import { SettingsView } from '@/components/SettingsView';
 import { StatsView } from '@/components/StatsView';
 import { TaskFormModal } from '@/components/TaskFormModal';
-import { TimerDrawer } from '@/components/TimerDrawer';
+import {
+  TimerDrawer,
+  formatClock,
+  getTimerElapsedMs,
+  getTimerElapsedSeconds,
+} from '@/components/TimerDrawer';
 import { TimerQuickModal } from '@/components/TimerQuickModal';
 import {
   buildMeasureByDate,
@@ -340,6 +345,7 @@ export function App() {
     dateKey: string,
     value: number,
     note = '',
+    opts?: { occurredAt?: string; hasTime?: boolean },
   ) => {
     const nowIso = new Date().toISOString();
     const entry: HabitEntry = {
@@ -349,7 +355,8 @@ export function App() {
       kind: 'progress',
       value,
       note,
-      occurredAt: nowIso,
+      hasTime: opts?.hasTime,
+      occurredAt: opts?.occurredAt ?? nowIso,
       updatedAt: nowIso,
       deletedAt: null,
     };
@@ -646,6 +653,23 @@ export function App() {
         .reduce((s, e) => s + e.value, 0)
     : 0;
 
+  const activeTimerElapsedMs = getTimerElapsedMs(activeTimer, nowMs);
+  const activeTimerElapsedSec = getTimerElapsedSeconds(activeTimer, nowMs);
+  const showLiveTimerBanner =
+    !timerDrawerOpen &&
+    Boolean(activeTimer) &&
+    (Boolean(activeTimer?.startedAtMs) || activeTimerElapsedMs > 0);
+  const activeTimerHabit = activeTimer?.habitId
+    ? habits.find((h) => h.id === activeTimer.habitId) || null
+    : null;
+  const bannerDisplayClock = activeTimer
+    ? formatClock(
+        activeTimer.mode === 'countdown'
+          ? Math.max(0, activeTimer.targetSeconds - activeTimerElapsedSec)
+          : activeTimerElapsedSec,
+      )
+    : '00:00';
+
   return (
     <I18nContext.Provider value={{ lang: settings.language, t }}>
       {!ready ? (
@@ -746,8 +770,38 @@ export function App() {
             </div>
           </aside>
 
-          {/* Main Content Container */}
-          <main className="flex-1 w-full max-w-md lg:max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 pt-1 lg:py-5">
+          {/* Right Column: Live Timer Banner + Main Content Container */}
+          <div className="flex-1 min-w-0 flex flex-col">
+            {showLiveTimerBanner ? (
+              <div className="sticky top-0 z-30 w-full bg-[var(--bg-app)]/95 backdrop-blur-md border-b border-[var(--border-subtle)] py-1.5 px-3 flex justify-center">
+                <button
+                  type="button"
+                  onClick={() => setTimerDrawerOpen(true)}
+                  className="rounded-full bg-[var(--pill-bg)] text-[var(--pill-fg)] px-4 py-1 text-xs font-semibold inline-flex items-center gap-2 shadow-sm hover:opacity-90 active:scale-[0.98] transition-all cursor-pointer tabular-nums"
+                >
+                  <span
+                    className={cn(
+                      'w-2 h-2 rounded-full bg-[var(--pill-fg)]',
+                      activeTimer?.startedAtMs ? 'animate-pulse' : 'opacity-50',
+                    )}
+                  />
+                  <span>
+                    {activeTimerHabit
+                      ? t('timerBannerLabel', {
+                          name: activeTimerHabit.name,
+                          clock: bannerDisplayClock,
+                        })
+                      : t('timerBannerUnnamed', { clock: bannerDisplayClock })}
+                  </span>
+                  {!activeTimer?.startedAtMs ? (
+                    <span className="opacity-75 font-medium">· {t('timerBannerPaused')}</span>
+                  ) : null}
+                </button>
+              </div>
+            ) : null}
+
+            {/* Main Content Container */}
+            <main className="flex-1 w-full max-w-md lg:max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 pt-1 lg:py-5">
             {newHabitOpen ? (
               <NewHabitPage
                 onBack={() => setNewHabitOpen(false)}
@@ -794,13 +848,18 @@ export function App() {
                 onAddNote={(h, dk, note) => handleAddNote(h.id, dk, note)}
                 onSkipDay={handleSkipDay}
                 onOpenTimer={(h) => {
-                  if (!activeTimer || activeTimer.habitId !== h.id) {
+                  const hasRunningOrPaused =
+                    Boolean(activeTimer?.startedAtMs) || getTimerElapsedMs(activeTimer, nowMs) > 0;
+                  if (!activeTimer || (!hasRunningOrPaused && activeTimer.habitId !== h.id)) {
                     handleUpdateTimer({
                       habitId: h.id,
                       mode: 'stopwatch',
                       targetSeconds: Math.max(1, h.target) * 60,
                       startedAtMs: null,
                       accumulatedSeconds: 0,
+                      accumulatedMs: 0,
+                      laps: [],
+                      events: [],
                     });
                   }
                   setTimerDrawerOpen(true);
@@ -898,6 +957,7 @@ export function App() {
               />
             )}
           </main>
+          </div>
 
           {/* Mobile Bottom 4-Icon Navigation Bar */}
           <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 border-t border-[var(--border-subtle)]/70 bg-[var(--bg-app)]/95 backdrop-blur-md">
@@ -990,12 +1050,16 @@ export function App() {
             onClose={() => setTimerQuickHabitId(null)}
             onLogMinutes={(h, mins, note) => addProgressEntry(h, selectedDateKey, mins, note)}
             onStartTimer={(h) => {
+              const now = Date.now();
               handleUpdateTimer({
                 habitId: h.id,
                 mode: 'stopwatch',
                 targetSeconds: Math.max(1, h.target) * 60,
-                startedAtMs: Date.now(),
+                startedAtMs: now,
                 accumulatedSeconds: 0,
+                accumulatedMs: 0,
+                laps: [],
+                events: [{ id: createId(), kind: 'start', atMs: now }],
               });
               setTimerDrawerOpen(true);
             }}
@@ -1012,15 +1076,33 @@ export function App() {
             open={timerDrawerOpen}
             habits={habits}
             timer={activeTimer}
+            todayKey={todayKey}
             onClose={() => setTimerDrawerOpen(false)}
             onUpdateTimer={handleUpdateTimer}
-            onCommitMinutes={async (habitId, mins, note) => {
+            onCommitActivity={async ({
+              habitId,
+              value,
+              dateKey,
+              includeTime,
+              hour,
+              minute,
+              note,
+            }) => {
               const h = habits.find((item) => item.id === habitId);
               if (!h) return;
-              await addProgressEntry(h, todayKey, mins, note);
+              const [y, m, d] = dateKey.split('-').map(Number);
+              const dt = includeTime
+                ? new Date(y, (m || 1) - 1, d || 1, hour, minute, 0, 0)
+                : new Date(y, (m || 1) - 1, d || 1, 12, 0, 0, 0);
+              await addProgressEntry(h, dateKey, value, note, {
+                occurredAt: dt.toISOString(),
+                hasTime: includeTime,
+              });
+              setSelectedDateKey(dateKey);
+              setDetailHabitId(h.id);
               showToast(
                 t('toastTimerCommitted', {
-                  mins,
+                  mins: value,
                   unit: displayUnit(h.unit, settings.language),
                   name: h.name,
                 }),
