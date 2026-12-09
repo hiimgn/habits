@@ -244,8 +244,12 @@ export function AppSheet({
             dispatchBackPress();
           }}
           onPointerDown={(e) => {
-            const listboxOpen = Boolean(document.querySelector('[role="listbox"][data-state="open"]'));
-            backdropDownRef.current = !listboxOpen && e.target === e.currentTarget;
+            const floatingOpen = Boolean(
+              document.querySelector(
+                '[role="listbox"][data-state="open"], [data-radix-popper-content-wrapper]',
+              ),
+            );
+            backdropDownRef.current = !floatingOpen && e.target === e.currentTarget;
           }}
           onClick={(e) => {
             const shouldDismiss = backdropDownRef.current && e.target === e.currentTarget;
@@ -282,7 +286,7 @@ export function AppSheet({
                   >
                     {!centered && !hideHandle ? <DrawerHandle className="sm:hidden" /> : null}
 
-                    <DrawerHeader className="relative shrink-0 pt-4 sm:pt-5 pb-2">
+                    <DrawerHeader className="relative shrink-0 pt-3.5 sm:pt-4 pb-1.5">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0 flex-1 text-left">
                           <DrawerTitle className="truncate">{effectiveTitle}</DrawerTitle>
@@ -317,25 +321,25 @@ export function AppSheet({
 
                     <div
                       className={cn(
-                        'flex-1 min-h-0 overflow-y-auto px-5 sm:px-6 pt-2',
+                        'flex-1 min-h-0 overflow-y-auto px-4 sm:px-5 pt-1.5',
                         hasPinnedPill
-                          ? 'pb-[calc(5.25rem+env(safe-area-inset-bottom))]'
+                          ? 'pb-[calc(4.75rem+env(safe-area-inset-bottom))]'
                           : hasFooter
-                            ? 'pb-3'
-                            : 'pb-[max(1.5rem,env(safe-area-inset-bottom))]',
+                            ? 'pb-2.5'
+                            : 'pb-[max(1.25rem,env(safe-area-inset-bottom))]',
                         contentClassName,
                       )}
                     >
                       <div
                         key={isMultiStep ? activeStep?.id ?? clampedStep : 'single'}
-                        className={cn('space-y-4', stepAnimClass)}
+                        className={cn('space-y-3.5', stepAnimClass)}
                       >
                         {children}
                       </div>
                     </div>
 
                     {hasPinnedPill && effectivePrimaryAction ? (
-                      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 px-5 sm:px-6 pt-7 pb-[max(1rem,env(safe-area-inset-bottom))] bg-gradient-to-t from-[var(--bg-surface)] via-[var(--bg-surface)]/92 to-transparent">
+                      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 px-4 sm:px-5 pt-5 pb-[max(0.875rem,env(safe-area-inset-bottom))] bg-gradient-to-t from-[var(--bg-surface)] via-[var(--bg-surface)]/92 to-transparent">
                         <button
                           type="button"
                           onClick={effectivePrimaryAction.onClick}
@@ -351,7 +355,7 @@ export function AppSheet({
                         </button>
                       </div>
                     ) : footer ? (
-                      <div className="shrink-0 px-5 sm:px-6 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] flex flex-col gap-2">
+                      <div className="shrink-0 px-4 sm:px-5 pt-2.5 pb-[max(1rem,env(safe-area-inset-bottom))] flex flex-col gap-2">
                         {footer}
                       </div>
                     ) : null}
@@ -364,9 +368,9 @@ export function AppSheet({
                         onClick={(e) => {
                           if (e.target === e.currentTarget) setDiscardIntent(null);
                         }}
-                        className="absolute inset-0 z-30 flex items-center justify-center p-5 bg-[var(--backdrop-scrim)] backdrop-blur-xs"
+                        className="absolute inset-0 z-30 flex items-center justify-center p-4 bg-[var(--backdrop-scrim)] backdrop-blur-xs"
                       >
-                        <div className="w-full max-w-xs rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 shadow-2xl space-y-4">
+                        <div className="w-full max-w-xs rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-2xl space-y-3.5">
                           <div className="space-y-1.5">
                             <h3
                               id="app-sheet-discard-title"

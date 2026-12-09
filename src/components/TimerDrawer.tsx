@@ -32,6 +32,7 @@ import {
   Switch,
 } from '@/components/ui';
 import { isHoursUnit, isTargetHabit } from '@/lib/date';
+import { loadLastCountdownSeconds, saveLastCountdownSeconds } from '@/lib/db';
 import { displayUnit, useI18n, type Lang } from '@/lib/i18n';
 import { cn, createId } from '@/lib/utils';
 import type { ActiveTimerState, Habit, TimerEvent, TimerLap } from '@/types/habit';
@@ -171,6 +172,9 @@ export function TimerDrawer({
   const [tickMs, setTickMs] = useState(() => Date.now());
   const [selectedHabitId, setSelectedHabitId] = useState('');
   const [subTab, setSubTab] = useState<'laps' | 'events'>('events');
+  const [lastCountdownSeconds, setLastCountdownSeconds] = useState(() =>
+    loadLastCountdownSeconds(15 * 60),
+  );
 
   // New Activity Modal state (opened on ■ Stop)
   const [saveModalOpen, setSaveModalOpen] = useState(false);
@@ -212,7 +216,7 @@ export function TimerDrawer({
   const activeMode = timer?.mode || 'stopwatch';
   const activeHabitId = timer ? timer.habitId : selectedHabitId;
   const selectedHabit = eligibleHabits.find((h) => h.id === activeHabitId) || null;
-  const targetSeconds = timer?.targetSeconds ?? 15 * 60;
+  const targetSeconds = timer?.targetSeconds ?? lastCountdownSeconds;
   const elapsedMs = getTimerElapsedMs(timer, tickMs);
   const isRunning = Boolean(timer?.startedAtMs);
   const laps: TimerLap[] = timer?.laps ?? [];
@@ -287,7 +291,7 @@ export function TimerDrawer({
                   : Math.max(1, nextHabit.target) * 60,
               ),
             )
-          : 15 * 60);
+          : lastCountdownSeconds);
       onUpdateTimer({
         habitId: nextId,
         mode: nextMode,
@@ -306,10 +310,12 @@ export function TimerDrawer({
   const handleSwitchMode = (nextMode: 'stopwatch' | 'countdown') => {
     if (isRunning) return;
     if (nextMode === activeMode) return;
+    const restoredCountdown = loadLastCountdownSeconds(lastCountdownSeconds);
+    setLastCountdownSeconds(restoredCountdown);
     onUpdateTimer({
       habitId: activeHabitId,
       mode: nextMode,
-      targetSeconds: nextMode === 'countdown' ? timer?.targetSeconds || 15 * 60 : targetSeconds,
+      targetSeconds: nextMode === 'countdown' ? restoredCountdown : targetSeconds,
       startedAtMs: null,
       accumulatedSeconds: 0,
       accumulatedMs: 0,
@@ -409,6 +415,8 @@ export function TimerDrawer({
 
   const handleCountdownTargetChange = (nextSeconds: number) => {
     if (isRunning || elapsedMs > 0) return;
+    setLastCountdownSeconds(nextSeconds);
+    saveLastCountdownSeconds(nextSeconds);
     onUpdateTimer({
       habitId: activeHabitId,
       mode: 'countdown',
@@ -423,6 +431,8 @@ export function TimerDrawer({
 
   const handleCountdownStartOrResume = () => {
     if (targetSeconds <= 0) return;
+    setLastCountdownSeconds(targetSeconds);
+    saveLastCountdownSeconds(targetSeconds);
     const now = Date.now();
     const isResume = elapsedMs > 0;
     const startMs = isResume && elapsedMs >= totalTargetMs ? 0 : elapsedMs;
@@ -495,7 +505,7 @@ export function TimerDrawer({
     <AppSheet
       open={open}
       onClose={onClose}
-      size="form"
+      size="compact"
       title={t('timerDrawerTitle')}
       maxWidthClass="max-w-lg"
       headerActions={

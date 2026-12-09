@@ -6,6 +6,7 @@ export {
   type AppSheetProps,
   type AppSheetStep,
 } from './AppSheet';
+export { AppSidebar } from './AppSidebar';
 export { BottomNav, type BottomNavItem } from './BottomNav';
 export { BottomSheet, ModalSheet, type BottomSheetProps } from './BottomSheet';
 export { Chip, ChipBadge, type ChipBadgeProps, type ChipProps, type ChipSize, type ChipVariant } from './Chip';

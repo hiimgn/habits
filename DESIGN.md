@@ -31,7 +31,7 @@
 | Nền phụ / Chip / Track | `--secondary` / `--muted` | `--bg-surface-2` | `#18181b` | `#f4f4f5` |
 | Nền nổi / Popover / Select | `--popover` | `--bg-surface-elevated` | `#27272a` | `#e4e4e7` |
 | Nền ô nhập | `--bg-inset` | `--bg-inset` | `#09090b` | `#fafafa` |
-| Pill trượt active | `--seg-active-bg` | `--seg-active-bg` | `#27272a` | `#ffffff` |
+| Pill trượt active | `--seg-active-bg` | `--seg-active-bg` | `foreground / 10%` | `foreground / 10%` |
 | Chữ phụ | `--text-secondary` | `--text-secondary` | `#a1a1aa` | `#52525b` |
 | Chữ mờ / Caption | `--muted-foreground` | `--text-muted` | `#71717a` | `#71717a` |
 | Pill / Nút chính | `--primary` | `--pill-bg` | `#fafafa` | `#09090b` |
@@ -80,12 +80,15 @@
 - **Một thông tin — một nơi:** Không lặp lại cùng một nhãn/trạng thái ở 2 chỗ trên cùng màn hình.
 - **Khung lồng:** Tối đa **MỘT cấp khung**; khung lồng chỉ dùng cho nội dung chỉ-đọc.
 - **Không đường kẻ ngăn cách** ở header và footer trên mọi màn hình và mọi sheet.
-- **Vùng chạm tối thiểu `44px × 44px`:** Mọi nút, tab, biểu tượng tương tác đều phải đạt vùng chạm tối thiểu `44px` (dùng kích thước thực hoặc padding vô hình) để thao tác chuẩn trên cả iPhone và Android.
+- **Quy tắc vùng chạm (nới cho hàng danh sách):**
+  - **Nút bấm độc lập** (`IconButton`, pill hành động, tab `BottomNav`, `Switch`, nút đóng/mở): tối thiểu **`44px × 44px`** (kích thước thực hoặc vùng chạm vô hình) để thao tác chuẩn trên cả iPhone và Android.
+  - **Hàng trong menu nổi / popover / dropdown `Select` / `Sidebar`:** chiều cao **`40px`** (`h-10` / `min-h-[40px]`).
+- **Menu hành động (`⋯`, `＋`, menu chọn trong form):** `w-fit`, `min-w-[112px]`; không dùng chiều rộng cố định lớn hơn nội dung. Padding ngoài `p-1`, hàng cao `40px`, padding ngang `px-3`, khoảng cách icon–chữ `gap-2`. Căn mép phải (`align="end"`), `sideOffset={4}` (hoặc `8` phía trên nút `＋`), `collisionPadding={12}`, dùng Radix `Popover` / `DropdownMenu` và portal vào container của `AppSheet` khi nằm trong sheet.
 - **Padding đáy vùng cuộn:** Mọi vùng cuộn phải có `padding-bottom` đủ lớn (tính cả `env(safe-area-inset-bottom)`) để nội dung không bị `BottomNav` hoặc pill footer che khuất.
-- **Biểu tượng trợ giúp (`HelpBubble`):** Dùng chữ **"i" trong vòng tròn** (`Info` của `lucide-react`, `strokeWidth={1.75}`), **KHÔNG** dùng dấu `?` (`HelpCircle`/`CircleHelp`). Giữ nguyên kích thước hiển thị và màu muted, đảm bảo vùng chạm `44px` bằng padding vô hình, và portal vào container của `AppSheet` khi đặt bên trong sheet.
+- **Biểu tượng trợ giúp (`HelpBubble`):** Dùng chữ **"i" trong vòng tròn** (`Info` của `lucide-react`, `strokeWidth={1.75}`), **KHÔNG** dùng dấu `?` (`HelpCircle`/`CircleHelp`). Dựng trên Radix `Popover` (`side="top"`, `align="center"`, `sideOffset={8}`, `collisionPadding={12}`, `avoidCollisions`, kèm `PopoverArrow` căn tâm icon), mở bằng chạm (không hover), tối đa `min(280px, 100vw - 24px)`, chữ `text-sm`, nền `--card`, vùng chạm `44px` bằng padding vô hình, đăng ký `BackStack` và portal vào container của `AppSheet` khi đặt bên trong sheet.
 - **Ô chọn pill có dropdown (`Select`):**
   - Trigger dạng pill bo tròn hết cỡ (`rounded-full`), nền đặc (`--bg-surface-2` / `--bg-inset`), chữ + chevron bên phải, **KHÔNG có vạch dọc `|` bên trong**.
-  - Danh sách mở ra bo lớn (`rounded-2xl`), nền card (`--bg-surface` / `--popover`), mục đang chọn có dấu **`✓`** bên phải.
+  - Danh sách mở ra bo lớn (`rounded-2xl`), nền card (`--card`), padding ngoài `p-1`, hàng cao `40px`, mục đang chọn có dấu **`✓`** bên phải. **Ngoại lệ chiều rộng:** `Select` giữ `min-w-[var(--radix-select-trigger-width)]` (bằng chiều rộng nút trigger để thẳng hàng với pill).
   - **`SelectPrimitive.Portal` phải gắn vào container của `AppSheet`** (qua `useAppSheetContainer()`) khi nằm trong sheet `vaul` để không bị cắt hoặc mất tương tác.
 - **Ngoại lệ có chủ đích duy nhất:** Popover chọn icon trong form thói quen giữ nguyên thiết kế hiện tại.
 

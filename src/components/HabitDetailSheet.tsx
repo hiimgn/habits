@@ -37,7 +37,7 @@ import {
   SlidingPillTrack,
   WheelPickerFrame,
 } from '@/components/app';
-import { Button, Card, Input } from '@/components/ui';
+import { Button, Card, Input, Popover, PopoverContent, PopoverTrigger } from '@/components/ui';
 import {
   addDays,
   buildHabitSkipsByDate,
@@ -1486,88 +1486,91 @@ export function HabitDetailSheet({
       title={habit.name}
       subtitle={habit.description?.trim() || undefined}
       headerActions={
-        <div className="relative z-40">
-          <IconButton
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              setMenuOpen((v) => !v);
-              setConfirmDeleteHabit(false);
-            }}
-            title={t('detailMoreActions')}
-            aria-label={t('detailMoreActions')}
-          >
-            <MoreHorizontal className="w-4 h-4" strokeWidth={1.75} />
-          </IconButton>
+        <Popover
+          open={menuOpen}
+          onOpenChange={(next) => {
+            setMenuOpen(next);
+            if (!next) setConfirmDeleteHabit(false);
+          }}
+        >
+          <PopoverTrigger asChild>
+            <IconButton
+              variant="ghost"
+              size="sm"
+              title={t('detailMoreActions')}
+              aria-label={t('detailMoreActions')}
+              aria-expanded={menuOpen}
+            >
+              <MoreHorizontal className="w-4 h-4" strokeWidth={1.75} />
+            </IconButton>
+          </PopoverTrigger>
 
-          {menuOpen ? (
-            <>
-              <div
-                className="fixed inset-0 z-40"
-                onClick={() => {
-                  setMenuOpen(false);
-                  setConfirmDeleteHabit(false);
-                }}
-              />
-              <div
-                className={cn(
-                  'absolute right-0 top-11 z-50 rounded-2xl border border-[var(--border-subtle)] bg-[var(--card)] shadow-2xl p-1.5 space-y-1',
-                  confirmDeleteHabit ? 'w-56' : 'w-36',
-                )}
+          <PopoverContent
+            side="bottom"
+            align="end"
+            sideOffset={4}
+            collisionPadding={12}
+            role="menu"
+            onOpenAutoFocus={(e) => e.preventDefault()}
+            onCloseAutoFocus={(e) => e.preventDefault()}
+            className={cn(
+              'p-1 space-y-0.5 max-w-[calc(100vw-24px)]',
+              confirmDeleteHabit ? 'w-56' : 'w-fit min-w-[112px]',
+            )}
+          >
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setMenuOpen(false);
+                onEditHabit(habit);
+              }}
+              className="w-full min-h-[40px] h-10 flex items-center gap-2 px-3 rounded-xl text-sm font-medium whitespace-nowrap text-foreground hover:bg-foreground/10 cursor-pointer transition-colors"
+            >
+              <Pencil className="w-4 h-4 shrink-0 text-muted-foreground" strokeWidth={1.75} />
+              <span>{t('editShort')}</span>
+            </button>
+            {!confirmDeleteHabit ? (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => setConfirmDeleteHabit(true)}
+                className="w-full min-h-[40px] h-10 flex items-center gap-2 px-3 rounded-xl text-sm font-medium whitespace-nowrap text-[var(--status-danger-text)] hover:bg-[var(--status-danger-bg)] cursor-pointer transition-colors"
               >
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onEditHabit(habit);
-                  }}
-                  className="w-full min-h-[40px] flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)] cursor-pointer transition-colors"
-                >
-                  <Pencil className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
-                  <span>{t('editShort')}</span>
-                </button>
-                {!confirmDeleteHabit ? (
-                  <button
-                    type="button"
-                    onClick={() => setConfirmDeleteHabit(true)}
-                    className="w-full min-h-[40px] flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-[var(--status-danger-text)] hover:bg-[var(--status-danger-bg)] cursor-pointer transition-colors"
+                <Trash2 className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+                <span>{t('delete')}</span>
+              </button>
+            ) : (
+              <div className="p-2.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] space-y-2">
+                <div className="text-[11px] text-[var(--text-secondary)]">
+                  {t('detailDeleteConfirm', { name: habit.name })}
+                </div>
+                <div className="flex gap-1.5">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    className="flex-1 h-8 text-[11px]"
+                    onClick={() => setConfirmDeleteHabit(false)}
                   >
-                    <Trash2 className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
-                    <span>{t('delete')}</span>
-                  </button>
-                ) : (
-                  <div className="p-2.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] space-y-2">
-                    <div className="text-[11px] text-[var(--text-secondary)]">
-                      {t('detailDeleteConfirm', { name: habit.name })}
-                    </div>
-                    <div className="flex gap-1.5">
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        className="flex-1 h-8 text-[11px]"
-                        onClick={() => setConfirmDeleteHabit(false)}
-                      >
-                        {t('cancel')}
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="destructive"
-                        className="flex-1 h-8 text-[11px]"
-                        onClick={() => {
-                          setMenuOpen(false);
-                          onDeleteHabit(habit);
-                          onClose();
-                        }}
-                      >
-                        {t('delete')}
-                      </Button>
-                    </div>
-                  </div>
-                )}
+                    {t('cancel')}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    className="flex-1 h-8 text-[11px]"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onDeleteHabit(habit);
+                      onClose();
+                    }}
+                  >
+                    {t('delete')}
+                  </Button>
+                </div>
               </div>
-            </>
-          ) : null}
-        </div>
+            )}
+          </PopoverContent>
+        </Popover>
       }
     >
 

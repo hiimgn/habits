@@ -47,6 +47,9 @@ import {
 import {
   Button,
   Input,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
   Select,
   SelectContent,
   SelectItem,
@@ -1221,73 +1224,84 @@ export function HabitFormBody({
                 </div>
 
                 {/* Single-Pill Unit Dropdown (no vertical | bar) */}
-                <div className="relative" onClick={(e) => e.stopPropagation()}>
-                  <button
-                    type="button"
-                    onClick={() => setOpenMenu((m) => (m === 'unit' ? null : 'unit'))}
-                    aria-label={t('unitLabel')}
-                    aria-expanded={openMenu === 'unit'}
-                    className={cn(
-                      TOUCH_PAD,
-                      'inline-flex items-center justify-between gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] h-11 px-4 text-sm font-medium text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer transition-colors',
-                      isHoursSelected ? 'w-[132px] sm:w-[144px]' : 'max-w-[176px]',
-                    )}
-                  >
-                    <span className="truncate">{unitDisplay}</span>
-                    <ChevronDown
+                <Popover
+                  open={openMenu === 'unit'}
+                  onOpenChange={(next) => setOpenMenu(next ? 'unit' : null)}
+                >
+                  <PopoverTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label={t('unitLabel')}
+                      aria-expanded={openMenu === 'unit'}
                       className={cn(
-                        'w-4 h-4 text-[var(--text-secondary)] transition-transform shrink-0',
-                        openMenu === 'unit' && 'rotate-180',
+                        TOUCH_PAD,
+                        'inline-flex items-center justify-between gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] h-11 px-4 text-sm font-medium text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer transition-colors',
+                        isHoursSelected ? 'w-[132px] sm:w-[144px]' : 'max-w-[176px]',
                       )}
-                      strokeWidth={1.75}
-                    />
-                  </button>
+                    >
+                      <span className="truncate">{unitDisplay}</span>
+                      <ChevronDown
+                        className={cn(
+                          'w-4 h-4 text-[var(--text-secondary)] transition-transform shrink-0',
+                          openMenu === 'unit' && 'rotate-180',
+                        )}
+                        strokeWidth={1.75}
+                      />
+                    </button>
+                  </PopoverTrigger>
 
-                  {openMenu === 'unit' ? (
-                    <div className="absolute right-0 top-12 z-30 w-52 rounded-2xl border border-[var(--border-subtle)] bg-[var(--card)] shadow-2xl py-1.5 overflow-hidden">
-                      <div className="max-h-52 overflow-y-auto px-1.5 space-y-0.5">
-                        {unitPresets.map((u) => {
-                          const active = unit.trim().toLowerCase() === u.toLowerCase();
-                          return (
-                            <button
-                              key={u}
-                              type="button"
-                              onClick={() => {
-                                handleSelectUnit(u, '');
-                                setOpenMenu(null);
-                              }}
-                              className={cn(
-                                'w-full min-h-[40px] flex items-center justify-between px-3 py-2 rounded-xl text-xs sm:text-[13px] cursor-pointer transition-colors',
-                                active
-                                  ? 'bg-[var(--bg-surface-2)] text-[var(--text-primary)] font-semibold'
-                                  : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-2)]/70 hover:text-[var(--text-primary)]',
-                              )}
-                            >
-                              <span className="truncate">{u}</span>
-                              {active ? <Check className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} /> : null}
-                            </button>
-                          );
-                        })}
-                      </div>
-                      <div className="my-1 border-t border-[var(--border-subtle)]" />
-                      <div className="px-1.5">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setOpenMenu(null);
-                            setDraftSingular(unit);
-                            setDraftPlural(unitPlural || unit);
-                            setCustomUnitOpen(true);
-                          }}
-                          className="w-full min-h-[40px] flex items-center justify-between px-3 py-2 rounded-xl text-xs sm:text-[13px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)] cursor-pointer"
-                        >
-                          <span>{t('unitOptionCustom')}</span>
-                          <ChevronRight className="w-3.5 h-3.5 text-[var(--text-muted)]" strokeWidth={1.75} />
-                        </button>
-                      </div>
+                  <PopoverContent
+                    side="bottom"
+                    align="end"
+                    sideOffset={4}
+                    collisionPadding={12}
+                    role="menu"
+                    onOpenAutoFocus={(e) => e.preventDefault()}
+                    onCloseAutoFocus={(e) => e.preventDefault()}
+                    className="w-fit min-w-[112px] max-w-[calc(100vw-24px)] p-1 overflow-hidden"
+                  >
+                    <div className="max-h-52 overflow-y-auto space-y-0.5">
+                      {unitPresets.map((u) => {
+                        const active = unit.trim().toLowerCase() === u.toLowerCase();
+                        return (
+                          <button
+                            key={u}
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              handleSelectUnit(u, '');
+                              setOpenMenu(null);
+                            }}
+                            className={cn(
+                              'w-full min-h-[40px] h-10 flex items-center justify-between gap-2 px-3 rounded-xl text-sm whitespace-nowrap cursor-pointer transition-colors',
+                              active
+                                ? 'bg-foreground/10 text-foreground font-semibold'
+                                : 'text-foreground/85 hover:bg-foreground/10 hover:text-foreground',
+                            )}
+                          >
+                            <span>{u}</span>
+                            {active ? <Check className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} /> : null}
+                          </button>
+                        );
+                      })}
                     </div>
-                  ) : null}
-                </div>
+                    <div className="my-1 border-t border-[var(--border-subtle)]" />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setOpenMenu(null);
+                        setDraftSingular(unit);
+                        setDraftPlural(unitPlural || unit);
+                        setCustomUnitOpen(true);
+                      }}
+                      className="w-full min-h-[40px] h-10 flex items-center justify-between gap-2 px-3 rounded-xl text-sm font-medium whitespace-nowrap text-foreground hover:bg-foreground/10 cursor-pointer transition-colors"
+                    >
+                      <span>{t('unitOptionCustom')}</span>
+                      <ChevronRight className="w-3.5 h-3.5 shrink-0 text-muted-foreground" strokeWidth={1.75} />
+                    </button>
+                  </PopoverContent>
+                </Popover>
               </div>
 
               {/* Additional Minutes row when unit is hours */}
@@ -1358,77 +1372,88 @@ export function HabitFormBody({
               </div>
 
               <div className="flex flex-col items-center gap-2">
-                <div className="relative" onClick={(e) => e.stopPropagation()}>
-                  <button
-                    type="button"
-                    onClick={() => setOpenMenu((m) => (m === 'period' ? null : 'period'))}
-                    aria-label={t('goalPerConnector')}
-                    aria-expanded={openMenu === 'period'}
-                    className={cn(
-                      TOUCH_PAD,
-                      'inline-flex items-center justify-between gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] h-10 px-4 text-sm font-medium text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer transition-colors',
-                    )}
-                  >
-                    <span>{periodLabel}</span>
-                    <ChevronDown
+                <Popover
+                  open={openMenu === 'period'}
+                  onOpenChange={(next) => setOpenMenu(next ? 'period' : null)}
+                >
+                  <PopoverTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label={t('goalPerConnector')}
+                      aria-expanded={openMenu === 'period'}
                       className={cn(
-                        'w-4 h-4 text-[var(--text-secondary)] transition-transform shrink-0',
-                        openMenu === 'period' && 'rotate-180',
+                        TOUCH_PAD,
+                        'inline-flex items-center justify-between gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] h-10 px-4 text-sm font-medium text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer transition-colors',
                       )}
-                      strokeWidth={1.75}
-                    />
-                  </button>
+                    >
+                      <span>{periodLabel}</span>
+                      <ChevronDown
+                        className={cn(
+                          'w-4 h-4 text-[var(--text-secondary)] transition-transform shrink-0',
+                          openMenu === 'period' && 'rotate-180',
+                        )}
+                        strokeWidth={1.75}
+                      />
+                    </button>
+                  </PopoverTrigger>
 
-                  {openMenu === 'period' ? (
-                    <div className="absolute left-1/2 -translate-x-1/2 top-11 z-30 w-48 rounded-2xl border border-[var(--border-subtle)] bg-[var(--card)] shadow-2xl py-1.5">
-                      <div className="px-1.5 space-y-0.5">
-                        {(
-                          [
-                            { id: 'day', label: t('goalPeriodDay') },
-                            { id: 'week', label: t('goalPeriodWeek') },
-                            { id: 'month', label: t('goalPeriodMonth') },
-                            { id: 'year', label: t('goalPeriodYear') },
-                          ] as const
-                        ).map((p) => (
-                          <button
-                            key={p.id}
-                            type="button"
-                            onClick={() => {
-                              setGoalPeriod(p.id);
-                              setOpenMenu(null);
-                            }}
-                            className={cn(
-                              'w-full min-h-[40px] flex items-center justify-between px-3 py-2 rounded-xl text-xs sm:text-[13px] cursor-pointer transition-colors',
-                              goalPeriod === p.id
-                                ? 'bg-[var(--bg-surface-2)] text-[var(--text-primary)] font-semibold'
-                                : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-2)]/70 hover:text-[var(--text-primary)]',
-                            )}
-                          >
-                            <span>{p.label}</span>
-                            {goalPeriod === p.id ? (
-                              <Check className="w-3.5 h-3.5" strokeWidth={1.75} />
-                            ) : null}
-                          </button>
-                        ))}
-                      </div>
-                      <div className="my-1 border-t border-[var(--border-subtle)]" />
-                      <div className="px-1.5">
+                  <PopoverContent
+                    side="bottom"
+                    align="center"
+                    sideOffset={4}
+                    collisionPadding={12}
+                    role="menu"
+                    onOpenAutoFocus={(e) => e.preventDefault()}
+                    onCloseAutoFocus={(e) => e.preventDefault()}
+                    className="w-fit min-w-[112px] max-w-[calc(100vw-24px)] p-1"
+                  >
+                    <div className="space-y-0.5">
+                      {(
+                        [
+                          { id: 'day', label: t('goalPeriodDay') },
+                          { id: 'week', label: t('goalPeriodWeek') },
+                          { id: 'month', label: t('goalPeriodMonth') },
+                          { id: 'year', label: t('goalPeriodYear') },
+                        ] as const
+                      ).map((p) => (
                         <button
+                          key={p.id}
                           type="button"
+                          role="menuitem"
                           onClick={() => {
+                            setGoalPeriod(p.id);
                             setOpenMenu(null);
-                            setDraftPeriodDays(String(Math.max(2, customPeriodDays)));
-                            setCustomPeriodOpen(true);
                           }}
-                          className="w-full min-h-[40px] flex items-center justify-between px-3 py-2 rounded-xl text-xs sm:text-[13px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)] cursor-pointer"
+                          className={cn(
+                            'w-full min-h-[40px] h-10 flex items-center justify-between gap-2 px-3 rounded-xl text-sm whitespace-nowrap cursor-pointer transition-colors',
+                            goalPeriod === p.id
+                              ? 'bg-foreground/10 text-foreground font-semibold'
+                              : 'text-foreground/85 hover:bg-foreground/10 hover:text-foreground',
+                          )}
                         >
-                          <span>{t('goalPeriodCustom')}</span>
-                          <ChevronRight className="w-3.5 h-3.5 text-[var(--text-muted)]" strokeWidth={1.75} />
+                          <span>{p.label}</span>
+                          {goalPeriod === p.id ? (
+                            <Check className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+                          ) : null}
                         </button>
-                      </div>
+                      ))}
                     </div>
-                  ) : null}
-                </div>
+                    <div className="my-1 border-t border-[var(--border-subtle)]" />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setOpenMenu(null);
+                        setDraftPeriodDays(String(Math.max(2, customPeriodDays)));
+                        setCustomPeriodOpen(true);
+                      }}
+                      className="w-full min-h-[40px] h-10 flex items-center justify-between gap-2 px-3 rounded-xl text-sm font-medium whitespace-nowrap text-foreground hover:bg-foreground/10 cursor-pointer transition-colors"
+                    >
+                      <span>{t('goalPeriodCustom')}</span>
+                      <ChevronRight className="w-3.5 h-3.5 shrink-0 text-muted-foreground" strokeWidth={1.75} />
+                    </button>
+                  </PopoverContent>
+                </Popover>
 
                 {goalPeriod === 'day' ? (
                   <div
@@ -1774,93 +1799,105 @@ export function HabitFormBody({
             <div className="flex items-center justify-between gap-3">
               <HelpLabel label={t('listLabel')} helpText={t('helpList')} />
 
-              <div className="relative shrink-0" onClick={(e) => e.stopPropagation()}>
-                <button
-                  type="button"
-                  onClick={() => setOpenMenu((m) => (m === 'list' ? null : 'list'))}
-                  aria-label={t('listLabel')}
-                  aria-expanded={openMenu === 'list'}
-                  className={cn(
-                    TOUCH_PAD,
-                    'inline-flex items-center justify-between gap-2 w-40 h-9 px-3.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-xs sm:text-[13px] font-medium text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer transition-colors',
-                  )}
-                >
-                  <span className="truncate">{selectedListLabel}</span>
-                  <ChevronDown
+              <Popover
+                open={openMenu === 'list'}
+                onOpenChange={(next) => setOpenMenu(next ? 'list' : null)}
+              >
+                <PopoverTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label={t('listLabel')}
+                    aria-expanded={openMenu === 'list'}
                     className={cn(
-                      'w-4 h-4 text-[var(--text-secondary)] transition-transform shrink-0',
-                      openMenu === 'list' && 'rotate-180',
+                      TOUCH_PAD,
+                      'inline-flex items-center justify-between gap-2 w-40 h-9 px-3.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-xs sm:text-[13px] font-medium text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer transition-colors shrink-0',
                     )}
-                    strokeWidth={1.75}
-                  />
-                </button>
+                  >
+                    <span className="truncate">{selectedListLabel}</span>
+                    <ChevronDown
+                      className={cn(
+                        'w-4 h-4 text-[var(--text-secondary)] transition-transform shrink-0',
+                        openMenu === 'list' && 'rotate-180',
+                      )}
+                      strokeWidth={1.75}
+                    />
+                  </button>
+                </PopoverTrigger>
 
-                {openMenu === 'list' ? (
-                  <div className="absolute right-0 bottom-11 z-30 w-52 rounded-2xl border border-[var(--border-subtle)] bg-[var(--card)] shadow-2xl py-1.5">
-                    <div className="max-h-48 overflow-y-auto px-1.5 space-y-0.5">
+                <PopoverContent
+                  side="top"
+                  align="end"
+                  sideOffset={4}
+                  collisionPadding={12}
+                  role="menu"
+                  onOpenAutoFocus={(e) => e.preventDefault()}
+                  onCloseAutoFocus={(e) => e.preventDefault()}
+                  className="w-fit min-w-[112px] max-w-[calc(100vw-24px)] p-1"
+                >
+                  <div className="max-h-48 overflow-y-auto space-y-0.5">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setListId('default');
+                        setOpenMenu(null);
+                      }}
+                      className={cn(
+                        'w-full min-h-[40px] h-10 flex items-center justify-between gap-2 px-3 rounded-xl text-sm whitespace-nowrap cursor-pointer transition-colors',
+                        listId === 'default'
+                          ? 'bg-foreground/10 text-foreground font-semibold'
+                          : 'text-foreground/85 hover:bg-foreground/10 hover:text-foreground',
+                      )}
+                    >
+                      <span>{t('listDefault')}</span>
+                      {listId === 'default' ? (
+                        <Check className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+                      ) : null}
+                    </button>
+
+                    {customLists.map((lst) => (
                       <button
+                        key={lst.id}
                         type="button"
+                        role="menuitem"
                         onClick={() => {
-                          setListId('default');
+                          setListId(lst.id);
                           setOpenMenu(null);
                         }}
                         className={cn(
-                          'w-full min-h-[40px] flex items-center justify-between px-3 py-2 rounded-xl text-xs sm:text-[13px] cursor-pointer',
-                          listId === 'default'
-                            ? 'bg-[var(--bg-surface-2)] text-[var(--text-primary)] font-semibold'
-                            : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-2)]/70',
+                          'w-full min-h-[40px] h-10 flex items-center justify-between gap-2 px-3 rounded-xl text-sm whitespace-nowrap cursor-pointer transition-colors',
+                          listId === lst.id
+                            ? 'bg-foreground/10 text-foreground font-semibold'
+                            : 'text-foreground/85 hover:bg-foreground/10 hover:text-foreground',
                         )}
                       >
-                        <span>{t('listDefault')}</span>
-                        {listId === 'default' ? (
-                          <Check className="w-3.5 h-3.5" strokeWidth={1.75} />
+                        <span className="truncate max-w-[200px]">{lst.name}</span>
+                        {listId === lst.id ? (
+                          <Check className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
                         ) : null}
                       </button>
-
-                      {customLists.map((lst) => (
-                        <button
-                          key={lst.id}
-                          type="button"
-                          onClick={() => {
-                            setListId(lst.id);
-                            setOpenMenu(null);
-                          }}
-                          className={cn(
-                            'w-full min-h-[40px] flex items-center justify-between px-3 py-2 rounded-xl text-xs sm:text-[13px] cursor-pointer',
-                            listId === lst.id
-                              ? 'bg-[var(--bg-surface-2)] text-[var(--text-primary)] font-semibold'
-                              : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-2)]/70',
-                          )}
-                        >
-                          <span className="truncate">{lst.name}</span>
-                          {listId === lst.id ? (
-                            <Check className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
-                          ) : null}
-                        </button>
-                      ))}
-                    </div>
-
-                    <div className="my-1 border-t border-[var(--border-subtle)]" />
-                    <div className="px-1.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setOpenMenu(null);
-                          setDraftListName('');
-                          setCreateListOpen(true);
-                        }}
-                        className="w-full min-h-[40px] flex items-center justify-between px-3 py-2 rounded-xl text-xs sm:text-[13px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)] cursor-pointer"
-                      >
-                        <span className="inline-flex items-center gap-1.5">
-                          <FolderPlus className="w-3.5 h-3.5" strokeWidth={1.75} />
-                          <span>{t('createListOption')}</span>
-                        </span>
-                        <ChevronRight className="w-3.5 h-3.5 text-[var(--text-muted)]" strokeWidth={1.75} />
-                      </button>
-                    </div>
+                    ))}
                   </div>
-                ) : null}
-              </div>
+
+                  <div className="my-1 border-t border-[var(--border-subtle)]" />
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setOpenMenu(null);
+                      setDraftListName('');
+                      setCreateListOpen(true);
+                    }}
+                    className="w-full min-h-[40px] h-10 flex items-center justify-between gap-2 px-3 rounded-xl text-sm font-medium whitespace-nowrap text-foreground hover:bg-foreground/10 cursor-pointer transition-colors"
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <FolderPlus className="w-4 h-4 shrink-0 text-muted-foreground" strokeWidth={1.75} />
+                      <span>{t('createListOption')}</span>
+                    </span>
+                    <ChevronRight className="w-3.5 h-3.5 shrink-0 text-muted-foreground" strokeWidth={1.75} />
+                  </button>
+                </PopoverContent>
+              </Popover>
             </div>
 
             {/* Lượng tăng */}

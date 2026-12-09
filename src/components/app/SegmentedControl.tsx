@@ -40,6 +40,7 @@ export function SegmentedControl<T extends string>({
     <SlidingPillTrack
       activeKey={value}
       resetKey={resetKey}
+      pillClassName="rounded-full bg-foreground/10"
       style={{
         gridTemplateColumns: `repeat(${Math.max(1, options.length)}, minmax(0, 1fr))`,
       }}
@@ -67,8 +68,8 @@ export function SegmentedControl<T extends string>({
                 ? 'h-7 px-2.5 text-xs'
                 : 'h-[30px] px-3 text-[13px]',
               active
-                ? 'text-[var(--text-primary)] font-semibold'
-                : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)] font-medium',
+                ? 'text-foreground font-semibold'
+                : 'text-muted-foreground hover:text-foreground/80 font-medium',
               itemClassName,
             )}
           >

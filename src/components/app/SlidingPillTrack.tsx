@@ -20,7 +20,7 @@ export function SlidingPillTrack({
   resetKey,
   className,
   style,
-  pillClassName = 'rounded-full bg-[var(--seg-active-bg)] shadow-2xs',
+  pillClassName = 'rounded-full bg-foreground/10',
   onClick,
   children,
 }: {

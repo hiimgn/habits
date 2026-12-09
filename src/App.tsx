@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  BarChart2,
   Calendar,
   CheckSquare,
   FileText,
-  RefreshCw,
-  SlidersHorizontal,
-  Timer,
+  ListChecks,
+  Pause,
+  Repeat,
 } from 'lucide-react';
+import { ArchivedHabitsSheet } from '@/components/ArchivedHabitsSheet';
 import { CreateHabitSheet } from '@/components/CreateHabitSheet';
 import { HabitDetailSheet } from '@/components/HabitDetailSheet';
 import { HabitFormModal } from '@/components/HabitFormModal';
@@ -21,7 +21,7 @@ import { StatsView } from '@/components/StatsView';
 import { TaskFormModal } from '@/components/TaskFormModal';
 import { TimerDrawer, formatClock, getTimerElapsedMs, getTimerElapsedSeconds } from '@/components/TimerDrawer';
 import { TimerQuickModal } from '@/components/TimerQuickModal';
-import { AppSheet, BottomNav, IconButton, SlidingPillTrack } from '@/components/app';
+import { AppSheet, AppSidebar, BottomNav } from '@/components/app';
 import { Button, Textarea } from '@/components/ui';
 import {
   buildMeasureByDate,
@@ -43,9 +43,11 @@ import {
   db,
   ensureSeedData,
   loadActiveTimer,
+  loadLastCountdownSeconds,
   loadSettings,
   restoreDemoData,
   saveActiveTimer,
+  saveLastCountdownSeconds,
   saveSettings,
 } from '@/lib/db';
 import {
@@ -97,6 +99,17 @@ export function App() {
   );
   const [detailHabitId, setDetailHabitId] = useState<string | null>(null);
   const [returnToDetailId, setReturnToDetailId] = useState<string | null>(null);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [archivedOpen, setArchivedOpen] = useState(false);
+  const [navCreateMenuOpen, setNavCreateMenuOpen] = useState(false);
+  const [journalFocusSignal, setJournalFocusSignal] = useState(0);
+  const [calendarSelectedDateKey, setCalendarSelectedDateKey] = useState(() =>
+    getEffectiveDateKey(new Date(), DEFAULT_SETTINGS.dayRolloverHour),
+  );
+  const [pendingTimerRequest, setPendingTimerRequest] = useState<{
+    habit: Habit;
+    autoStart: boolean;
+  } | null>(null);
   const [statsOpen, setStatsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [timerQuickHabitId, setTimerQuickHabitId] = useState<string | null>(null);
@@ -173,9 +186,10 @@ export function App() {
     return () => setRootBackHandler(null);
   }, [activeTab, showToast, t]);
 
-  // Apply theme attribute cleanly for Dark / Light modes.
+  // Apply theme attribute + Tailwind dark class cleanly for Dark / Light modes.
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', settings.theme);
+    document.documentElement.classList.toggle('dark', settings.theme === 'dark');
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
       const bgToken = getComputedStyle(document.documentElement).getPropertyValue('--bg-app').trim();
@@ -205,6 +219,7 @@ export function App() {
         setSettings(nextSettings);
         const effToday = getEffectiveDateKey(new Date(), nextSettings.dayRolloverHour);
         setSelectedDateKey(effToday);
+        setCalendarSelectedDateKey(effToday);
         setTaskDefaultDueKey(effToday);
         setSyncStatus((prev) => ({ ...prev, lastSyncedAt }));
       } catch (err) {
@@ -334,10 +349,92 @@ export function App() {
     }
   };
 
-  const handleUpdateTimer = (next: ActiveTimerState | null) => {
+  const handleUpdateTimer = useCallback((next: ActiveTimerState | null) => {
     setActiveTimer(next);
     saveActiveTimer(next);
-  };
+  }, []);
+
+  const buildFreshTimerForHabit = useCallback((h: Habit, autoStart: boolean): ActiveTimerState => {
+    const mode = h.timerDefaultMode || 'stopwatch';
+    const fallbackCountdown = loadLastCountdownSeconds(15 * 60);
+    const targetSeconds =
+      h.timerDefaultCountdownSeconds ??
+      (h.type === 'timer'
+        ? Math.max(
+            60,
+            Math.round(
+              isHoursUnit(h.unit)
+                ? Math.max(1 / 60, h.target || 1) * 3600
+                : Math.max(1, h.target) * 60,
+            ),
+          )
+        : fallbackCountdown);
+    if (mode === 'countdown') {
+      saveLastCountdownSeconds(targetSeconds);
+    }
+    const now = Date.now();
+    return {
+      habitId: h.id,
+      mode,
+      targetSeconds,
+      startedAtMs: autoStart ? now : null,
+      accumulatedSeconds: 0,
+      accumulatedMs: 0,
+      laps: [],
+      events: autoStart ? [{ id: createId(), kind: 'start', atMs: now }] : [],
+    };
+  }, []);
+
+  const hasActiveTimerSession = useCallback(
+    (timer: ActiveTimerState | null, currentMs: number): boolean => {
+      if (!timer) return false;
+      const elapsed = getTimerElapsedMs(timer, currentMs);
+      if (timer.startedAtMs) return true;
+      if (elapsed <= 0) return false;
+      if (timer.mode === 'countdown' && elapsed >= Math.max(1000, timer.targetSeconds * 1000)) {
+        return false;
+      }
+      return true;
+    },
+    [],
+  );
+
+  const requestStartTimerForHabit = useCallback(
+    (h: Habit, autoStart: boolean) => {
+      const activeNow = hasActiveTimerSession(activeTimer, Date.now());
+      if (activeNow) {
+        if (!autoStart && activeTimer?.habitId === h.id) {
+          setTimerDrawerOpen(true);
+          return;
+        }
+        setPendingTimerRequest({ habit: h, autoStart });
+        return;
+      }
+      handleUpdateTimer(buildFreshTimerForHabit(h, autoStart));
+      setTimerDrawerOpen(true);
+    },
+    [activeTimer, buildFreshTimerForHabit, handleUpdateTimer, hasActiveTimerSession],
+  );
+
+  // Auto-finish countdown cleanly when sheet is closed so floating pill hides automatically.
+  useEffect(() => {
+    if (timerDrawerOpen || !activeTimer || activeTimer.mode !== 'countdown' || !activeTimer.startedAtMs) {
+      return;
+    }
+    const targetMs = Math.max(1000, activeTimer.targetSeconds * 1000);
+    const elapsed = getTimerElapsedMs(activeTimer, nowMs);
+    if (elapsed < targetMs) return;
+    handleUpdateTimer({
+      ...activeTimer,
+      startedAtMs: null,
+      accumulatedSeconds: activeTimer.targetSeconds,
+      accumulatedMs: targetMs,
+      events: [
+        ...(activeTimer.events ?? []),
+        { id: createId(), kind: 'pause', atMs: Date.now() },
+      ],
+    });
+  }, [timerDrawerOpen, activeTimer, nowMs, handleUpdateTimer]);
 
   const handleManualSync = async (forceFull = false) => {
     setSyncStatus((prev) => ({ ...prev, state: 'syncing', message: t('toastSyncing') }));
@@ -520,6 +617,13 @@ export function App() {
     await db.habits.put({ ...habit, deletedAt: nowIso, updatedAt: nowIso });
     await reloadFromDb();
     showToast(t('toastDeleted', { name: habit.name }));
+  };
+
+  const handleRestoreHabit = async (habit: Habit) => {
+    const nowIso = new Date().toISOString();
+    await db.habits.put({ ...habit, archived: false, updatedAt: nowIso });
+    await reloadFromDb();
+    showToast(t('toastRestoredHabit', { name: habit.name }));
   };
 
   const addProgressEntry = async (
@@ -1189,13 +1293,15 @@ export function App() {
 
   const activeTimerElapsedMs = getTimerElapsedMs(activeTimer, nowMs);
   const activeTimerElapsedSec = getTimerElapsedSeconds(activeTimer, nowMs);
+  const isCountdownFinished =
+    activeTimer?.mode === 'countdown' &&
+    !activeTimer.startedAtMs &&
+    activeTimerElapsedMs >= Math.max(1000, activeTimer.targetSeconds * 1000);
   const showLiveTimerBanner =
     !timerDrawerOpen &&
     Boolean(activeTimer) &&
+    !isCountdownFinished &&
     (Boolean(activeTimer?.startedAtMs) || activeTimerElapsedMs > 0);
-  const activeTimerHabit = activeTimer?.habitId
-    ? habits.find((h) => h.id === activeTimer.habitId) || null
-    : null;
   const bannerDisplayClock = activeTimer
     ? formatClock(
         activeTimer.mode === 'countdown'
@@ -1204,6 +1310,30 @@ export function App() {
       )
     : '00:00';
 
+  const handleBottomNavAction = () => {
+    if (activeTab === 'habits') {
+      setNavCreateMenuOpen((v) => !v);
+      return;
+    }
+    if (activeTab === 'calendar') {
+      setTaskDefaultDueKey(calendarSelectedDateKey || todayKey);
+      setEditingTask(null);
+      setTaskFormOpen(true);
+      return;
+    }
+    // activeTab === 'journal'
+    setJournalFocusSignal((n) => n + 1);
+  };
+
+  const bottomNavActionAria =
+    activeTab === 'calendar'
+      ? t('addTaskPlain')
+      : activeTab === 'journal'
+        ? t('saveNote')
+        : navCreateMenuOpen
+          ? t('fabCloseMenu')
+          : t('fabOpenMenu');
+
   return (
     <I18nContext.Provider value={{ lang: settings.language, t }}>
       {!ready ? (
@@ -1211,214 +1341,108 @@ export function App() {
           {t('loadingOffline')}
         </div>
       ) : (
-        <div className="min-h-screen bg-[var(--bg-app)] text-[var(--text-primary)] flex flex-col lg:flex-row">
-          {/* Desktop Left Sidebar */}
-          <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 lg:border-r lg:border-[var(--border-subtle)] lg:bg-[var(--bg-inset)] lg:sticky lg:top-0 lg:h-screen p-4 justify-between">
-            <div className="space-y-6">
-              <div className="flex items-center justify-between px-2 pt-1">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-8 h-8 rounded-full bg-[var(--pill-bg)] text-[var(--pill-fg)] flex items-center justify-center font-bold text-sm shrink-0 shadow-xs">
-                    H
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-sm font-semibold tracking-tight leading-none truncate">
-                      {t('appTitle')}
-                    </div>
-                    <div className="text-[11px] text-[var(--text-muted)] mt-1 truncate">
-                      {t('monochromeSubtitle')}
-                    </div>
-                  </div>
-                </div>
-                <IconButton
-                  variant="surface"
-                  size="sm"
-                  onClick={() => setTimerDrawerOpen(true)}
-                  title={t('openTimer')}
-                  aria-label={t('openTimer')}
-                  className="text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                >
-                  <Timer className="w-4 h-4" strokeWidth={1.75} />
-                  {activeTimer?.startedAtMs ? (
-                    <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-[var(--pill-bg)] animate-ping" />
-                  ) : null}
-                </IconButton>
-              </div>
+        <div
+          data-timer-pill={showLiveTimerBanner ? 'open' : 'closed'}
+          className="group/app min-h-screen bg-[var(--bg-app)] text-[var(--text-primary)] flex flex-col"
+        >
+          {/* Unified Left Slide-Out Sidebar (opened strictly via header PanelLeft button) */}
+          <AppSidebar
+            open={sidebarOpen}
+            activeTab={activeTab}
+            syncStatus={syncStatus}
+            onClose={() => setSidebarOpen(false)}
+            onOpenStats={() => setStatsOpen(true)}
+            onOpenArchived={() => setArchivedOpen(true)}
+            onOpenSettings={() => setSettingsOpen(true)}
+            onManualSync={() => handleManualSync(false)}
+          />
 
-              <nav aria-label="Sidebar">
-                <SlidingPillTrack
-                  activeKey={activeTab}
-                  className="space-y-1"
-                  pillClassName="rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)]"
-                >
-                  {(
-                    [
-                      { id: 'habits', label: t('navHabits'), icon: CheckSquare },
-                      { id: 'journal', label: t('navJournal'), icon: FileText },
-                      { id: 'calendar', label: t('navMonthly'), icon: Calendar },
-                    ] as const
-                  ).map((item) => {
-                    const Icon = item.icon;
-                    const active = activeTab === item.id;
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        data-pill-active={active ? 'true' : undefined}
-                        onClick={() => {
-                          setActiveTab(item.id);
-                        }}
-                        className={cn(
-                          'relative z-10 w-full min-h-[44px] flex items-center gap-3 px-3.5 py-2 rounded-full text-[13px] transition-colors cursor-pointer whitespace-nowrap border border-transparent',
-                          active
-                            ? 'text-[var(--text-primary)] font-semibold'
-                            : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface)]/70 hover:text-[var(--text-primary)] font-medium',
-                        )}
-                      >
-                        <Icon className="w-4 h-4 shrink-0" strokeWidth={1.75} />
-                        <span className="truncate">{item.label}</span>
-                      </button>
-                    );
-                  })}
-                </SlidingPillTrack>
-              </nav>
+          {/* Fixed Floating Running Timer Pill (overlay, zero layout shift, token colors for Light & Dark) */}
+          {showLiveTimerBanner ? (
+            <button
+              type="button"
+              onClick={() => setTimerDrawerOpen(true)}
+              aria-label={t('timerPillLabel', { clock: bannerDisplayClock })}
+              className="fixed top-[max(0.875rem,env(safe-area-inset-top))] lg:top-[1.625rem] left-1/2 -translate-x-1/2 z-40 rounded-full bg-foreground text-background px-4 h-10 text-xs font-semibold inline-flex items-center gap-2 shadow-[0_8px_24px_rgba(0,0,0,0.22)] hover:opacity-90 active:scale-[0.98] transition-all cursor-pointer tabular-nums after:content-[''] after:absolute after:inset-x-0 after:top-1/2 after:-translate-y-1/2 after:min-h-[44px]"
+            >
+              <span className="w-3 h-3 flex items-center justify-center shrink-0" aria-hidden="true">
+                {activeTimer?.startedAtMs ? (
+                  <span className="w-2 h-2 rounded-full bg-background animate-timer-dot-pulse" />
+                ) : (
+                  <Pause className="w-3 h-3 text-background fill-current" strokeWidth={2} />
+                )}
+              </span>
+              <span className="whitespace-nowrap">
+                {t('timerPillLabel', { clock: bannerDisplayClock })}
+              </span>
+            </button>
+          ) : null}
 
-              <div className="pt-2 border-t border-[var(--border-subtle)] space-y-1">
-                <button
-                  type="button"
-                  onClick={() => setStatsOpen(true)}
-                  className="w-full min-h-[44px] flex items-center gap-3 px-3.5 py-2 rounded-full text-[13px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-surface)]/70 hover:text-[var(--text-primary)] transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  <BarChart2 className="w-4 h-4 shrink-0" strokeWidth={1.75} />
-                  <span className="truncate">{t('navStats')}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSettingsOpen(true)}
-                  className="w-full min-h-[44px] flex items-center gap-3 px-3.5 py-2 rounded-full text-[13px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-surface)]/70 hover:text-[var(--text-primary)] transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  <SlidersHorizontal className="w-4 h-4 shrink-0" strokeWidth={1.75} />
-                  <span className="truncate">{t('navSettings')}</span>
-                </button>
-              </div>
-            </div>
+          {/* Main Content Container: strictly the 3 top-level tabs */}
+          <main className="flex-1 w-full max-w-md lg:max-w-5xl mx-auto px-3.5 sm:px-6 lg:px-8 pt-1 lg:py-4">
+            {activeTab === 'habits' ? (
+              <HabitsView
+                habits={habits}
+                entries={entries}
+                settings={settings}
+                selectedDateKey={selectedDateKey}
+                todayKey={todayKey}
+                nowMs={nowMs}
+                activeTimer={activeTimer}
+                onOpenSidebar={() => setSidebarOpen(true)}
+                onSelectDateKey={setSelectedDateKey}
+                onUpdateSettings={handleUpdateSettings}
+                onOpenTimer={() => setTimerDrawerOpen(true)}
+                onToggleTask={(task) => handleToggleTask(task, selectedDateKey)}
+                onEditTask={(task) => {
+                  setEditingTask(task);
+                  setTaskFormOpen(true);
+                }}
+                onSelectHabit={(h) => setDetailHabitId(h.id)}
+                onQuickAction={handleQuickAction}
+                onRefresh={async () => {
+                  await reloadFromDb();
+                  if (getEffectiveServerBaseUrl(settings.serverUrl) !== null) {
+                    try {
+                      await handleManualSync(false);
+                    } catch {
+                      // Stay offline gracefully on refresh
+                    }
+                  }
+                }}
+              />
+            ) : activeTab === 'journal' ? (
+              <JournalView
+                habits={habits}
+                entries={entries}
+                todayKey={todayKey}
+                focusInputSignal={journalFocusSignal}
+                onOpenSidebar={() => setSidebarOpen(true)}
+                onAddNote={handleAddNote}
+                onDeleteEntry={handleDeleteEntry}
+              />
+            ) : (
+              <MonthlyView
+                habits={habits}
+                entries={entries}
+                todayKey={todayKey}
+                onOpenSidebar={() => setSidebarOpen(true)}
+                onSelectedDateChange={setCalendarSelectedDateKey}
+                onEditTask={(task) => {
+                  setEditingTask(task);
+                  setTaskFormOpen(true);
+                }}
+                onToggleTask={(task, dk) => handleToggleTask(task, dk)}
+                onAddTask={(dk) => {
+                  setTaskDefaultDueKey(dk);
+                  setEditingTask(null);
+                  setTaskFormOpen(true);
+                }}
+              />
+            )}
+          </main>
 
-            <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 space-y-2.5">
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="text-[var(--text-muted)]">{t('sidebarNasStatus')}</span>
-                <span className="text-[var(--text-secondary)] font-medium">
-                  {syncStatus.state === 'syncing'
-                    ? t('sidebarSyncing')
-                    : syncStatus.lastSyncedAt
-                      ? t('sidebarSynced')
-                      : t('sidebarOffline')}
-                </span>
-              </div>
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => handleManualSync(false)}
-                className="w-full"
-              >
-                <RefreshCw
-                  strokeWidth={1.75}
-                  className={cn('w-3.5 h-3.5', syncStatus.state === 'syncing' && 'animate-spin')}
-                />
-                {t('sidebarSyncBtn')}
-              </Button>
-            </div>
-          </aside>
-
-          {/* Right Column: Live Timer Banner + Main Content Container */}
-          <div className="flex-1 min-w-0 flex flex-col">
-            {showLiveTimerBanner ? (
-              <div className="sticky top-0 z-30 w-full bg-[var(--bg-app)]/95 backdrop-blur-md border-b border-[var(--border-subtle)] py-1.5 px-3 flex justify-center">
-                <button
-                  type="button"
-                  onClick={() => setTimerDrawerOpen(true)}
-                  className="rounded-full bg-[var(--pill-bg)] text-[var(--pill-fg)] px-4 py-1 text-xs font-semibold inline-flex items-center gap-2 shadow-sm hover:opacity-90 active:scale-[0.98] transition-all cursor-pointer tabular-nums"
-                >
-                  <span
-                    className={cn(
-                      'w-2 h-2 rounded-full bg-[var(--pill-fg)]',
-                      activeTimer?.startedAtMs ? 'animate-pulse' : 'opacity-50',
-                    )}
-                  />
-                  <span>
-                    {activeTimerHabit
-                      ? t('timerBannerLabel', {
-                          name: activeTimerHabit.name,
-                          clock: bannerDisplayClock,
-                        })
-                      : t('timerBannerUnnamed', { clock: bannerDisplayClock })}
-                  </span>
-                  {!activeTimer?.startedAtMs ? (
-                    <span className="opacity-75 font-medium">· {t('timerBannerPaused')}</span>
-                  ) : null}
-                </button>
-              </div>
-            ) : null}
-
-            {/* Main Content Container: strictly the 3 top-level tabs */}
-            <main className="flex-1 w-full max-w-md lg:max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 pt-1 lg:py-5">
-              {activeTab === 'habits' ? (
-                <HabitsView
-                  habits={habits}
-                  entries={entries}
-                  settings={settings}
-                  selectedDateKey={selectedDateKey}
-                  todayKey={todayKey}
-                  nowMs={nowMs}
-                  activeTimer={activeTimer}
-                  syncStatus={syncStatus}
-                  onSelectDateKey={setSelectedDateKey}
-                  onUpdateSettings={handleUpdateSettings}
-                  onOpenStats={() => setStatsOpen(true)}
-                  onOpenSettings={() => setSettingsOpen(true)}
-                  onOpenTimer={() => setTimerDrawerOpen(true)}
-                  onCreateTask={() => {
-                    setTaskDefaultDueKey(selectedDateKey);
-                    setEditingTask(null);
-                    setTaskFormOpen(true);
-                  }}
-                  onOpenNewHabit={() => setNewHabitOpen(true)}
-                  onToggleTask={(task) => handleToggleTask(task, selectedDateKey)}
-                  onEditTask={(task) => {
-                    setEditingTask(task);
-                    setTaskFormOpen(true);
-                  }}
-                  onSelectHabit={(h) => setDetailHabitId(h.id)}
-                  onQuickAction={handleQuickAction}
-                  onManualSync={() => handleManualSync(false)}
-                />
-              ) : activeTab === 'journal' ? (
-                <JournalView
-                  habits={habits}
-                  entries={entries}
-                  todayKey={todayKey}
-                  onAddNote={handleAddNote}
-                  onDeleteEntry={handleDeleteEntry}
-                />
-              ) : (
-                <MonthlyView
-                  habits={habits}
-                  entries={entries}
-                  todayKey={todayKey}
-                  onEditTask={(task) => {
-                    setEditingTask(task);
-                    setTaskFormOpen(true);
-                  }}
-                  onToggleTask={(task, dk) => handleToggleTask(task, dk)}
-                  onAddTask={(dk) => {
-                    setTaskDefaultDueKey(dk);
-                    setEditingTask(null);
-                    setTaskFormOpen(true);
-                  }}
-                />
-              )}
-            </main>
-          </div>
-
-          {/* Mobile Floating Bottom Navigation Dock */}
+          {/* Unified Floating Bottom Navigation Pill (3 tabs + circular "+") */}
           <BottomNav
             items={[
               { id: 'habits', label: t('navTabHabits'), icon: CheckSquare },
@@ -1426,13 +1450,56 @@ export function App() {
               { id: 'calendar', label: t('navTabCalendar'), icon: Calendar },
             ]}
             activeId={activeTab}
-            hidden={hasOpenSheet}
+            hidden={hasOpenSheet || sidebarOpen}
             onSelect={(id) => {
+              setNavCreateMenuOpen(false);
               setActiveTab(id);
             }}
+            onActionClick={handleBottomNavAction}
+            actionAriaLabel={bottomNavActionAria}
+            actionMenuOpen={activeTab === 'habits' && navCreateMenuOpen}
+            onCloseActionMenu={() => setNavCreateMenuOpen(false)}
+            actionMenuContent={
+              activeTab === 'habits' ? (
+                <>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setNavCreateMenuOpen(false);
+                      setTaskDefaultDueKey(selectedDateKey);
+                      setEditingTask(null);
+                      setTaskFormOpen(true);
+                    }}
+                    className="w-full min-h-[40px] h-10 px-3 rounded-xl flex items-center gap-2 text-sm font-medium whitespace-nowrap text-foreground hover:bg-foreground/10 active:bg-foreground/15 transition-colors cursor-pointer"
+                  >
+                    <ListChecks className="w-4 h-4 shrink-0 text-muted-foreground" strokeWidth={1.75} />
+                    <span>{t('speedDialTask')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setNavCreateMenuOpen(false);
+                      setNewHabitOpen(true);
+                    }}
+                    className="w-full min-h-[40px] h-10 px-3 rounded-xl flex items-center gap-2 text-sm font-medium whitespace-nowrap text-foreground hover:bg-foreground/10 active:bg-foreground/15 transition-colors cursor-pointer"
+                  >
+                    <Repeat className="w-4 h-4 shrink-0 text-muted-foreground" strokeWidth={1.75} />
+                    <span>{t('speedDialHabit')}</span>
+                  </button>
+                </>
+              ) : undefined
+            }
           />
 
           {/* Sheets & Modals */}
+          <ArchivedHabitsSheet
+            open={archivedOpen}
+            habits={habits}
+            onClose={() => setArchivedOpen(false)}
+            onRestoreHabit={handleRestoreHabit}
+          />
           <StatsView
             open={statsOpen}
             habits={habits}
@@ -1491,34 +1558,7 @@ export function App() {
             onDeleteEntry={handleDeleteEntry}
             onAddNote={(h, dk, note) => handleAddNote(h.id, dk, note)}
             onSkipDay={handleSkipDay}
-            onOpenTimer={(h) => {
-              const hasRunningOrPaused =
-                Boolean(activeTimer?.startedAtMs) || getTimerElapsedMs(activeTimer, nowMs) > 0;
-              if (!activeTimer || (!hasRunningOrPaused && activeTimer.habitId !== h.id)) {
-                handleUpdateTimer({
-                  habitId: h.id,
-                  mode: h.timerDefaultMode || 'stopwatch',
-                  targetSeconds:
-                    h.timerDefaultCountdownSeconds ??
-                    (h.type === 'timer'
-                      ? Math.max(
-                          60,
-                          Math.round(
-                            isHoursUnit(h.unit)
-                              ? Math.max(1 / 60, h.target || 1) * 3600
-                              : Math.max(1, h.target) * 60,
-                          ),
-                        )
-                      : 15 * 60),
-                  startedAtMs: null,
-                  accumulatedSeconds: 0,
-                  accumulatedMs: 0,
-                  laps: [],
-                  events: [],
-                });
-              }
-              setTimerDrawerOpen(true);
-            }}
+            onOpenTimer={(h) => requestStartTimerForHabit(h, false)}
             onQuitResetAt={handleQuitResetAt}
             onQuitPauseAt={handleQuitPauseAt}
             onQuitResumeAt={handleQuitResumeAt}
@@ -1668,32 +1708,45 @@ export function App() {
                 note,
               )
             }
-            onStartTimer={(h) => {
-              const now = Date.now();
-              handleUpdateTimer({
-                habitId: h.id,
-                mode: h.timerDefaultMode || 'stopwatch',
-                targetSeconds:
-                  h.timerDefaultCountdownSeconds ??
-                  (h.type === 'timer'
-                    ? Math.max(
-                        60,
-                        Math.round(
-                          isHoursUnit(h.unit)
-                            ? Math.max(1 / 60, h.target || 1) * 3600
-                            : Math.max(1, h.target) * 60,
-                        ),
-                      )
-                    : 15 * 60),
-                startedAtMs: now,
-                accumulatedSeconds: 0,
-                accumulatedMs: 0,
-                laps: [],
-                events: [{ id: createId(), kind: 'start', atMs: now }],
-              });
-              setTimerDrawerOpen(true);
-            }}
+            onStartTimer={(h) => requestStartTimerForHabit(h, true)}
           />
+
+          {/* Second-timer confirmation sheet */}
+          <AppSheet
+            open={Boolean(pendingTimerRequest)}
+            onClose={() => setPendingTimerRequest(null)}
+            size="compact"
+            title={t('timerReplaceConfirmTitle')}
+            maxWidthClass="max-w-sm"
+            footer={
+              <div className="grid grid-cols-2 gap-2.5">
+                <Button
+                  variant="secondary"
+                  size="lg"
+                  onClick={() => setPendingTimerRequest(null)}
+                >
+                  {t('cancel')}
+                </Button>
+                <Button
+                  variant="primary"
+                  size="lg"
+                  onClick={() => {
+                    if (!pendingTimerRequest) return;
+                    const { habit, autoStart } = pendingTimerRequest;
+                    setPendingTimerRequest(null);
+                    handleUpdateTimer(buildFreshTimerForHabit(habit, autoStart));
+                    setTimerDrawerOpen(true);
+                  }}
+                >
+                  {t('timerReplaceConfirmBtn')}
+                </Button>
+              </div>
+            }
+          >
+            <p className="text-sm text-muted-foreground leading-relaxed">
+              {t('timerReplaceConfirmDesc')}
+            </p>
+          </AppSheet>
 
           <QuitResetModal
             habit={quitResetHabit}
@@ -1751,7 +1804,12 @@ export function App() {
 
           {/* Toast Notification */}
           {toast ? (
-            <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 rounded-full border border-[var(--border-subtle)] bg-[var(--pill-bg)] text-[var(--pill-fg)] px-4 py-2 text-xs font-semibold shadow-xl whitespace-nowrap">
+            <div
+              className={cn(
+                'fixed left-1/2 -translate-x-1/2 z-50 rounded-full border border-[var(--border-subtle)] bg-[var(--pill-bg)] text-[var(--pill-fg)] px-4 py-2 text-xs font-semibold shadow-xl whitespace-nowrap transition-[top] duration-200',
+                showLiveTimerBanner ? 'top-14' : 'top-4',
+              )}
+            >
               {toast}
             </div>
           ) : null}

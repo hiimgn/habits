@@ -39,6 +39,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
 const SETTINGS_META_KEY = 'app_settings_v1';
 const SEEDED_META_KEY = 'seeded_demo_v1';
 const TIMER_STORAGE_KEY = 'habits_active_timer_v1';
+const SIDEBAR_COLLAPSIBLE_KEY = 'habits_sidebar_collapsible_v1';
+const LAST_COUNTDOWN_SECONDS_KEY = 'habits_last_countdown_sec_v1';
 
 export async function loadSettings(): Promise<AppSettings> {
   const row = await db.meta.get(SETTINGS_META_KEY);
@@ -75,6 +77,49 @@ export function saveActiveTimer(state: ActiveTimerState | null): void {
     return;
   }
   localStorage.setItem(TIMER_STORAGE_KEY, JSON.stringify(state));
+}
+
+export function loadSidebarCollapsibleState(): Record<string, boolean> {
+  try {
+    const raw = localStorage.getItem(SIDEBAR_COLLAPSIBLE_KEY);
+    if (!raw) return { connections: true };
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const result: Record<string, boolean> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      if (typeof v === 'boolean') result[k] = v;
+    }
+    return result;
+  } catch {
+    return { connections: true };
+  }
+}
+
+export function saveSidebarCollapsibleState(state: Record<string, boolean>): void {
+  try {
+    localStorage.setItem(SIDEBAR_COLLAPSIBLE_KEY, JSON.stringify(state));
+  } catch {
+    // Ignore storage quota / private mode errors.
+  }
+}
+
+export function loadLastCountdownSeconds(fallback = 15 * 60): number {
+  try {
+    const raw = localStorage.getItem(LAST_COUNTDOWN_SECONDS_KEY);
+    if (!raw) return fallback;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) && parsed >= 1 ? Math.floor(parsed) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export function saveLastCountdownSeconds(seconds: number): void {
+  if (!Number.isFinite(seconds) || seconds < 1) return;
+  try {
+    localStorage.setItem(LAST_COUNTDOWN_SECONDS_KEY, String(Math.floor(seconds)));
+  } catch {
+    // Ignore storage errors.
+  }
 }
 
 function buildSeedRecords(now: Date): { habits: Habit[]; entries: HabitEntry[] } {

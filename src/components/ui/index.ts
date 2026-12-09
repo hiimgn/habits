@@ -1,5 +1,6 @@
 export { Button, buttonVariants, type ButtonProps, type ButtonSize, type ButtonVariant } from './button';
 export { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from './card';
+export { Collapsible, CollapsibleContent, CollapsibleTrigger } from './collapsible';
 export {
   Drawer,
   DrawerClose,
@@ -13,7 +14,25 @@ export {
   DrawerTitle,
   DrawerTrigger,
 } from './drawer';
+export {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuPortal,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuTrigger,
+} from './dropdown-menu';
 export { Input, Textarea } from './input';
+export {
+  Popover,
+  PopoverAnchor,
+  PopoverArrow,
+  PopoverClose,
+  PopoverContent,
+  PopoverTrigger,
+} from './popover';
 export {
   Select,
   SelectContent,
@@ -24,4 +43,20 @@ export {
   SelectTrigger,
   SelectValue,
 } from './select';
+export {
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarMenuSub,
+  SidebarMenuSubButton,
+  SidebarMenuSubItem,
+  SidebarMoreButton,
+  type SidebarMenuButtonProps,
+  type SidebarMenuSubButtonProps,
+  type SidebarMoreButtonProps,
+} from './sidebar';
 export { Switch } from './switch';

@@ -1016,6 +1016,74 @@ export function formatFullMonthYear(year: number, monthIndex0: number, lang: Lan
   return `${EN_FULL_MONTHS[monthIndex0] || 'January'} ${year}`;
 }
 
+/** Month & year header label (e.g. "Tháng 12, 2026" or "December 2026"). */
+export function formatMonthYearComma(year: number, monthIndex0: number, lang: Lang): string {
+  if (lang === 'vi') {
+    return `Tháng ${monthIndex0 + 1}, ${year}`;
+  }
+  return `${EN_FULL_MONTHS[monthIndex0] || 'January'} ${year}`;
+}
+
+/**
+ * Relative contextual title for the Habits header ("Hôm nay" / "Hôm qua" / "Ngày mai"
+ * or short weekday + date like "T2, 7 Thg 12" when further away).
+ */
+export function formatRelativeDateTitle(dateKey: string, todayKey: string, lang: Lang): string {
+  if (dateKey === todayKey) {
+    return lang === 'vi' ? 'Hôm nay' : 'Today';
+  }
+  if (dateKey === addDays(todayKey, -1)) {
+    return lang === 'vi' ? 'Hôm qua' : 'Yesterday';
+  }
+  if (dateKey === addDays(todayKey, 1)) {
+    return lang === 'vi' ? 'Ngày mai' : 'Tomorrow';
+  }
+  const dt = parseDateKey(dateKey);
+  const jsDay = dt.getDay();
+  const mondayIdx = jsDay === 0 ? 6 : jsDay - 1;
+  const d = dt.getDate();
+  const m = dt.getMonth() + 1;
+  if (lang === 'vi') {
+    return `${VI_WEEKDAYS[mondayIdx]}, ${d} Thg ${m}`;
+  }
+  return `${EN_WEEKDAYS_TOP[mondayIdx]}, ${EN_MONTHS[m - 1] || 'Jan'} ${d}`;
+}
+
+/**
+ * Subtitle for the Habits header: "Tháng 12, 2026" when the visible week stays
+ * inside one month, or "30 Thg 11 – 6 Thg 12" when the week spans two months.
+ */
+export function formatWeekHeaderSubtitle(
+  weekDays: ReadonlyArray<Pick<WeekDayInfo, 'dateKey'>>,
+  lang: Lang,
+): string {
+  if (weekDays.length === 0) return '';
+  const first = weekDays[0].dateKey;
+  const last = weekDays[weekDays.length - 1].dateKey;
+  const [y1, m1, d1] = first.split('-').map(Number);
+  const [, m2, d2] = last.split('-').map(Number);
+  if (!y1 || !m1 || !d1 || !m2 || !d2) return '';
+  if (m1 === m2) {
+    return formatMonthYearComma(y1, m1 - 1, lang);
+  }
+  if (lang === 'vi') {
+    return `${d1} Thg ${m1} – ${d2} Thg ${m2}`;
+  }
+  const em1 = EN_MONTHS[m1 - 1] || 'Jan';
+  const em2 = EN_MONTHS[m2 - 1] || 'Jan';
+  return `${em1} ${d1} – ${em2} ${d2}`;
+}
+
+/** Format an ISO timestamp into local HH:mm (24h). */
+export function formatTimeHHmm(iso: string | null | undefined): string | null {
+  if (!iso) return null;
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return null;
+  const hh = String(dt.getHours()).padStart(2, '0');
+  const mm = String(dt.getMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
 export function formatWeekRange(mondayKey: string, sundayKey: string, lang: Lang): string {
   const [, m1, d1] = mondayKey.split('-').map(Number);
   const [, m2, d2] = sundayKey.split('-').map(Number);

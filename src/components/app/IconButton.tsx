@@ -67,7 +67,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(
         {badgeDot ? (
           <span
             aria-hidden="true"
-            className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-[var(--text-secondary)]"
+            className="absolute top-1 right-1 w-2 h-2 rounded-full bg-foreground ring-2 ring-[var(--bg-surface-2)]"
           />
         ) : null}
       </button>

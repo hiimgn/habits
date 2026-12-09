@@ -80,14 +80,13 @@ export const SelectContent = forwardRef<
         position={position}
         sideOffset={6}
         className={cn(
-          'relative z-[80] max-h-72 min-w-[8rem] overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--card)] text-[var(--text-primary)] shadow-2xl',
-          position === 'popper' && 'w-[var(--radix-select-trigger-width)]',
+          'relative z-[80] max-h-72 w-fit min-w-[var(--radix-select-trigger-width)] max-w-[calc(100vw-24px)] overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--card)] text-[var(--text-primary)] shadow-2xl',
           className,
         )}
         {...props}
       >
         <SelectScrollUpButton />
-        <SelectPrimitive.Viewport className="p-1.5 space-y-0.5">
+        <SelectPrimitive.Viewport className="p-1 space-y-0.5">
           {children}
         </SelectPrimitive.Viewport>
         <SelectScrollDownButton />
@@ -104,7 +103,7 @@ export const SelectItem = forwardRef<
   <SelectPrimitive.Item
     ref={ref}
     className={cn(
-      'relative flex min-h-[44px] w-full cursor-pointer select-none items-center justify-between gap-2 rounded-xl py-2 pl-3 pr-8 text-[13px] text-[var(--text-primary)] outline-none transition-colors focus:bg-[var(--bg-surface-2)] data-[state=checked]:font-semibold data-[state=checked]:bg-[var(--bg-surface-2)] data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
+      'relative flex min-h-[40px] h-10 w-full cursor-pointer select-none items-center justify-between gap-2 whitespace-nowrap rounded-xl pl-3 pr-8 text-[13.5px] text-[var(--text-primary)] outline-none transition-colors focus:bg-foreground/10 data-[state=checked]:font-semibold data-[state=checked]:bg-foreground/10 data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
       className,
     )}
     {...props}

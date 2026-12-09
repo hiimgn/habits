@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { FileText, Send, Trash2 } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Send, Trash2 } from 'lucide-react';
 import {
   ChipBadge,
   ChipScroller,
@@ -29,6 +29,8 @@ interface JournalViewProps {
   habits: Habit[];
   entries: HabitEntry[];
   todayKey: string;
+  focusInputSignal?: number;
+  onOpenSidebar: () => void;
   onAddNote: (habitId: string, dateKey: string, note: string) => void;
   onDeleteEntry: (entryId: string) => void;
 }
@@ -37,6 +39,8 @@ export function JournalView({
   habits,
   entries,
   todayKey,
+  focusInputSignal = 0,
+  onOpenSidebar,
   onAddNote,
   onDeleteEntry,
 }: JournalViewProps) {
@@ -45,8 +49,21 @@ export function JournalView({
   const [filterHabitId, setFilterHabitId] = useState<string>('all');
   const [composeHabitId, setComposeHabitId] = useState<string>(activeHabits[0]?.id || '');
   const [noteText, setNoteText] = useState('');
+  const noteInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!focusInputSignal) return;
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    const id = window.setTimeout(() => {
+      noteInputRef.current?.focus();
+    }, 60);
+    return () => window.clearTimeout(id);
+  }, [focusInputSignal]);
 
   const habitMap = useMemo(() => new Map(habits.map((h) => [h.id, h])), [habits]);
+
+  const filteredHabit = filterHabitId !== 'all' ? habitMap.get(filterHabitId) || null : null;
+  const hasActiveFilter = Boolean(filteredHabit);
 
   const noteEntries = useMemo(
     () =>
@@ -61,14 +78,17 @@ export function JournalView({
     activeHabits.find((h) => h.id === composeHabitId)?.id || activeHabits[0]?.id || '';
 
   return (
-    <div className="space-y-4 pb-[calc(7.5rem+env(safe-area-inset-bottom))] lg:pb-10">
+    <div className="space-y-4 pb-[calc(7.5rem+env(safe-area-inset-bottom))]">
       <PageHeader
-        title={t('journalTitle')}
-        subtitle={t('journalSubtitle')}
-        actions={
-          <div className="w-9 h-9 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-secondary)]">
-            <FileText className="w-4 h-4" strokeWidth={1.75} />
-          </div>
+        onOpenSidebar={onOpenSidebar}
+        hasActiveFilter={hasActiveFilter}
+        title={filteredHabit ? filteredHabit.name : t('journalAllNotesTitle')}
+        subtitle={
+          <span className="tabular-nums">
+            {hasActiveFilter
+              ? t('journalNotesCountFiltered', { n: noteEntries.length })
+              : t('journalNotesCount', { n: noteEntries.length })}
+          </span>
         }
       />
 
@@ -105,6 +125,7 @@ export function JournalView({
                 </div>
                 <div className="flex items-center gap-2">
                   <Input
+                    ref={noteInputRef}
                     value={noteText}
                     onChange={(e) => setNoteText(e.target.value)}
                     placeholder={t('journalNotePlaceholder')}
@@ -121,17 +142,17 @@ export function JournalView({
             <SlidingPillTrack
               activeKey={filterHabitId}
               className="flex items-center gap-1.5 lg:flex-wrap py-0.5"
-              pillClassName="rounded-full bg-[var(--pill-bg)] shadow-2xs"
+              pillClassName="rounded-full bg-foreground/10 ring-1 ring-inset ring-foreground/15"
             >
               <button
                 type="button"
                 data-pill-active={filterHabitId === 'all' ? 'true' : undefined}
                 onClick={() => setFilterHabitId('all')}
                 className={cn(
-                  'relative h-9 px-3.5 rounded-full text-xs font-medium border shrink-0 cursor-pointer transition-colors after:content-[""] after:absolute after:inset-x-0 after:top-1/2 after:-translate-y-1/2 after:min-h-[44px]',
+                  'relative h-9 px-3.5 rounded-full text-xs border shrink-0 cursor-pointer transition-colors after:content-[""] after:absolute after:inset-x-0 after:top-1/2 after:-translate-y-1/2 after:min-h-[44px]',
                   filterHabitId === 'all'
-                    ? 'bg-transparent text-[var(--pill-fg)] border-transparent'
-                    : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)]',
+                    ? 'bg-transparent text-foreground font-semibold border-transparent'
+                    : 'bg-[var(--bg-surface)] text-muted-foreground font-medium border-[var(--border-subtle)] hover:text-foreground',
                 )}
               >
                 <span className="relative z-10">{t('all')}</span>
@@ -143,10 +164,10 @@ export function JournalView({
                   data-pill-active={filterHabitId === h.id ? 'true' : undefined}
                   onClick={() => setFilterHabitId(h.id)}
                   className={cn(
-                    'relative h-9 px-3.5 rounded-full text-xs font-medium border shrink-0 cursor-pointer transition-colors after:content-[""] after:absolute after:inset-x-0 after:top-1/2 after:-translate-y-1/2 after:min-h-[44px]',
+                    'relative h-9 px-3.5 rounded-full text-xs border shrink-0 cursor-pointer transition-colors after:content-[""] after:absolute after:inset-x-0 after:top-1/2 after:-translate-y-1/2 after:min-h-[44px]',
                     filterHabitId === h.id
-                      ? 'bg-transparent text-[var(--pill-fg)] border-transparent'
-                      : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)]',
+                      ? 'bg-transparent text-foreground font-semibold border-transparent'
+                      : 'bg-[var(--bg-surface)] text-muted-foreground font-medium border-[var(--border-subtle)] hover:text-foreground',
                   )}
                 >
                   <span className="relative z-10">{h.name}</span>
