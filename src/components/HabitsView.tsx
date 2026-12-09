@@ -30,7 +30,7 @@ import {
   buildHabitTotalsByDate,
   buildMeasureByDate,
   buildQuitResetDates,
-  calculateHabitStreaks,
+  calculateHabitStreakAsOf,
   formatFullDate,
   formatMonthYear,
   formatQuitDuration,
@@ -38,6 +38,7 @@ import {
   getMondayWeekDays,
   getQuitDaysOnDate,
   isHabitGoalSatisfied,
+  isHabitQuitPaused,
   parseDateKey,
 } from '@/lib/date';
 import { useI18n } from '@/lib/i18n';
@@ -246,8 +247,17 @@ export function HabitsView({
 
     const currentStreak = isFutureSelected
       ? 0
-      : calculateHabitStreaks(habit, totalsByDate, selectedDateKey, nowMs, skipByDate)
-          .currentStreak;
+      : calculateHabitStreakAsOf(
+          habit,
+          totalsByDate,
+          selectedDateKey,
+          todayKey,
+          nowMs,
+          skipByDate,
+          habitEntries,
+          settings.dayRolloverHour,
+          quitResetDates,
+        );
 
     let quitLines: { line1: string; line2?: string } | null = null;
     if (habit.type === 'quit') {
@@ -260,10 +270,11 @@ export function HabitsView({
           lang,
           habit.quitPausedAt,
           habit.quitPausedMs,
+          habit.quitScheduledResumeAt,
         );
         quitLines = {
           line1: live.line1,
-          line2: habit.quitPausedAt ? t('quitPausedLabel') : live.line2,
+          line2: isHabitQuitPaused(habit, nowMs) ? t('quitPausedLabel') : live.line2,
         };
       } else if (isFutureSelected) {
         quitLines = { line1: '—' };

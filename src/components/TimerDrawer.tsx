@@ -946,6 +946,7 @@ export function TimerDrawer({
         title={t('timerNewActivityTitle')}
         subtitle={saveHabit ? saveHabit.name : undefined}
         maxWidthClass="max-w-md"
+        hideCloseButton
       >
         <div className="space-y-4">
           {isFutureDate ? (

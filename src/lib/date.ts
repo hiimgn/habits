@@ -481,17 +481,24 @@ export function getQuitDayIntensity(
   if (dateKey > todayKey) return 0;
   if (resetDates.has(dateKey)) return 1;
 
-  // Earliest known start date between createdAt, quitStartedAt, and any reset history.
-  let earliestKey = formatDateKey(new Date(habit.createdAt));
+  // Earliest known start date between quitStartedAt and any reset history.
+  let earliestKey = '';
+  const considerKey = (dk: string) => {
+    if (!earliestKey || dk < earliestKey) earliestKey = dk;
+  };
   if (habit.quitStartedAt) {
-    const startKey = formatDateKey(new Date(habit.quitStartedAt));
-    if (startKey < earliestKey) earliestKey = startKey;
+    considerKey(formatDateKey(new Date(habit.quitStartedAt)));
   }
   for (const e of allQuitEntries) {
     if (e.deletedAt || e.habitId !== habit.id) continue;
-    if (e.dateKey < earliestKey) earliestKey = e.dateKey;
+    if (e.kind === 'reset') {
+      considerKey(e.dateKey);
+      if (e.previousQuitStart) {
+        considerKey(formatDateKey(new Date(e.previousQuitStart)));
+      }
+    }
   }
-  if (dateKey < earliestKey) return 0;
+  if (!earliestKey || dateKey < earliestKey) return 0;
   return 4;
 }
 
@@ -502,13 +509,47 @@ export interface StreakRun {
   isCurrent: boolean;
 }
 
-/** Return all consecutive streak runs (>= 1 completed day) respecting weeklyDays, goalType, goalPeriod, and skipByDate. */
+/** Return all consecutive streak runs (>= 1 completed day) respecting weeklyDays, goalType, goalPeriod, skipByDate, and quit resets. */
 export function getHabitStreakRuns(
   habit: Habit,
   totalsByDate: Map<string, number>,
   todayKey: string,
   skipByDate?: Map<string, SkipMode>,
+  habitEntries?: HabitEntry[],
+  nowMs = Date.now(),
 ): StreakRun[] {
+  if (habit.type === 'quit') {
+    const runs: StreakRun[] = [];
+    const resets = (habitEntries || [])
+      .filter((e) => !e.deletedAt && e.habitId === habit.id && e.kind === 'reset')
+      .sort((a, b) => a.occurredAt.localeCompare(b.occurredAt));
+
+    for (const r of resets) {
+      const days = Math.max(0, Math.floor(r.value / 86400));
+      if (days >= 1) {
+        const endKey = r.dateKey;
+        const startKey = r.previousQuitStart
+          ? formatDateKey(new Date(r.previousQuitStart))
+          : addDays(endKey, -days);
+        runs.push({ startKey, endKey, length: days, isCurrent: false });
+      }
+    }
+
+    if (habit.quitStartedAt) {
+      const currentDays = Math.max(0, Math.floor(getQuitElapsedMs(habit, nowMs) / 86400000));
+      if (currentDays >= 1) {
+        const startKey = formatDateKey(new Date(habit.quitStartedAt));
+        runs.push({
+          startKey,
+          endKey: todayKey,
+          length: currentDays,
+          isCurrent: true,
+        });
+      }
+    }
+
+    return runs;
+  }
   if (habit.type !== 'count' && habit.type !== 'timer' && habit.type !== 'journal') return [];
   const scheduled = new Set(habit.weeklyDays?.length ? habit.weeklyDays : [0, 1, 2, 3, 4, 5, 6]);
 
@@ -597,6 +638,7 @@ export function calculateHabitStreaks(
   todayKey: string,
   nowMs: number,
   skipByDate?: Map<string, SkipMode>,
+  habitEntries?: HabitEntry[],
 ): { currentStreak: number; bestStreak: number } {
   if (habit.type === 'task' || habit.type === 'mood' || habit.type === 'weight') {
     return { currentStreak: 0, bestStreak: 0 };
@@ -604,7 +646,15 @@ export function calculateHabitStreaks(
   if (habit.type === 'quit') {
     const elapsedMs = getQuitElapsedMs(habit, nowMs);
     const currentDays = Math.max(0, Math.floor(elapsedMs / 86400000));
-    return { currentStreak: currentDays, bestStreak: currentDays };
+    let bestDays = currentDays;
+    if (habitEntries) {
+      for (const e of habitEntries) {
+        if (e.deletedAt || e.habitId !== habit.id || e.kind !== 'reset') continue;
+        const resetDays = Math.max(0, Math.floor(e.value / 86400));
+        if (resetDays > bestDays) bestDays = resetDays;
+      }
+    }
+    return { currentStreak: currentDays, bestStreak: bestDays };
   }
 
   const scheduled = new Set(habit.weeklyDays?.length ? habit.weeklyDays : [0, 1, 2, 3, 4, 5, 6]);
@@ -691,6 +741,9 @@ export function calculateHabitStreakAsOf(
       const elapsedMs = getQuitElapsedMs(habit, nowMs);
       return Math.max(0, Math.floor(elapsedMs / 86400000));
     }
+    if (targetDateKey > todayKey && !habit.quitStartedAt) {
+      return 0;
+    }
     if (habitEntries && resetDates) {
       return (
         getQuitDaysOnDate(habit, habitEntries, targetDateKey, dayRolloverHour, resetDates) ?? 0
@@ -762,18 +815,45 @@ export function calculateHabitStreakAsOf(
   return streak;
 }
 
-/** Compute elapsed abstinence ms accounting for paused state and cumulative pause gaps. */
+/** Determine whether a quit habit is currently paused at nowMs, accounting for scheduled resume. */
+export function isHabitQuitPaused(
+  habit: Pick<Habit, 'quitPausedAt' | 'quitScheduledResumeAt'>,
+  nowMs: number = Date.now(),
+): boolean {
+  if (!habit.quitPausedAt) return false;
+  if (habit.quitScheduledResumeAt) {
+    const resumeMs = new Date(habit.quitScheduledResumeAt).getTime();
+    if (Number.isFinite(resumeMs) && nowMs >= resumeMs) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** Compute elapsed abstinence ms accounting for paused state, scheduled resume, and cumulative pause gaps. */
 export function getQuitElapsedMs(
-  habit: Pick<Habit, 'quitStartedAt' | 'quitPausedAt' | 'quitPausedMs'>,
+  habit: Pick<Habit, 'quitStartedAt' | 'quitPausedAt' | 'quitPausedMs' | 'quitScheduledResumeAt'>,
   nowMs: number,
 ): number {
   if (!habit.quitStartedAt) return 0;
   const startMs = new Date(habit.quitStartedAt).getTime();
   if (!Number.isFinite(startMs)) return 0;
   const pauseMs = habit.quitPausedAt ? new Date(habit.quitPausedAt).getTime() : NaN;
-  const effectiveEnd = Number.isFinite(pauseMs) ? Math.min(nowMs, pauseMs) : nowMs;
+  const resumeMs = habit.quitScheduledResumeAt
+    ? new Date(habit.quitScheduledResumeAt).getTime()
+    : NaN;
   const pausedGap = Math.max(0, habit.quitPausedMs || 0);
-  return Math.max(0, effectiveEnd - startMs - pausedGap);
+
+  if (Number.isFinite(pauseMs)) {
+    if (Number.isFinite(resumeMs) && nowMs >= resumeMs) {
+      const scheduledPauseGap = Math.max(0, resumeMs - pauseMs);
+      return Math.max(0, nowMs - startMs - pausedGap - scheduledPauseGap);
+    }
+    const effectiveEnd = Math.min(nowMs, pauseMs);
+    return Math.max(0, effectiveEnd - startMs - pausedGap);
+  }
+
+  return Math.max(0, nowMs - startMs - pausedGap);
 }
 
 /** Format quit elapsed time into 2 compact lines matching the habit card layout. */
@@ -783,6 +863,7 @@ export function formatQuitDuration(
   lang: Lang = 'vi',
   quitPausedAt?: string | null,
   quitPausedMs?: number,
+  quitScheduledResumeAt?: string | null,
 ): { line1: string; line2: string; totalSeconds: number } {
   if (!quitStartedAt) {
     return {
@@ -791,7 +872,10 @@ export function formatQuitDuration(
       totalSeconds: 0,
     };
   }
-  const elapsedMs = getQuitElapsedMs({ quitStartedAt, quitPausedAt, quitPausedMs }, nowMs);
+  const elapsedMs = getQuitElapsedMs(
+    { quitStartedAt, quitPausedAt, quitPausedMs, quitScheduledResumeAt },
+    nowMs,
+  );
   const totalSeconds = Math.max(0, Math.floor(elapsedMs / 1000));
   const days = Math.floor(totalSeconds / 86400);
   const hours = Math.floor((totalSeconds % 86400) / 3600);
@@ -1000,7 +1084,15 @@ export function getQuitDaysOnDate(
 
   const atMsRaw = getDayEndMs(dateKey, rolloverHour);
   const pauseMs = habit.quitPausedAt ? new Date(habit.quitPausedAt).getTime() : NaN;
-  const atMs = Number.isFinite(pauseMs) && atMsRaw > pauseMs ? pauseMs : atMsRaw;
+  const resumeMs = habit.quitScheduledResumeAt
+    ? new Date(habit.quitScheduledResumeAt).getTime()
+    : NaN;
+  const scheduledResumedByDate =
+    Number.isFinite(pauseMs) && Number.isFinite(resumeMs) && atMsRaw >= resumeMs;
+  const atMs =
+    Number.isFinite(pauseMs) && !scheduledResumedByDate && atMsRaw > pauseMs
+      ? pauseMs
+      : atMsRaw;
 
   const resets = habitEntries.filter((e) => !e.deletedAt && e.kind === 'reset');
   const candidateStarts: number[] = [];
@@ -1022,11 +1114,17 @@ export function getQuitDaysOnDate(
     }
   }
   if (latestStart === -Infinity) return null;
-  const pausedGap =
+  const basePausedGap =
     habit.quitStartedAt && latestStart === new Date(habit.quitStartedAt).getTime()
       ? Math.max(0, habit.quitPausedMs || 0)
       : 0;
-  return Math.max(0, Math.floor((atMs - latestStart - pausedGap) / 86400000));
+  const extraScheduledGap =
+    scheduledResumedByDate &&
+    habit.quitStartedAt &&
+    latestStart === new Date(habit.quitStartedAt).getTime()
+      ? Math.max(0, resumeMs - pauseMs)
+      : 0;
+  return Math.max(0, Math.floor((atMs - latestStart - basePausedGap - extraScheduledGap) / 86400000));
 }
 
 export interface QuitMilestoneDef {
@@ -1109,3 +1207,13 @@ export function formatQuitSinceTimestamp(iso: string, lang: Lang = 'vi'): string
   return `${d} ${EN_MONTHS[m] || 'Jan'} ${y} ${hh}:${mm}`;
 }
 
+export function formatDateTimeDMY(iso: string): string {
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return iso;
+  const dd = String(dt.getDate()).padStart(2, '0');
+  const mm = String(dt.getMonth() + 1).padStart(2, '0');
+  const yyyy = dt.getFullYear();
+  const hh = String(dt.getHours()).padStart(2, '0');
+  const min = String(dt.getMinutes()).padStart(2, '0');
+  return `${dd}/${mm}/${yyyy} ${hh}:${min}`;
+}

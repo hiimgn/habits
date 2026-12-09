@@ -12,6 +12,7 @@ import {
   Smile,
   X,
 } from 'lucide-react';
+import { YearlyHeatmapGrid } from '@/components/YearlyHeatmapGrid';
 import { SegmentedProgressBorder, getIntensityBarStyle } from '@/components/ui';
 import { getAccentContrastText } from '@/lib/colors';
 import {
@@ -208,10 +209,18 @@ export function HabitCard({
 
           {habit.type === 'quit' ? (
             <span
-              title={t('quitBadgeTitle')}
-              className="inline-flex items-center justify-center rounded-full bg-[var(--bg-inset)] border border-[var(--border-subtle)] px-2.5 py-1 text-[var(--text-secondary)] shrink-0"
+              title={t('streakTooltip', { n: streak })}
+              className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-inset)] border border-[var(--border-subtle)] px-2.5 py-1 text-[12px] font-semibold tabular-nums shrink-0"
             >
-              <Ban className="w-3.5 h-3.5" />
+              <Ban
+                className={cn(
+                  'w-3.5 h-3.5',
+                  streak > 0 ? 'text-[var(--text-primary)]' : 'text-[var(--text-muted)]',
+                )}
+              />
+              <span className={streak > 0 ? 'text-[var(--text-primary)]' : 'text-[var(--text-muted)]'}>
+                {streak}
+              </span>
             </span>
           ) : habit.type === 'mood' ? (
             <span
@@ -502,48 +511,43 @@ export function HabitCard({
 
       {/* Mode 4: Yearly Full-Year Heatmap Strip */}
       {viewMode === 'yearly' ? (
-        <div className="mt-2.5 -mx-1 sm:mx-0 rounded-xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)]/50 p-1.5 sm:p-2.5">
-          <div
-            style={{ gridTemplateColumns: `repeat(${yearCols.length}, minmax(0, 1fr))` }}
-            className="grid gap-[1px] sm:gap-[2px]"
-          >
-            {yearCols.map((col, cIdx) => (
-              <div key={cIdx} className="flex flex-col gap-[1px] sm:gap-[2px]">
-                {col.map((cell) => {
-                  if (!cell.inYear) {
-                    return (
-                      <div
-                        key={cell.dateKey}
-                        style={{ backgroundColor: getIntensityBarStyle(0) }}
-                        className="aspect-square w-full rounded-[1px] sm:rounded-[2px] opacity-30"
-                      />
-                    );
-                  }
-                  const isFutureCell = cell.dateKey > todayKey;
-                  const level = isFutureCell ? 0 : getCellIntensity(cell.dateKey);
-                  const isSelected = cell.dateKey === selectedDateKey;
+        <div className="mt-2.5 -mx-1.5 sm:-mx-1 rounded-xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)]/50 p-1.5">
+          <YearlyHeatmapGrid
+            columns={yearCols}
+            renderCell={(cell, radiusClass) => {
+              if (!cell.inYear) {
+                return (
+                  <div
+                    key={cell.dateKey}
+                    style={{ backgroundColor: getIntensityBarStyle(0) }}
+                    className={cn('w-full h-full opacity-30', radiusClass)}
+                  />
+                );
+              }
+              const isFutureCell = cell.dateKey > todayKey;
+              const level = isFutureCell ? 0 : getCellIntensity(cell.dateKey);
+              const isSelected = cell.dateKey === selectedDateKey;
 
-                  return (
-                    <button
-                      key={cell.dateKey}
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onSelectDateKey(cell.dateKey);
-                      }}
-                      title={cell.dateKey}
-                      style={{ backgroundColor: getIntensityBarStyle(level) }}
-                      className={cn(
-                        'yearly-cell-btn aspect-square w-full rounded-[1px] sm:rounded-[2px] lg:cursor-pointer block transition-opacity lg:hover:opacity-85',
-                        isFutureCell && 'opacity-50',
-                        isSelected && 'ring-1 ring-[var(--text-primary)]',
-                      )}
-                    />
-                  );
-                })}
-              </div>
-            ))}
-          </div>
+              return (
+                <button
+                  key={cell.dateKey}
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onSelectDateKey(cell.dateKey);
+                  }}
+                  title={cell.dateKey}
+                  style={{ backgroundColor: getIntensityBarStyle(level) }}
+                  className={cn(
+                    'yearly-cell-btn w-full h-full lg:cursor-pointer block transition-opacity lg:hover:opacity-85',
+                    radiusClass,
+                    isFutureCell && 'opacity-50',
+                    isSelected && 'ring-1 ring-[var(--text-primary)]',
+                  )}
+                />
+              );
+            }}
+          />
         </div>
       ) : null}
     </div>

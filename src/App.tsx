@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart2,
   Calendar,
@@ -27,6 +27,7 @@ import {
   formatDateKey,
   formatFullDate,
   formatHoursVerbose,
+  formatQuitSinceTimestamp,
   getEffectiveDateKey,
   getHabitStepAmount,
   getLatestMeasureOnOrBefore,
@@ -62,6 +63,7 @@ import type {
   HabitDraft,
   HabitEntry,
   HabitList,
+  HabitPriority,
   HabitType,
   NavTab,
   SyncStatusInfo,
@@ -206,6 +208,81 @@ export function App() {
     return () => window.clearInterval(id);
   }, [habits, activeTimer?.startedAtMs]);
 
+  // Automatically finalize any scheduled quit resumes once their target timestamp is reached.
+  const finalizingResumeIdsRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!ready) return;
+    const dueHabits = habits.filter((h) => {
+      if (h.deletedAt || h.type !== 'quit') return false;
+      if (!h.quitPausedAt || !h.quitScheduledResumeAt) return false;
+      const resumeMs = new Date(h.quitScheduledResumeAt).getTime();
+      return Number.isFinite(resumeMs) && nowMs >= resumeMs && !finalizingResumeIdsRef.current.has(h.id);
+    });
+    if (dueHabits.length === 0) return;
+
+    dueHabits.forEach((h) => finalizingResumeIdsRef.current.add(h.id));
+    (async () => {
+      let changed = false;
+      try {
+        await db.transaction('rw', db.habits, db.entries, async () => {
+          for (const candidate of dueHabits) {
+            const fresh = await db.habits.get(candidate.id);
+            if (!fresh || fresh.deletedAt || !fresh.quitPausedAt || !fresh.quitScheduledResumeAt) {
+              continue;
+            }
+            const resumeMs = new Date(fresh.quitScheduledResumeAt).getTime();
+            if (!Number.isFinite(resumeMs) || Date.now() < resumeMs) continue;
+
+            const pauseStartMs = new Date(fresh.quitPausedAt).getTime();
+            const addedPauseMs = Number.isFinite(pauseStartMs)
+              ? Math.max(0, resumeMs - pauseStartMs)
+              : 0;
+            const nowIso = new Date().toISOString();
+            const atDateKey = formatDateKey(new Date(resumeMs));
+            const existingResume = await db.entries
+              .where('habitId')
+              .equals(fresh.id)
+              .filter(
+                (e) =>
+                  !e.deletedAt &&
+                  e.kind === 'resume' &&
+                  e.occurredAt === fresh.quitScheduledResumeAt,
+              )
+              .first();
+
+            if (!existingResume) {
+              await db.entries.put({
+                id: createId(),
+                habitId: fresh.id,
+                dateKey: atDateKey,
+                kind: 'resume',
+                value: 0,
+                note: (fresh.quitScheduledResumeNote || '').trim(),
+                occurredAt: fresh.quitScheduledResumeAt,
+                updatedAt: nowIso,
+                deletedAt: null,
+              });
+            }
+            await db.habits.put({
+              ...fresh,
+              quitPausedAt: null,
+              quitScheduledResumeAt: null,
+              quitScheduledResumeNote: undefined,
+              quitPausedMs: Math.max(0, fresh.quitPausedMs || 0) + addedPauseMs,
+              updatedAt: nowIso,
+            });
+            changed = true;
+          }
+        });
+        if (changed) {
+          await reloadFromDb();
+        }
+      } finally {
+        dueHabits.forEach((h) => finalizingResumeIdsRef.current.delete(h.id));
+      }
+    })();
+  }, [ready, habits, nowMs, reloadFromDb]);
+
   const handleUpdateSettings = async (patch: Partial<AppSettings>) => {
     const next = { ...settings, ...patch };
     setSettings(next);
@@ -326,6 +403,17 @@ export function App() {
     }
     await reloadFromDb();
     return true;
+  };
+
+  const handleUpdateHabitPriority = async (habit: Habit, priority: HabitPriority) => {
+    if ((habit.priority ?? 'none') === priority) return;
+    const nowIso = new Date().toISOString();
+    await db.habits.put({
+      ...habit,
+      priority,
+      updatedAt: nowIso,
+    });
+    await reloadFromDb();
   };
 
   const handleSaveTask = async (name: string, dueDateKey: string | null, existingId?: string) => {
@@ -633,6 +721,8 @@ export function App() {
         quitStartedAt: nowIso,
         quitPausedAt: null,
         quitPausedMs: 0,
+        quitScheduledResumeAt: null,
+        quitScheduledResumeNote: undefined,
         updatedAt: nowIso,
       });
     });
@@ -680,6 +770,8 @@ export function App() {
         quitStartedAt: safeAtIso,
         quitPausedAt: null,
         quitPausedMs: 0,
+        quitScheduledResumeAt: null,
+        quitScheduledResumeNote: undefined,
         updatedAt: nowIso,
       });
     });
@@ -710,6 +802,8 @@ export function App() {
       await db.habits.put({
         ...habit,
         quitPausedAt: safeAtIso,
+        quitScheduledResumeAt: null,
+        quitScheduledResumeNote: undefined,
         updatedAt: nowIso,
       });
     });
@@ -718,10 +812,30 @@ export function App() {
   };
 
   const handleQuitResumeAt = async (habit: Habit, atIso: string, note: string) => {
-    const nowIso = new Date().toISOString();
+    const nowMsVal = Date.now();
+    const nowIso = new Date(nowMsVal).toISOString();
     const atMs = new Date(atIso).getTime();
-    const safeAtMs = Number.isFinite(atMs) ? atMs : Date.now();
+    const safeAtMs = Number.isFinite(atMs) ? atMs : nowMsVal;
     const safeAtIso = new Date(safeAtMs).toISOString();
+    const trimmedNote = note.trim();
+
+    if (safeAtMs > nowMsVal) {
+      await db.habits.put({
+        ...habit,
+        quitScheduledResumeAt: safeAtIso,
+        quitScheduledResumeNote: trimmedNote || undefined,
+        updatedAt: nowIso,
+      });
+      await reloadFromDb();
+      showToast(
+        t('toastScheduledResumeQuit', {
+          name: habit.name,
+          time: formatQuitSinceTimestamp(safeAtIso, settings.language),
+        }),
+      );
+      return;
+    }
+
     const atDateKey = formatDateKey(new Date(safeAtMs));
     const pauseStartMs = habit.quitPausedAt ? new Date(habit.quitPausedAt).getTime() : safeAtMs;
     const addedPauseMs = Number.isFinite(pauseStartMs) ? Math.max(0, safeAtMs - pauseStartMs) : 0;
@@ -733,7 +847,7 @@ export function App() {
         dateKey: atDateKey,
         kind: 'resume',
         value: 0,
-        note: note.trim(),
+        note: trimmedNote,
         occurredAt: safeAtIso,
         updatedAt: nowIso,
         deletedAt: null,
@@ -741,6 +855,8 @@ export function App() {
       await db.habits.put({
         ...habit,
         quitPausedAt: null,
+        quitScheduledResumeAt: null,
+        quitScheduledResumeNote: undefined,
         quitPausedMs: Math.max(0, habit.quitPausedMs || 0) + addedPauseMs,
         updatedAt: nowIso,
       });
@@ -749,12 +865,30 @@ export function App() {
     showToast(t('toastResumedQuit', { name: habit.name }));
   };
 
-  const handleUpdateQuitStart = async (habit: Habit, newIso: string) => {
+  const handleCancelScheduledQuitResume = async (habit: Habit) => {
+    const nowIso = new Date().toISOString();
+    await db.habits.put({
+      ...habit,
+      quitScheduledResumeAt: null,
+      quitScheduledResumeNote: undefined,
+      updatedAt: nowIso,
+    });
+    await reloadFromDb();
+    showToast(t('toastCancelledScheduledResume', { name: habit.name }));
+  };
+
+  const handleUpdateQuitStart = async (
+    habit: Habit,
+    newIso: string,
+    afterPolicy: 'delete' | 'keep' = 'keep',
+  ) => {
     const nowIso = new Date().toISOString();
     const oldIso = habit.quitStartedAt;
-    const newMs = new Date(newIso).getTime();
-    const safeNewIso = Number.isFinite(newMs) ? new Date(newMs).toISOString() : nowIso;
+    const newMsRaw = new Date(newIso).getTime();
+    const safeNewMs = Number.isFinite(newMsRaw) ? newMsRaw : Date.now();
+    const safeNewIso = new Date(safeNewMs).toISOString();
     const newDateKey = formatDateKey(new Date(safeNewIso));
+
     const matchingReset = oldIso
       ? entries.find(
           (e) =>
@@ -764,23 +898,92 @@ export function App() {
             e.occurredAt === oldIso,
         )
       : undefined;
+
+    const laterQuitEntries = entries.filter((e) => {
+      if (e.deletedAt || e.habitId !== habit.id) return false;
+      if (e.kind !== 'reset' && e.kind !== 'pause' && e.kind !== 'resume') return false;
+      if (matchingReset && e.id === matchingReset.id) return false;
+      const tMs = new Date(e.occurredAt).getTime();
+      return Number.isFinite(tMs) && tMs > safeNewMs;
+    });
+
+    const earlierResets = entries
+      .filter((e) => {
+        if (e.deletedAt || e.habitId !== habit.id || e.kind !== 'reset') return false;
+        if (matchingReset && e.id === matchingReset.id) return false;
+        const tMs = new Date(e.occurredAt).getTime();
+        return Number.isFinite(tMs) && tMs <= safeNewMs;
+      })
+      .sort((a, b) => new Date(b.occurredAt).getTime() - new Date(a.occurredAt).getTime());
+
     const pauseMs = habit.quitPausedAt ? new Date(habit.quitPausedAt).getTime() : NaN;
-    const invalidPause = Number.isFinite(pauseMs) && pauseMs < new Date(safeNewIso).getTime();
+    const invalidPause = Number.isFinite(pauseMs) && pauseMs < safeNewMs;
 
     await db.transaction('rw', db.habits, db.entries, async () => {
-      if (matchingReset) {
-        await db.entries.put({
-          ...matchingReset,
-          dateKey: newDateKey,
-          occurredAt: safeNewIso,
-          updatedAt: nowIso,
-        });
+      if (afterPolicy === 'delete' && laterQuitEntries.length > 0) {
+        for (const entry of laterQuitEntries) {
+          await db.entries.put({
+            ...entry,
+            deletedAt: nowIso,
+            updatedAt: nowIso,
+          });
+        }
       }
+
+      if (matchingReset) {
+        if (afterPolicy === 'delete') {
+          const latestEarlierReset = earlierResets[0];
+          const prevStartIso =
+            latestEarlierReset?.occurredAt ||
+            (matchingReset.previousQuitStart &&
+            new Date(matchingReset.previousQuitStart).getTime() < safeNewMs
+              ? matchingReset.previousQuitStart
+              : null);
+
+          if (!prevStartIso) {
+            await db.entries.put({
+              ...matchingReset,
+              deletedAt: nowIso,
+              updatedAt: nowIso,
+            });
+          } else {
+            const prevMs = new Date(prevStartIso).getTime();
+            const nextVal = Number.isFinite(prevMs)
+              ? Math.max(0, Math.floor((safeNewMs - prevMs) / 1000))
+              : matchingReset.value;
+            await db.entries.put({
+              ...matchingReset,
+              dateKey: newDateKey,
+              occurredAt: safeNewIso,
+              previousQuitStart: prevStartIso,
+              value: nextVal,
+              updatedAt: nowIso,
+            });
+          }
+        } else {
+          await db.entries.put({
+            ...matchingReset,
+            dateKey: newDateKey,
+            occurredAt: safeNewIso,
+            updatedAt: nowIso,
+          });
+        }
+      }
+
+      const clearPauseForDelete =
+        afterPolicy === 'delete' &&
+        (laterQuitEntries.some((e) => e.kind === 'pause' || e.kind === 'resume') ||
+          (Number.isFinite(pauseMs) && pauseMs > safeNewMs));
+
       await db.habits.put({
         ...habit,
         quitStartedAt: safeNewIso,
-        quitPausedAt: invalidPause ? null : habit.quitPausedAt,
-        quitPausedMs: invalidPause ? 0 : habit.quitPausedMs,
+        quitPausedAt: invalidPause || clearPauseForDelete ? null : habit.quitPausedAt,
+        quitPausedMs: invalidPause || clearPauseForDelete ? 0 : habit.quitPausedMs,
+        quitScheduledResumeAt:
+          invalidPause || clearPauseForDelete ? null : habit.quitScheduledResumeAt,
+        quitScheduledResumeNote:
+          invalidPause || clearPauseForDelete ? undefined : habit.quitScheduledResumeNote,
         updatedAt: nowIso,
       });
     });
@@ -814,6 +1017,8 @@ export function App() {
         quitStartedAt: null,
         quitPausedAt: null,
         quitPausedMs: 0,
+        quitScheduledResumeAt: null,
+        quitScheduledResumeNote: undefined,
         updatedAt: nowIso,
       });
     });
@@ -1201,6 +1406,7 @@ export function App() {
                   setEditingHabit(h);
                   setFormOpen(true);
                 }}
+                onUpdatePriority={handleUpdateHabitPriority}
                 onDeleteHabit={handleDeleteHabit}
                 onAdjustDayProgress={handleAdjustDayProgress}
                 onSetDayTotal={handleSetDayTotal}
@@ -1239,6 +1445,7 @@ export function App() {
                 onQuitResetAt={handleQuitResetAt}
                 onQuitPauseAt={handleQuitPauseAt}
                 onQuitResumeAt={handleQuitResumeAt}
+                onCancelScheduledQuitResume={handleCancelScheduledQuitResume}
                 onUpdateQuitStart={handleUpdateQuitStart}
                 onDeleteQuitStart={handleDeleteQuitStart}
                 onOpenMeasureModal={(h, dk) => {
@@ -1403,6 +1610,7 @@ export function App() {
             title={journalQuickHabit ? journalQuickHabit.name : t('journalQuickLogTitle')}
             subtitle={t('journalQuickLogTitle')}
             maxWidthClass="max-w-md"
+            hideCloseButton
           >
             {journalQuickHabit ? (
               <form

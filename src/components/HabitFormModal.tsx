@@ -1915,6 +1915,7 @@ export function HabitFormModal({
         onClose={() => setCustomUnitOpen(false)}
         title={t('customUnitTitle')}
         maxWidthClass="max-w-sm"
+        hideCloseButton
       >
         <div className="space-y-4">
           <div className="flex items-end gap-2">
@@ -1987,6 +1988,7 @@ export function HabitFormModal({
         onClose={() => setCustomPeriodOpen(false)}
         title={t('customPeriodTitle')}
         maxWidthClass="max-w-sm"
+        hideCloseButton
       >
         <div className="space-y-4">
           <div className="space-y-2">
@@ -2090,6 +2092,7 @@ export function HabitFormModal({
         onClose={() => setAddReminderOpen(false)}
         title={t('addReminderBtn')}
         maxWidthClass="max-w-sm"
+        hideCloseButton
       >
         <div className="space-y-4">
           <div className="space-y-1.5">
@@ -2209,6 +2212,7 @@ export function HabitFormModal({
         onClose={() => setCreateListOpen(false)}
         title={t('createListTitle')}
         maxWidthClass="max-w-sm"
+        hideCloseButton
       >
         <div className="space-y-4">
           <Input
@@ -2245,6 +2249,7 @@ export function HabitFormModal({
         onClose={() => setIncrementOpen(false)}
         title={t('customIncrementTitle')}
         maxWidthClass="max-w-sm"
+        hideCloseButton
       >
         <div className="space-y-4">
           <div className="flex items-center justify-center gap-3">
@@ -2312,6 +2317,7 @@ export function HabitFormModal({
         onClose={() => setTimerSettingsOpen(false)}
         title={t('timerSettingsLabel')}
         maxWidthClass="max-w-sm"
+        hideCloseButton
       >
         <div className="space-y-4">
           <div className="flex items-center justify-between gap-2">
@@ -2461,6 +2467,7 @@ export function HabitFormModal({
         onClose={() => setConfirmDeleteOpen(false)}
         title={t('detailDeleteHabit')}
         maxWidthClass="max-w-sm"
+        hideCloseButton
       >
         {editingHabit && onDelete ? (
           <div className="space-y-4">

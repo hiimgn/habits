@@ -696,6 +696,7 @@ interface DateTimeWheelPickerProps {
   minute: number;
   visibleRows?: 3 | 5;
   showWeekday?: boolean;
+  futureDays?: number;
   onChangeDateKey: (next: string) => void;
   onChangeHour: (next: number) => void;
   onChangeMinute: (next: number) => void;
@@ -719,6 +720,7 @@ export function DateTimeWheelPicker({
   minute,
   visibleRows = 3,
   showWeekday = false,
+  futureDays = 7,
   onChangeDateKey,
   onChangeHour,
   onChangeMinute,
@@ -729,7 +731,7 @@ export function DateTimeWheelPicker({
   // Only expand the date wheel bounds if dateKey falls outside the cached window,
   // avoiding rebuilding ~373 Date objects on every single day scroll tick.
   const baseStart = useMemo(() => addDays(todayKey, -365), [todayKey]);
-  const baseEnd = useMemo(() => addDays(todayKey, 7), [todayKey]);
+  const baseEnd = useMemo(() => addDays(todayKey, Math.max(1, futureDays)), [todayKey, futureDays]);
   const startKey = dateKey < baseStart ? addDays(dateKey, -30) : baseStart;
   const endKey = dateKey > baseEnd ? addDays(dateKey, 30) : baseEnd;
 

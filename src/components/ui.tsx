@@ -137,7 +137,7 @@ export function ModalSheet({
   maxWidthClass = 'max-w-lg',
   centered = false,
   hideCloseButton = false,
-  hideHeaderDivider = false,
+  hideHeaderDivider = true,
 }: {
   open: boolean;
   onClose: () => void;
@@ -170,24 +170,31 @@ export function ModalSheet({
       >
         <div
           className={cn(
-            'flex items-center justify-between gap-3 px-5 shrink-0',
+            'relative flex flex-col gap-1.5 px-5 sm:px-6 text-left shrink-0',
             hideHeaderDivider
-              ? 'pt-5 pb-2'
+              ? 'pt-5 sm:pt-6 pb-2'
               : 'py-4 border-b border-[var(--border-subtle)]',
           )}
         >
-          <div className="min-w-0">
-            <h2 className="text-[15px] font-semibold tracking-[-0.01em] truncate">{title}</h2>
-            {subtitle ? (
-              <p className="text-xs text-[var(--text-muted)] truncate mt-0.5">{subtitle}</p>
-            ) : null}
-          </div>
+          <h2
+            className={cn(
+              'text-[17px] sm:text-lg font-semibold leading-snug tracking-[-0.015em] text-[var(--text-primary)]',
+              !hideCloseButton && 'pr-8',
+            )}
+          >
+            {title}
+          </h2>
+          {subtitle ? (
+            <p className="text-[13px] text-[var(--text-secondary)] leading-snug">
+              {subtitle}
+            </p>
+          ) : null}
           {!hideCloseButton ? (
             <button
               type="button"
               onClick={onClose}
               aria-label={t('close')}
-              className="h-8 w-8 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-elevated)] transition-colors cursor-pointer shrink-0"
+              className="absolute right-4 top-4 rounded-md p-1.5 text-[var(--text-secondary)] opacity-70 transition-all hover:opacity-100 hover:bg-[var(--bg-surface-2)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--border-strong)] cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -195,8 +202,8 @@ export function ModalSheet({
         </div>
         <div
           className={cn(
-            'overflow-y-auto px-5 pb-5 space-y-4',
-            hideHeaderDivider ? 'pt-1' : 'pt-5',
+            'overflow-y-auto px-5 sm:px-6 pb-5 sm:pb-6 space-y-4',
+            hideHeaderDivider ? 'pt-2' : 'pt-5',
           )}
         >
           {children}

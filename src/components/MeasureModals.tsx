@@ -41,6 +41,7 @@ export function MoodPickerModal({
       title={habit.name}
       subtitle={t('moodPickerSub', { date: formatFullDate(selectedDateKey, lang) })}
       maxWidthClass="max-w-md"
+      hideCloseButton
     >
       <div className="grid grid-cols-5 gap-1.5">
         {MOOD_LEVELS.map((level) => {
@@ -139,6 +140,7 @@ export function WeightLogModal({
       title={habit.name}
       subtitle={t('weightLogSub', { date: formatFullDate(selectedDateKey, lang) })}
       maxWidthClass="max-w-md"
+      hideCloseButton
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>

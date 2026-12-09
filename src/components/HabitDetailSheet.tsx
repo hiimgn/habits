@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   Ban,
+  Check,
   ChevronLeft,
   ChevronRight,
   FastForward,
@@ -45,6 +46,7 @@ import {
   calculateHabitStreaks,
   formatDateDMY,
   formatDateKey,
+  formatDateTimeDMY,
   formatDurationVerbose,
   formatFullDate,
   formatFullMonthYear,
@@ -68,6 +70,7 @@ import {
   getWeekdayHeaders,
   hasFractionalMinutes,
   isHabitGoalSatisfied,
+  isHabitQuitPaused,
   isHoursUnit,
   isTargetHabit,
   parseDateKey,
@@ -77,7 +80,7 @@ import {
 import { displayHabitUnit, useI18n, type Lang } from '@/lib/i18n';
 import { getMoodLabel } from '@/lib/mood';
 import { cn } from '@/lib/utils';
-import type { Habit, HabitEntry } from '@/types/habit';
+import type { Habit, HabitEntry, HabitPriority } from '@/types/habit';
 
 type DetailTab = 'track' | 'stats' | 'activity';
 type StatsPeriod = 'all' | 'year' | 'month' | 'week' | 'day';
@@ -100,6 +103,7 @@ interface HabitDetailSheetProps {
   dayRolloverHour: number;
   onClose: () => void;
   onEditHabit: (habit: Habit) => void;
+  onUpdatePriority: (habit: Habit, priority: HabitPriority) => void;
   onDeleteHabit: (habit: Habit) => void;
   onAdjustDayProgress: (habit: Habit, dateKey: string, delta: number) => void;
   onSetDayTotal: (habit: Habit, dateKey: string, newTotal: number, note?: string) => void;
@@ -111,7 +115,8 @@ interface HabitDetailSheetProps {
   onQuitResetAt: (habit: Habit, atIso: string, note: string) => void;
   onQuitPauseAt: (habit: Habit, atIso: string, note: string) => void;
   onQuitResumeAt: (habit: Habit, atIso: string, note: string) => void;
-  onUpdateQuitStart: (habit: Habit, newIso: string) => void;
+  onCancelScheduledQuitResume: (habit: Habit) => void;
+  onUpdateQuitStart: (habit: Habit, newIso: string, afterPolicy: 'delete' | 'keep') => void;
   onDeleteQuitStart: (habit: Habit) => void;
   onOpenMeasureModal: (habit: Habit, dateKey: string) => void;
 }
@@ -206,6 +211,7 @@ export function HabitDetailSheet({
   dayRolloverHour,
   onClose,
   onEditHabit,
+  onUpdatePriority,
   onDeleteHabit,
   onAdjustDayProgress,
   onSetDayTotal,
@@ -217,6 +223,7 @@ export function HabitDetailSheet({
   onQuitResetAt,
   onQuitPauseAt,
   onQuitResumeAt,
+  onCancelScheduledQuitResume,
   onUpdateQuitStart,
   onDeleteQuitStart,
   onOpenMeasureModal,
@@ -229,6 +236,7 @@ export function HabitDetailSheet({
   const [viewMonth0, setViewMonth0] = useState(() => parseDateKey(safeInitialDate).getMonth());
 
   const [menuOpen, setMenuOpen] = useState(false);
+  const [priorityMenuOpen, setPriorityMenuOpen] = useState(false);
   const [confirmDeleteHabit, setConfirmDeleteHabit] = useState(false);
 
   const [noteOpen, setNoteOpen] = useState(false);
@@ -263,6 +271,10 @@ export function HabitDetailSheet({
   const [quitEditHour, setQuitEditHour] = useState(() => new Date().getHours());
   const [quitEditMinute, setQuitEditMinute] = useState(() => new Date().getMinutes());
   const [quitEditError, setQuitEditError] = useState<string | null>(null);
+  const [quitStartConflictOpen, setQuitStartConflictOpen] = useState(false);
+  const [quitEditPendingIso, setQuitEditPendingIso] = useState<string | null>(null);
+  const [quitEditConflictEntries, setQuitEditConflictEntries] = useState<HabitEntry[]>([]);
+  const [quitEditAfterPolicy, setQuitEditAfterPolicy] = useState<'delete' | 'keep'>('delete');
 
   // Edit single entry modal state
   const [editingEntry, setEditingEntry] = useState<HabitEntry | null>(null);
@@ -286,6 +298,9 @@ export function HabitDetailSheet({
   const [calDragOffsetPx, setCalDragOffsetPx] = useState(0);
   const [calSnapTarget, setCalSnapTarget] = useState<'prev' | 'next' | 'reset' | null>(null);
 
+  const calPanelRefs = useRef<Array<HTMLDivElement | null>>([null, null, null]);
+  const [calContainerHeight, setCalContainerHeight] = useState<number | undefined>(undefined);
+
   useEffect(() => {
     return () => {
       if (calSnapTimerRef.current !== null) {
@@ -293,6 +308,33 @@ export function HabitDetailSheet({
       }
     };
   }, []);
+
+  useLayoutEffect(() => {
+    if (!habit || activeTab !== 'track') return;
+    const measure = () => {
+      const prevEl = calPanelRefs.current[0];
+      const currEl = calPanelRefs.current[1];
+      const nextEl = calPanelRefs.current[2];
+      let targetH: number | undefined;
+      if (calSnapTarget === 'prev') {
+        targetH = prevEl?.offsetHeight;
+      } else if (calSnapTarget === 'next') {
+        targetH = nextEl?.offsetHeight;
+      } else if (calDragOffsetPx > 0) {
+        targetH = Math.max(currEl?.offsetHeight || 0, prevEl?.offsetHeight || 0) || undefined;
+      } else if (calDragOffsetPx < 0) {
+        targetH = Math.max(currEl?.offsetHeight || 0, nextEl?.offsetHeight || 0) || undefined;
+      } else {
+        targetH = currEl?.offsetHeight;
+      }
+      if (targetH && targetH > 0) {
+        setCalContainerHeight(targetH);
+      }
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [habit, activeTab, viewYear, viewMonth0, calSnapTarget, calDragOffsetPx, lang]);
 
   useEffect(() => {
     if (!habit) return;
@@ -308,6 +350,7 @@ export function HabitDetailSheet({
     setSelectedBarIdx(null);
     setAllStreaksOpen(false);
     setMenuOpen(false);
+    setPriorityMenuOpen(false);
     setConfirmDeleteHabit(false);
     setNoteOpen(false);
     setNoteInput('');
@@ -319,6 +362,9 @@ export function HabitDetailSheet({
     setQuitActionError(null);
     setQuitEditModalOpen(false);
     setQuitEditError(null);
+    setQuitStartConflictOpen(false);
+    setQuitEditPendingIso(null);
+    setQuitEditConflictEntries([]);
     setEditingEntry(null);
     setCalDragOffsetPx(0);
     setCalSnapTarget(null);
@@ -743,7 +789,7 @@ export function HabitDetailSheet({
     );
 
     // 2. Streaks & Habit Records (Daily / Weekly / Monthly / Yearly)
-    const streakRuns = getHabitStreakRuns(habit, totalsByDate, todayKey, skipByDate);
+    const streakRuns = getHabitStreakRuns(habit, totalsByDate, todayKey, skipByDate, habitEntries, nowMs);
     let longestRun = streakRuns[0] || null;
     for (const r of streakRuns) {
       if (!longestRun || r.length > longestRun.length || (r.length === longestRun.length && r.endKey > longestRun.endKey)) {
@@ -959,16 +1005,11 @@ export function HabitDetailSheet({
 
   const quitOrbitPhaseSec = useMemo(() => {
     if (!habit || habit.type !== 'quit' || !habit.quitStartedAt) return 0;
-    const elapsedMs = getQuitElapsedMs(habit, Date.now());
+    const elapsedMs = isHabitQuitPaused(habit)
+      ? Math.max(0, Date.now() - new Date(habit.quitStartedAt).getTime())
+      : getQuitElapsedMs(habit, Date.now());
     return (((elapsedMs % 60000) + 60000) % 60000) / 1000;
-  }, [
-    habit?.id,
-    habit?.type,
-    habit?.quitStartedAt,
-    habit?.quitPausedAt,
-    habit?.quitPausedMs,
-    selectedDateKey,
-  ]);
+  }, [habit?.id, habit?.type, habit?.quitStartedAt, selectedDateKey]);
 
   if (!habit) return null;
 
@@ -1046,6 +1087,7 @@ export function HabitDetailSheet({
     todayKey,
     nowMs,
     skipByDate,
+    habitEntries,
   );
   const selectedStreak = calculateHabitStreakAsOf(
     habit,
@@ -1181,13 +1223,29 @@ export function HabitDetailSheet({
 
   const openQuitActionModal = (mode: 'reset' | 'pause' | 'resume') => {
     const now = new Date();
-    const baseKey = selectedDateKey <= todayKey ? selectedDateKey : todayKey;
+    const scheduledDt =
+      mode === 'resume' && habit.quitScheduledResumeAt
+        ? new Date(habit.quitScheduledResumeAt)
+        : null;
+    const useScheduled =
+      Boolean(scheduledDt) &&
+      !Number.isNaN(scheduledDt!.getTime()) &&
+      scheduledDt!.getTime() > now.getTime();
+    const pickerDt = useScheduled ? scheduledDt! : now;
+    const baseKey = useScheduled
+      ? formatDateKey(pickerDt)
+      : selectedDateKey <= todayKey
+        ? selectedDateKey
+        : todayKey;
+    const initialNote =
+      useScheduled && habit.quitScheduledResumeNote ? habit.quitScheduledResumeNote : '';
+
     setQuitActionMode(mode);
     setQuitActionDateKey(baseKey);
-    setQuitActionHour(now.getHours());
-    setQuitActionMinute(now.getMinutes());
-    setQuitActionNote('');
-    setQuitActionNoteOpen(false);
+    setQuitActionHour(pickerDt.getHours());
+    setQuitActionMinute(pickerDt.getMinutes());
+    setQuitActionNote(initialNote);
+    setQuitActionNoteOpen(Boolean(initialNote));
     setQuitActionError(null);
     setQuitActionModalOpen(true);
   };
@@ -1231,13 +1289,16 @@ export function HabitDetailSheet({
         ? formatQuitDetailDuration(quitElapsedSecondsForMilestone, lang)
         : { line1: t('quitDaysCount', { n: 0 }), line2: '' };
     } else {
-      const daysOnDate = getQuitDaysOnDate(
-        habit,
-        habitEntries,
-        selectedDateKey,
-        dayRolloverHour,
-        resetDates,
-      );
+      const daysOnDate =
+        selectedDateKey > todayKey && !habit.quitStartedAt
+          ? null
+          : getQuitDaysOnDate(
+              habit,
+              habitEntries,
+              selectedDateKey,
+              dayRolloverHour,
+              resetDates,
+            );
       quitHasStartedOnSelected = daysOnDate !== null;
       quitElapsedSecondsForMilestone = daysOnDate !== null ? daysOnDate * 86400 : 0;
       quitDetailDisplay = {
@@ -1251,10 +1312,18 @@ export function HabitDetailSheet({
       ? getQuitNextMilestone(habit, quitElapsedSecondsForMilestone, quitHasStartedOnSelected, lang)
       : { label: null, percent: 0 };
 
+  const isQuitPaused = habit.type === 'quit' && isHabitQuitPaused(habit, nowMs);
+  const scheduledResumeMs =
+    isQuitPaused && habit.quitScheduledResumeAt
+      ? new Date(habit.quitScheduledResumeAt).getTime()
+      : NaN;
+  const hasScheduledResume =
+    isQuitPaused && Number.isFinite(scheduledResumeMs) && scheduledResumeMs > nowMs;
+
   const quitOrbitShowDot =
     habit.type === 'quit' && quitHasStartedOnSelected && selectedDateKey === todayKey;
-  const quitOrbitRunning = quitOrbitShowDot && !habit.quitPausedAt;
-  const quitOrbitKey = `${habit.id}-${habit.quitStartedAt ?? 'none'}-${habit.quitPausedAt ?? 'run'}-${selectedDateKey}`;
+  const quitOrbitRunning = quitOrbitShowDot;
+  const quitOrbitKey = `${habit.id}-${habit.quitStartedAt ?? 'none'}-${selectedDateKey}`;
 
   return (
     <div className="pb-24 lg:pb-10">
@@ -1281,95 +1350,170 @@ export function HabitDetailSheet({
         </div>
 
         <div className="relative flex items-center rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] p-0.5 shrink-0">
-          <button
-            type="button"
-            onClick={() => onEditHabit(habit)}
-            title={t('editHabitTitle')}
-            aria-label={t('editHabitTitle')}
-            className="h-9 w-9 lg:h-8 lg:w-8 rounded-full flex items-center justify-center text-[var(--text-primary)] hover:bg-[var(--bg-surface)] cursor-pointer transition-colors"
-          >
-            <Flag className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setMenuOpen((v) => !v);
-              setConfirmDeleteHabit(false);
-            }}
-            title={t('detailMoreActions')}
-            aria-label={t('detailMoreActions')}
-            className="h-9 w-9 lg:h-8 lg:w-8 rounded-full flex items-center justify-center text-[var(--text-primary)] hover:bg-[var(--bg-surface)] cursor-pointer transition-colors"
-          >
-            <MoreHorizontal className="w-4 h-4" />
-          </button>
+          {(() => {
+            const currPriority: HabitPriority = habit.priority ?? 'none';
+            const getFlagColorClass = (p: HabitPriority) => {
+              if (p === 'low') return 'text-[#9b9a97] fill-[#9b9a97]';
+              if (p === 'medium') return 'text-[#ca9a3e] fill-[#ca9a3e]';
+              if (p === 'high') return 'text-[#e56458] fill-[#e56458]';
+              return 'text-[var(--text-primary)]';
+            };
+            const priorityTitle =
+              currPriority === 'low'
+                ? t('priorityLow')
+                : currPriority === 'medium'
+                  ? t('priorityMedium')
+                  : currPriority === 'high'
+                    ? t('priorityHigh')
+                    : t('priorityNone');
 
-          {menuOpen ? (
-            <>
-              <div
-                className="fixed inset-0 z-40"
-                onClick={() => {
-                  setMenuOpen(false);
-                  setConfirmDeleteHabit(false);
-                }}
-              />
-              <div className="absolute right-0 top-11 z-50 w-52 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] shadow-2xl p-1.5 space-y-1">
+            return (
+              <>
                 <button
                   type="button"
                   onClick={() => {
+                    setPriorityMenuOpen((v) => !v);
                     setMenuOpen(false);
-                    onEditHabit(habit);
+                    setConfirmDeleteHabit(false);
                   }}
-                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-full text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)] cursor-pointer"
+                  title={priorityTitle}
+                  aria-label={priorityTitle}
+                  className="h-9 w-9 lg:h-8 lg:w-8 rounded-full flex items-center justify-center hover:bg-[var(--bg-surface)] cursor-pointer transition-colors"
                 >
-                  <Pencil className="w-3.5 h-3.5" />
-                  <span>{t('editHabitTitle')}</span>
+                  <Flag className={cn('w-4 h-4', getFlagColorClass(currPriority))} />
                 </button>
-                {!confirmDeleteHabit ? (
-                  <button
-                    type="button"
-                    onClick={() => setConfirmDeleteHabit(true)}
-                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-full text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)] cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>{t('detailDeleteHabit')}</span>
-                  </button>
-                ) : (
-                  <div className="p-2.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] space-y-2">
-                    <div className="text-[11px] text-[var(--text-secondary)]">
-                      {t('detailDeleteConfirm', { name: habit.name })}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen((v) => !v);
+                    setPriorityMenuOpen(false);
+                    setConfirmDeleteHabit(false);
+                  }}
+                  title={t('detailMoreActions')}
+                  aria-label={t('detailMoreActions')}
+                  className="h-9 w-9 lg:h-8 lg:w-8 rounded-full flex items-center justify-center text-[var(--text-primary)] hover:bg-[var(--bg-surface)] cursor-pointer transition-colors"
+                >
+                  <MoreHorizontal className="w-4 h-4" />
+                </button>
+
+                {priorityMenuOpen ? (
+                  <>
+                    <div
+                      className="fixed inset-0 z-40"
+                      onClick={() => setPriorityMenuOpen(false)}
+                    />
+                    <div className="absolute right-0 top-11 z-50 w-36 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] shadow-2xl p-1.5 space-y-1">
+                      {(
+                        [
+                          { id: 'none', label: t('priorityShortNone') },
+                          { id: 'low', label: t('priorityShortLow') },
+                          { id: 'medium', label: t('priorityShortMedium') },
+                          { id: 'high', label: t('priorityShortHigh') },
+                        ] as Array<{ id: HabitPriority; label: string }>
+                      ).map((opt) => {
+                        const selected = currPriority === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => {
+                              onUpdatePriority(habit, opt.id);
+                              setPriorityMenuOpen(false);
+                            }}
+                            className={cn(
+                              'w-full flex items-center justify-between gap-2 px-3 py-2 rounded-full text-xs font-medium cursor-pointer transition-colors',
+                              selected
+                                ? 'bg-[var(--bg-surface-2)] text-[var(--text-primary)] font-semibold'
+                                : 'text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)]',
+                            )}
+                          >
+                            <span className="flex items-center gap-2.5">
+                              <Flag className={cn('w-3.5 h-3.5 shrink-0', getFlagColorClass(opt.id))} />
+                              <span>{opt.label}</span>
+                            </span>
+                            {selected ? <Check className="w-3.5 h-3.5 shrink-0" /> : null}
+                          </button>
+                        );
+                      })}
                     </div>
-                    <div className="flex gap-1.5">
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        className="flex-1 h-7 text-[11px]"
-                        onClick={() => setConfirmDeleteHabit(false)}
-                      >
-                        {t('cancel')}
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="destructive"
-                        className="flex-1 h-7 text-[11px]"
+                  </>
+                ) : null}
+
+                {menuOpen ? (
+                  <>
+                    <div
+                      className="fixed inset-0 z-40"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        setConfirmDeleteHabit(false);
+                      }}
+                    />
+                    <div
+                      className={cn(
+                        'absolute right-0 top-11 z-50 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] shadow-2xl p-1.5 space-y-1',
+                        confirmDeleteHabit ? 'w-52' : 'w-32',
+                      )}
+                    >
+                      <button
+                        type="button"
                         onClick={() => {
                           setMenuOpen(false);
-                          onDeleteHabit(habit);
-                          onClose();
+                          onEditHabit(habit);
                         }}
+                        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-full text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)] cursor-pointer"
                       >
-                        {t('delete')}
-                      </Button>
+                        <Pencil className="w-3.5 h-3.5 shrink-0" />
+                        <span>{t('editShort')}</span>
+                      </button>
+                      {!confirmDeleteHabit ? (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteHabit(true)}
+                          className="w-full flex items-center gap-2.5 px-3 py-2 rounded-full text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)] cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                          <span>{t('delete')}</span>
+                        </button>
+                      ) : (
+                        <div className="p-2.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] space-y-2">
+                          <div className="text-[11px] text-[var(--text-secondary)]">
+                            {t('detailDeleteConfirm', { name: habit.name })}
+                          </div>
+                          <div className="flex gap-1.5">
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              className="flex-1 h-7 text-[11px]"
+                              onClick={() => setConfirmDeleteHabit(false)}
+                            >
+                              {t('cancel')}
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="destructive"
+                              className="flex-1 h-7 text-[11px]"
+                              onClick={() => {
+                                setMenuOpen(false);
+                                onDeleteHabit(habit);
+                                onClose();
+                              }}
+                            >
+                              {t('delete')}
+                            </Button>
+                          </div>
+                        </div>
+                      )}
                     </div>
-                  </div>
-                )}
-              </div>
-            </>
-          ) : null}
+                  </>
+                ) : null}
+              </>
+            );
+          })()}
         </div>
       </header>
 
       {/* 3-Tab Segmented Control */}
-      <div className="flex w-full lg:w-auto lg:inline-flex items-center gap-0.5 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] p-[3px] mb-4 lg:mb-6">
+      <div className="grid grid-cols-3 lg:inline-grid lg:grid-cols-3 items-center gap-0.5 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] p-[3px] mb-4 lg:mb-6">
         {(
           [
             { id: 'track', label: t('detailTabTrack') },
@@ -1384,7 +1528,7 @@ export function HabitDetailSheet({
               type="button"
               onClick={() => setActiveTab(tab.id)}
               className={cn(
-                'flex-auto lg:flex-initial h-[30px] px-2.5 sm:px-4 rounded-full text-[13px] whitespace-nowrap transition-colors cursor-pointer flex items-center justify-center',
+                'h-[30px] px-2.5 sm:px-4 rounded-full text-[13px] whitespace-nowrap transition-colors cursor-pointer flex items-center justify-center',
                 active
                   ? 'bg-[var(--seg-active-bg)] text-[var(--text-primary)] font-semibold shadow-2xs'
                   : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)] font-medium',
@@ -1404,7 +1548,7 @@ export function HabitDetailSheet({
             <div className="flex items-center justify-between gap-2 mb-4">
               <div
                 title={
-                  habit.type !== 'quit' && !isMeasure
+                  !isMeasure
                     ? t('streakTooltip', { n: selectedStreak })
                     : undefined
                 }
@@ -1412,8 +1556,23 @@ export function HabitDetailSheet({
               >
                 {habit.type === 'quit' ? (
                   <>
-                    <Ban className="w-3.5 h-3.5 text-[var(--text-secondary)]" />
-                    <span>{selectedStreak}</span>
+                    <Ban
+                      className={cn(
+                        'w-3.5 h-3.5',
+                        selectedStreak > 0
+                          ? 'text-[var(--text-primary)]'
+                          : 'text-[var(--text-muted)]',
+                      )}
+                    />
+                    <span
+                      className={
+                        selectedStreak > 0
+                          ? 'text-[var(--text-primary)]'
+                          : 'text-[var(--text-muted)]'
+                      }
+                    >
+                      {selectedStreak}
+                    </span>
                   </>
                 ) : habit.type === 'mood' ? (
                   <Smile className="w-4 h-4 text-[var(--text-secondary)]" />
@@ -1451,14 +1610,15 @@ export function HabitDetailSheet({
 
               <button
                 type="button"
+                disabled={isViewingTodayCalendar}
                 onClick={jumpToToday}
                 aria-label={t('today')}
                 title={t('today')}
                 className={cn(
-                  'h-9 w-9 rounded-full border flex items-center justify-center transition-colors cursor-pointer shrink-0',
+                  'h-9 w-9 rounded-full border flex items-center justify-center transition-colors shrink-0',
                   isViewingTodayCalendar
-                    ? 'bg-[var(--bg-surface-2)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]'
-                    : 'bg-[var(--pill-bg)] border-[var(--pill-bg)] text-[var(--pill-fg)] hover:opacity-90',
+                    ? 'bg-[var(--bg-surface-2)] border-[var(--border-subtle)] text-[var(--text-muted)] opacity-40 cursor-not-allowed'
+                    : 'bg-[var(--bg-surface-2)] border-[var(--border-subtle)] text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer',
                 )}
               >
                 <svg
@@ -1484,7 +1644,8 @@ export function HabitDetailSheet({
             {/* Swipeable 3-Panel Month Calendar */}
             <div
               ref={calSwipeRef}
-              className="overflow-hidden touch-pan-y select-none cursor-grab active:cursor-grabbing"
+              style={calContainerHeight !== undefined ? { height: `${calContainerHeight}px` } : undefined}
+              className="overflow-hidden touch-pan-y select-none cursor-grab active:cursor-grabbing transition-[height] duration-200 ease-out"
               onTouchStart={(e) => {
                 if (calSnapTarget) return;
                 const touch = e.touches[0];
@@ -1597,10 +1758,16 @@ export function HabitDetailSheet({
                         : `translate3d(calc(-33.333333% + ${calDragOffsetPx}px), 0, 0)`,
                   transition: calSnapTarget ? 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none',
                 }}
-                className="flex w-[300%] will-change-transform"
+                className="flex items-start w-[300%] will-change-transform"
               >
                 {[prevGrid, grid, nextGrid].map((panelGrid, panelIdx) => (
-                  <div key={panelIdx} className="w-1/3 shrink-0 px-0.5">
+                  <div
+                    key={panelIdx}
+                    ref={(el) => {
+                      calPanelRefs.current[panelIdx] = el;
+                    }}
+                    className="w-1/3 shrink-0 px-0.5"
+                  >
                     <div className="grid grid-cols-7 gap-1 text-center text-xs font-medium text-[var(--text-muted)] pb-2">
                       {weekdayHeaders.map((w) => (
                         <div key={w}>{w}</div>
@@ -1828,8 +1995,8 @@ export function HabitDetailSheet({
                         {quitDetailDisplay.line2}
                       </div>
                     ) : null}
-                    {habit.quitPausedAt && quitHasStartedOnSelected && selectedDateKey >= todayKey ? (
-                      <div className="relative z-10 text-[10px] font-medium text-[var(--text-muted)] mt-1.5">
+                    {isQuitPaused && quitHasStartedOnSelected && selectedDateKey >= todayKey ? (
+                      <div className="relative z-10 text-[10px] font-medium text-[var(--text-muted)] mt-1.5 px-2 leading-tight">
                         {t('quitPausedLabel')}
                       </div>
                     ) : null}
@@ -1861,16 +2028,16 @@ export function HabitDetailSheet({
 
                   <button
                     type="button"
-                    onClick={() => openQuitActionModal(habit.quitPausedAt ? 'resume' : 'pause')}
+                    onClick={() => openQuitActionModal(isQuitPaused ? 'resume' : 'pause')}
                     className="h-12 rounded-2xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] active:scale-[0.98] px-3.5 text-[13px] font-semibold text-[var(--text-primary)] flex items-center justify-center gap-2 transition-all cursor-pointer"
                   >
-                    {habit.quitPausedAt ? (
+                    {isQuitPaused ? (
                       <Play className="w-4 h-4 shrink-0 text-[var(--text-secondary)]" />
                     ) : (
                       <Pause className="w-4 h-4 shrink-0 text-[var(--text-secondary)]" />
                     )}
                     <span className="truncate">
-                      {habit.quitPausedAt ? t('quitResumeBtn') : t('quitPauseBtn')}
+                      {isQuitPaused ? t('quitResumeBtn') : t('quitPauseBtn')}
                     </span>
                   </button>
 
@@ -1890,24 +2057,68 @@ export function HabitDetailSheet({
                 </div>
               </div>
 
-              {/* Bottom Status Bar ("Kể từ..." / "Đặt lại để bắt đầu theo dõi!") */}
+              {/* Bottom Status Bar ("Kể từ..." / Paused Details / "Đặt lại để bắt đầu theo dõi!") */}
               {quitHasStartedOnSelected && habit.quitStartedAt ? (
-                <button
-                  type="button"
-                  onClick={openQuitEditModal}
-                  className="w-full rounded-2xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] px-4 py-3 text-center transition-colors cursor-pointer"
-                >
-                  <div className="text-[11px] font-medium text-[var(--text-muted)]">
-                    {habit.quitPausedAt && selectedDateKey >= todayKey
-                      ? t('quitPausedSinceLabel')
-                      : t('quitSinceLabel')}
+                isQuitPaused && habit.quitPausedAt && selectedDateKey >= todayKey ? (
+                  <div className="w-full rounded-2xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] px-4 py-3">
+                    <div className="space-y-2">
+                      <button
+                        type="button"
+                        onClick={openQuitEditModal}
+                        className="w-full flex items-center justify-between gap-3 text-left group cursor-pointer"
+                      >
+                        <span className="text-xs font-medium text-[var(--text-muted)] group-hover:text-[var(--text-secondary)] transition-colors shrink-0">
+                          {t('quitStartShortLabel')}
+                        </span>
+                        <span className="text-[13px] font-semibold text-[var(--text-primary)] tabular-nums truncate group-hover:opacity-85 transition-opacity">
+                          {formatQuitSinceTimestamp(habit.quitStartedAt, lang)}
+                        </span>
+                      </button>
+
+                      <div className="w-full flex items-center justify-between gap-3">
+                        <span className="text-xs font-medium text-[var(--text-muted)] flex items-center gap-1.5 shrink-0">
+                          <Pause className="w-3 h-3" />
+                          <span>{t('quitPausedShortLabel')}</span>
+                        </span>
+                        <span className="text-[13px] font-medium text-[var(--text-secondary)] tabular-nums truncate">
+                          {formatQuitSinceTimestamp(habit.quitPausedAt, lang)}
+                        </span>
+                      </div>
+                    </div>
+
+                    {hasScheduledResume && habit.quitScheduledResumeAt ? (
+                      <>
+                        <div className="h-px bg-[var(--border-subtle)] my-2.5" />
+                        <button
+                          type="button"
+                          onClick={() => openQuitActionModal('resume')}
+                          className="w-full flex items-center justify-between gap-3 text-left group cursor-pointer"
+                        >
+                          <span className="text-xs font-medium text-[var(--text-muted)] group-hover:text-[var(--text-secondary)] flex items-center gap-1.5 transition-colors shrink-0">
+                            <Play className="w-3 h-3" />
+                            <span>{t('quitAutoResumeShortLabel')}</span>
+                          </span>
+                          <span className="text-[13px] font-semibold text-[var(--text-primary)] tabular-nums truncate group-hover:opacity-85 transition-opacity">
+                            {formatQuitSinceTimestamp(habit.quitScheduledResumeAt, lang)}
+                          </span>
+                        </button>
+                      </>
+                    ) : null}
                   </div>
-                  <div className="text-sm font-semibold text-[var(--text-primary)] mt-0.5 tabular-nums">
-                    {habit.quitPausedAt && selectedDateKey >= todayKey
-                      ? `${formatQuitSinceTimestamp(habit.quitPausedAt, lang)} · ${t('quitSinceLabel')} ${formatQuitSinceTimestamp(habit.quitStartedAt, lang)}`
-                      : formatQuitSinceTimestamp(habit.quitStartedAt, lang)}
-                  </div>
-                </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={openQuitEditModal}
+                    className="w-full rounded-2xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] px-4 py-3 text-center transition-colors cursor-pointer"
+                  >
+                    <div className="text-[11px] font-medium text-[var(--text-muted)]">
+                      {t('quitSinceLabel')}
+                    </div>
+                    <div className="text-sm font-semibold text-[var(--text-primary)] mt-0.5 tabular-nums">
+                      {formatQuitSinceTimestamp(habit.quitStartedAt, lang)}
+                    </div>
+                  </button>
+                )
               ) : (
                 <button
                   type="button"
@@ -2336,7 +2547,11 @@ export function HabitDetailSheet({
                 onClick={() => setAllStreaksOpen(true)}
                 className="lg:col-span-4 w-full h-11 lg:h-auto rounded-full bg-[var(--pill-bg)] text-[var(--pill-fg)] font-semibold text-sm flex items-center justify-center gap-2 hover:opacity-90 active:scale-[0.99] transition-all cursor-pointer px-5"
               >
-                <Flame className="w-4 h-4 fill-current" />
+                {habit.type === 'quit' ? (
+                  <Ban className="w-4 h-4" />
+                ) : (
+                  <Flame className="w-4 h-4 fill-current" />
+                )}
                 <span>{t('statsViewAllStreaks')}</span>
               </button>
             </div>
@@ -2692,6 +2907,7 @@ export function HabitDetailSheet({
         title={t('skipModalTitle')}
         subtitle={formatModalDate(selectedDateKey, lang)}
         maxWidthClass="max-w-md"
+        hideCloseButton
       >
         <div className="space-y-3">
           {/* Option 1: Đánh dấu thất bại */}
@@ -2841,7 +3057,11 @@ export function HabitDetailSheet({
               >
                 <div className="min-w-0">
                   <div className="text-sm font-bold tabular-nums flex items-center gap-2">
-                    <Flame className="w-4 h-4 fill-current shrink-0" />
+                    {habit.type === 'quit' ? (
+                      <Ban className="w-4 h-4 shrink-0" />
+                    ) : (
+                      <Flame className="w-4 h-4 fill-current shrink-0" />
+                    )}
                     <span>
                       {run.length} {t('daysUnit')}
                     </span>
@@ -2880,6 +3100,7 @@ export function HabitDetailSheet({
               })
         }
         maxWidthClass="max-w-md"
+        hideCloseButton
       >
         <div className="grid grid-cols-2 gap-0.5 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] p-[3px]">
           <button
@@ -3025,6 +3246,7 @@ export function HabitDetailSheet({
         title={t('detailEditEntryTitle')}
         subtitle={editingEntry ? formatEntryDateTime(editingEntry) : ''}
         maxWidthClass="max-w-md"
+        hideCloseButton
       >
         {editingEntry ? (
           <form
@@ -3151,6 +3373,7 @@ export function HabitDetailSheet({
         onClose={() => setQuitActionModalOpen(false)}
         title={t('quitNewActivityTitle')}
         maxWidthClass="max-w-md"
+        hideCloseButton
       >
         <div className="space-y-3">
           {quitActionError ? (
@@ -3198,7 +3421,7 @@ export function HabitDetailSheet({
           <button
             type="button"
             onClick={() => {
-              setQuitActionMode(habit.quitPausedAt ? 'resume' : 'pause');
+              setQuitActionMode(isQuitPaused ? 'resume' : 'pause');
               setQuitActionError(null);
             }}
             className={cn(
@@ -3222,10 +3445,10 @@ export function HabitDetailSheet({
             </span>
             <div className="min-w-0 flex-1">
               <div className="text-sm font-semibold text-[var(--text-primary)]">
-                {habit.quitPausedAt ? t('quitResumeTrackingTitle') : t('quitPauseTrackingTitle')}
+                {isQuitPaused ? t('quitResumeTrackingTitle') : t('quitPauseTrackingTitle')}
               </div>
               <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-                {habit.quitPausedAt ? t('quitResumeTrackingDesc') : t('quitPauseTrackingDesc')}
+                {isQuitPaused ? t('quitResumeTrackingDesc') : t('quitPauseTrackingDesc')}
               </p>
             </div>
           </button>
@@ -3239,6 +3462,7 @@ export function HabitDetailSheet({
               minute={quitActionMinute}
               visibleRows={5}
               showWeekday={true}
+              futureDays={quitActionMode === 'resume' ? 90 : 7}
               onChangeDateKey={(dk) => {
                 setQuitActionDateKey(dk);
                 setQuitActionError(null);
@@ -3286,54 +3510,111 @@ export function HabitDetailSheet({
             />
           ) : null}
 
-          <div className="grid grid-cols-2 gap-2.5 pt-1">
-            <Button
-              type="button"
-              variant="secondary"
-              className="h-11"
-              onClick={() => setQuitActionModalOpen(false)}
-            >
-              <X className="w-4 h-4" />
-              <span>{t('cancel')}</span>
-            </Button>
-            <Button
-              type="button"
-              variant="primary"
-              className="h-11"
-              onClick={() => {
-                const dt = parseDateKey(quitActionDateKey);
-                dt.setHours(quitActionHour, quitActionMinute, 0, 0);
-                if (quitActionDateKey > todayKey || dt.getTime() > Date.now()) {
-                  setQuitActionError(t('quitStartFutureError'));
-                  return;
-                }
-                const iso = dt.toISOString();
-                if (quitActionMode === 'reset') {
-                  onQuitResetAt(habit, iso, quitActionNote);
-                } else if (quitActionMode === 'pause') {
-                  onQuitPauseAt(habit, iso, quitActionNote);
-                } else {
-                  onQuitResumeAt(habit, iso, quitActionNote);
-                }
-                setQuitActionModalOpen(false);
-              }}
-            >
-              {quitActionMode === 'reset' ? (
-                <RotateCw className="w-4 h-4" />
-              ) : quitActionMode === 'pause' ? (
-                <Pause className="w-4 h-4" />
-              ) : (
-                <Play className="w-4 h-4" />
-              )}
-              <span>
-                {quitActionMode === 'reset'
-                  ? t('quitResetBtn')
-                  : quitActionMode === 'pause'
-                    ? t('quitPauseBtn')
-                    : t('quitResumeBtn')}
-              </span>
-            </Button>
-          </div>
+          {(() => {
+            const selectedActionDt = parseDateKey(quitActionDateKey);
+            selectedActionDt.setHours(quitActionHour, quitActionMinute, 0, 0);
+            const isFutureResumeSelection =
+              quitActionMode === 'resume' && selectedActionDt.getTime() > nowMs;
+            const showResumeNow =
+              quitActionMode === 'resume' && (hasScheduledResume || isFutureResumeSelection);
+
+            return (
+              <>
+                {showResumeNow ? (
+                  <div
+                    className={cn(
+                      'gap-2.5',
+                      hasScheduledResume ? 'grid grid-cols-2' : 'flex',
+                    )}
+                  >
+                    {hasScheduledResume ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onCancelScheduledQuitResume(habit);
+                          setQuitActionModalOpen(false);
+                        }}
+                        className="h-10 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] hover:bg-[var(--bg-surface-elevated)] hover:border-[var(--border-strong)] px-3 text-xs font-semibold text-[var(--text-primary)] flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">{t('quitCancelScheduleBtn')}</span>
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onQuitResumeAt(habit, new Date().toISOString(), quitActionNote);
+                        setQuitActionModalOpen(false);
+                      }}
+                      className="flex-1 h-10 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] hover:bg-[var(--bg-surface-elevated)] hover:border-[var(--border-strong)] px-3 text-xs font-semibold text-[var(--text-primary)] flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                    >
+                      <Play className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">{t('quitResumeNowBtn')}</span>
+                    </button>
+                  </div>
+                ) : null}
+
+                <div className="grid grid-cols-2 gap-2.5 pt-1">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    className="h-11"
+                    onClick={() => setQuitActionModalOpen(false)}
+                  >
+                    <X className="w-4 h-4" />
+                    <span>{t('cancel')}</span>
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="primary"
+                    className="h-11"
+                    onClick={() => {
+                      const dt = parseDateKey(quitActionDateKey);
+                      dt.setHours(quitActionHour, quitActionMinute, 0, 0);
+                      if (quitActionMode === 'resume') {
+                        const pauseMs = habit.quitPausedAt
+                          ? new Date(habit.quitPausedAt).getTime()
+                          : NaN;
+                        if (Number.isFinite(pauseMs) && dt.getTime() < pauseMs) {
+                          setQuitActionError(t('quitResumeBeforePauseError'));
+                          return;
+                        }
+                      } else if (quitActionDateKey > todayKey || dt.getTime() > Date.now()) {
+                        setQuitActionError(t('quitStartFutureError'));
+                        return;
+                      }
+                      const iso = dt.toISOString();
+                      if (quitActionMode === 'reset') {
+                        onQuitResetAt(habit, iso, quitActionNote);
+                      } else if (quitActionMode === 'pause') {
+                        onQuitPauseAt(habit, iso, quitActionNote);
+                      } else {
+                        onQuitResumeAt(habit, iso, quitActionNote);
+                      }
+                      setQuitActionModalOpen(false);
+                    }}
+                  >
+                    {quitActionMode === 'reset' ? (
+                      <RotateCw className="w-4 h-4" />
+                    ) : quitActionMode === 'pause' ? (
+                      <Pause className="w-4 h-4" />
+                    ) : (
+                      <Play className="w-4 h-4" />
+                    )}
+                    <span>
+                      {quitActionMode === 'reset'
+                        ? t('quitResetBtn')
+                        : quitActionMode === 'pause'
+                          ? t('quitPauseBtn')
+                          : isFutureResumeSelection
+                            ? t('quitScheduleResumeBtn')
+                            : t('quitResumeBtn')}
+                    </span>
+                  </Button>
+                </div>
+              </>
+            );
+          })()}
         </div>
       </ModalSheet>
 
@@ -3404,12 +3685,177 @@ export function HabitDetailSheet({
                   setQuitEditError(t('quitStartFutureError'));
                   return;
                 }
-                onUpdateQuitStart(habit, dt.toISOString());
+                const newIso = dt.toISOString();
+                const newMs = dt.getTime();
+                const matchingResetId = habit.quitStartedAt
+                  ? habitEntries.find(
+                      (e) => e.kind === 'reset' && e.occurredAt === habit.quitStartedAt,
+                    )?.id
+                  : undefined;
+                const conflicts = habitEntries
+                  .filter((e) => {
+                    if (e.kind !== 'reset' && e.kind !== 'pause' && e.kind !== 'resume') {
+                      return false;
+                    }
+                    if (matchingResetId && e.id === matchingResetId) return false;
+                    const tMs = new Date(e.occurredAt).getTime();
+                    return Number.isFinite(tMs) && tMs > newMs;
+                  })
+                  .sort(
+                    (a, b) =>
+                      new Date(a.occurredAt).getTime() - new Date(b.occurredAt).getTime(),
+                  );
+
+                if (conflicts.length > 0) {
+                  setQuitEditPendingIso(newIso);
+                  setQuitEditConflictEntries(conflicts);
+                  setQuitEditAfterPolicy('delete');
+                  setQuitEditModalOpen(false);
+                  setQuitStartConflictOpen(true);
+                  return;
+                }
+
+                onUpdateQuitStart(habit, newIso, 'keep');
                 setQuitEditModalOpen(false);
               }}
             >
               <Save className="w-4 h-4" />
               <span>{t('save')}</span>
+            </Button>
+          </div>
+        </div>
+      </ModalSheet>
+
+      {/* Modal: Xác nhận xử lý các mục từ bỏ sau ngày bắt đầu mới */}
+      <ModalSheet
+        open={quitStartConflictOpen}
+        onClose={() => setQuitStartConflictOpen(false)}
+        title={t('quitEditActivityTitle')}
+        maxWidthClass="max-w-md"
+        hideCloseButton
+      >
+        <div className="space-y-3.5">
+          <div className="text-center space-y-1">
+            <div className="text-sm text-[var(--text-primary)]">
+              <span className="font-medium">{t('quitNewStartPrefix')} </span>
+              <span className="font-bold tabular-nums">
+                {quitEditPendingIso ? formatDateTimeDMY(quitEditPendingIso) : ''}
+              </span>
+            </div>
+            <div className="text-xs text-[var(--text-secondary)]">
+              {t('quitEditConflictSubtitle')}
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-inset)] p-2.5 max-h-40 overflow-y-auto space-y-2">
+            {quitEditConflictEntries.map((entry) => {
+              const badgeLabel =
+                entry.kind === 'reset'
+                  ? t('quitResetBtn')
+                  : entry.kind === 'pause'
+                    ? t('quitPauseBtn')
+                    : t('quitResumeBtn');
+              return (
+                <div
+                  key={entry.id}
+                  className="flex items-center gap-2.5 text-xs"
+                >
+                  <span className="inline-flex items-center rounded-md bg-[var(--bg-surface-elevated)] px-2 py-1 font-medium text-[var(--text-primary)] shrink-0">
+                    {badgeLabel}
+                  </span>
+                  <span className="font-semibold tabular-nums text-[var(--text-primary)]">
+                    {formatDateTimeDMY(entry.occurredAt)}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="space-y-2">
+            <button
+              type="button"
+              onClick={() => setQuitEditAfterPolicy('delete')}
+              className="w-full flex items-start gap-3 rounded-2xl p-2.5 text-left hover:bg-[var(--bg-surface-2)]/50 transition-colors cursor-pointer"
+            >
+              <span
+                className={cn(
+                  'mt-0.5 w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors',
+                  quitEditAfterPolicy === 'delete'
+                    ? 'border-[var(--text-primary)]'
+                    : 'border-[var(--text-muted)]',
+                )}
+              >
+                {quitEditAfterPolicy === 'delete' ? (
+                  <span className="w-2 h-2 rounded-full bg-[var(--text-primary)]" />
+                ) : null}
+              </span>
+              <div className="min-w-0">
+                <div className="text-sm font-semibold text-[var(--text-primary)]">
+                  {t('quitDeleteAfterTitle')}
+                </div>
+                <div className="text-xs text-[var(--text-muted)] mt-0.5">
+                  {t('quitDeleteAfterDesc')}
+                </div>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setQuitEditAfterPolicy('keep')}
+              className="w-full flex items-start gap-3 rounded-2xl p-2.5 text-left hover:bg-[var(--bg-surface-2)]/50 transition-colors cursor-pointer"
+            >
+              <span
+                className={cn(
+                  'mt-0.5 w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors',
+                  quitEditAfterPolicy === 'keep'
+                    ? 'border-[var(--text-primary)]'
+                    : 'border-[var(--text-muted)]',
+                )}
+              >
+                {quitEditAfterPolicy === 'keep' ? (
+                  <span className="w-2 h-2 rounded-full bg-[var(--text-primary)]" />
+                ) : null}
+              </span>
+              <div className="min-w-0">
+                <div className="text-sm font-semibold text-[var(--text-primary)]">
+                  {t('quitKeepAfterTitle')}
+                </div>
+                <div className="text-xs text-[var(--text-muted)] mt-0.5">
+                  {t('quitKeepAfterDesc')}
+                </div>
+              </div>
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5 pt-1">
+            <Button
+              type="button"
+              variant="secondary"
+              className="h-11"
+              onClick={() => setQuitStartConflictOpen(false)}
+            >
+              <X className="w-4 h-4" />
+              <span>{t('cancel')}</span>
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              className="h-11"
+              onClick={() => {
+                if (quitEditPendingIso) {
+                  onUpdateQuitStart(habit, quitEditPendingIso, quitEditAfterPolicy);
+                }
+                setQuitStartConflictOpen(false);
+                setQuitEditPendingIso(null);
+                setQuitEditConflictEntries([]);
+              }}
+            >
+              <Save className="w-4 h-4" />
+              <span>
+                {quitEditAfterPolicy === 'delete'
+                  ? t('quitDeleteAndSaveBtn')
+                  : t('quitKeepAndSaveBtn')}
+              </span>
             </Button>
           </div>
         </div>

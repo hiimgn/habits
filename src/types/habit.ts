@@ -98,6 +98,10 @@ export interface Habit {
   quitPausedAt?: string | null;
   /** Cumulative milliseconds paused during the current streak (quit habits only). */
   quitPausedMs?: number;
+  /** Optional ISO timestamp in the future to automatically resume tracking (quit habits only). */
+  quitScheduledResumeAt?: string | null;
+  /** Optional note saved for the scheduled resume entry (quit habits only). */
+  quitScheduledResumeNote?: string;
   /** Whether quit milestone notifications are enabled (quit habits only). */
   quitMilestonesEnabled?: boolean;
   /** Enabled quit milestone IDs (e.g. '1d', '1w', '1m', '1y'). */

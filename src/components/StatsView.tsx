@@ -11,6 +11,7 @@ import {
   Sprout,
 } from 'lucide-react';
 import { MonthlyHabitGrids } from '@/components/MonthlyHabitGrids';
+import { YearlyHeatmapGrid } from '@/components/YearlyHeatmapGrid';
 import { getIntensityBarStyle } from '@/components/ui';
 import {
   addDays,
@@ -506,35 +507,28 @@ export function StatsView({
                   </span>
                 </button>
 
-                <div className="rounded-b-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-1.5 sm:p-2">
-                  <div
-                    style={{
-                      gridTemplateColumns: `repeat(${yearCols.length}, minmax(0, 1fr))`,
+                <div className="rounded-b-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-1.5">
+                  <YearlyHeatmapGrid
+                    columns={yearCols}
+                    renderCell={(cell, radiusClass) => {
+                      const inactive = !cell.inYear || cell.dateKey > todayKey;
+                      const { level } = inactive
+                        ? { level: 0 as const }
+                        : getCellState(item, cell.dateKey);
+                      return (
+                        <div
+                          key={cell.dateKey}
+                          title={`${item.habit.name} · ${cell.dateKey}`}
+                          style={{ backgroundColor: getIntensityBarStyle(level) }}
+                          className={cn(
+                            'w-full h-full',
+                            radiusClass,
+                            inactive && 'opacity-25',
+                          )}
+                        />
+                      );
                     }}
-                    className="grid gap-[1px] sm:gap-[2.5px]"
-                  >
-                    {yearCols.map((col, cIdx) => (
-                      <div key={cIdx} className="flex flex-col gap-[1px] sm:gap-[2.5px]">
-                        {col.map((cell) => {
-                          const inactive = !cell.inYear || cell.dateKey > todayKey;
-                          const { level } = inactive
-                            ? { level: 0 as const }
-                            : getCellState(item, cell.dateKey);
-                          return (
-                            <div
-                              key={cell.dateKey}
-                              title={`${item.habit.name} · ${cell.dateKey}`}
-                              style={{ backgroundColor: getIntensityBarStyle(level) }}
-                              className={cn(
-                                'aspect-square w-full rounded-[1px] sm:rounded-[2px]',
-                                inactive && 'opacity-25',
-                              )}
-                            />
-                          );
-                        })}
-                      </div>
-                    ))}
-                  </div>
+                  />
                 </div>
               </div>
             ))

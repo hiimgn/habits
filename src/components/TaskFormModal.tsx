@@ -59,6 +59,7 @@ export function TaskFormModal({
       title={editingTask ? t('taskFormEditTitle') : t('taskFormCreateTitle')}
       subtitle={t('taskFormSubtitle')}
       maxWidthClass="max-w-md"
+      hideCloseButton
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
