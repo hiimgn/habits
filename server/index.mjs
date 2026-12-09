@@ -110,7 +110,14 @@ function serveStaticFile(reqPath, distDir, res) {
   }
 
   let targetFile = candidate;
+  const isAssetPath =
+    safePath.startsWith('/assets/') || Boolean(path.extname(safePath));
   if (!fs.existsSync(targetFile) || fs.statSync(targetFile).isDirectory()) {
+    if (isAssetPath) {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('Not found');
+      return;
+    }
     targetFile = path.join(resolvedDist, 'index.html');
   }
 
@@ -137,6 +144,8 @@ export function createHabitsServer(options = {}) {
     options.dbPath ?? process.env.DB_PATH ?? path.join(ROOT_DIR, 'data', 'habits.sqlite');
   const distDir = options.distDir ?? process.env.DIST_DIR ?? path.join(ROOT_DIR, 'dist');
   const syncPin = (options.syncPin ?? process.env.SYNC_PIN ?? '').trim();
+  const devVite = options.devVite ?? process.env.DEV_VITE === '1';
+  let viteServer = null;
 
   const db = initDatabase(dbPath);
 
@@ -294,23 +303,44 @@ export function createHabitsServer(options = {}) {
       return;
     }
 
+    if (viteServer) {
+      viteServer.middlewares(req, res, () => {
+        serveStaticFile(pathname, distDir, res);
+      });
+      return;
+    }
+
     serveStaticFile(pathname, distDir, res);
   });
 
   return {
     server,
     db,
-    start() {
+    async start() {
+      if (devVite && !viteServer) {
+        const { createServer: createViteServer } = await import('vite');
+        viteServer = await createViteServer({
+          root: ROOT_DIR,
+          server: { middlewareMode: true, hmr: false },
+          appType: 'spa',
+        });
+      }
       return new Promise((resolve) => {
         server.listen(port, host, () => {
           const addr = server.address();
           const actualPort = typeof addr === 'object' && addr ? addr.port : port;
-          console.log(`[habits-server] Listening on http://${host}:${actualPort} (db: ${dbPath})`);
+          console.log(
+            `[habits-server] Listening on http://${host}:${actualPort} (${devVite ? 'vite-dev' : 'static'}, db: ${dbPath})`,
+          );
           resolve({ port: actualPort });
         });
       });
     },
-    close() {
+    async close() {
+      if (viteServer) {
+        await viteServer.close();
+        viteServer = null;
+      }
       return new Promise((resolve) => {
         server.close(() => {
           db.close();

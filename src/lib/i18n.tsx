@@ -30,6 +30,10 @@ const vi = {
   navStats: 'Báo cáo thói quen',
   navJournal: 'Nhật ký & Ghi chú',
   navSettings: 'Cài đặt & Đồng bộ',
+  navTabHabits: 'Thói quen',
+  navTabJournal: 'Nhật ký',
+  navTabCalendar: 'Lịch',
+  navTabSettings: 'Cài đặt',
 
   // Habits View & Header Menus
   displayOptions: 'Tùy chọn hiển thị',
@@ -628,6 +632,10 @@ const en: Record<TKey, string> = {
   navStats: 'Habit Reports',
   navJournal: 'Journal & Notes',
   navSettings: 'Settings & Sync',
+  navTabHabits: 'Habits',
+  navTabJournal: 'Journal',
+  navTabCalendar: 'Calendar',
+  navTabSettings: 'Settings',
 
   displayOptions: 'Display options',
   openStats: 'Open stats',

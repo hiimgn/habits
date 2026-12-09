@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { TaskCalendar } from '@/components/TaskCalendar';
+import { ChipBadge, IconButton, PageHeader } from '@/components/app';
 import { Button } from '@/components/ui';
 import { formatMonthYear, parseDateKey } from '@/lib/date';
 import { useI18n } from '@/lib/i18n';
@@ -16,8 +17,7 @@ interface MonthlyViewProps {
 }
 
 /**
- * Dedicated "Lịch" tab for monthly work-notes and scheduled tasks
- * (habit square grids moved into "Báo cáo thói quen").
+ * Dedicated "Lịch" tab for monthly work-notes and scheduled tasks.
  */
 export function MonthlyView({
   habits,
@@ -62,65 +62,45 @@ export function MonthlyView({
 
   return (
     <div className="space-y-4 pb-24 lg:pb-8">
-      {/* Top Bar & Month Nav Bar */}
-      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 pt-2">
-        <div className="flex items-center justify-between gap-2">
-          <h1 className="text-lg lg:text-xl font-semibold tracking-tight">{t('calendarTitle')}</h1>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => onAddTask(calendarDateKey)}
-            className="lg:hidden"
-          >
-            <Plus className="w-3.5 h-3.5" />
+      <PageHeader
+        title={t('calendarTitle')}
+        actions={
+          <Button variant="primary" size="sm" onClick={() => onAddTask(calendarDateKey)}>
+            <Plus className="w-4 h-4" strokeWidth={1.75} />
             {t('addTaskPlain')}
           </Button>
-        </div>
+        }
+        below={
+          <div className="flex items-center justify-between gap-2.5 flex-wrap">
+            <ChipBadge size="lg" className="h-9 px-4 text-sm bg-[var(--bg-surface)]">
+              {formatMonthYear(viewYear, viewMonth0, lang)}
+            </ChipBadge>
 
-        <div className="flex items-center justify-between lg:justify-end gap-2.5 flex-wrap">
-          <div className="h-10 lg:h-9 px-4 rounded-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] flex items-center text-sm font-semibold">
-            {formatMonthYear(viewYear, viewMonth0, lang)}
+            <div className="inline-flex items-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5 gap-0.5">
+              <IconButton
+                variant="ghost"
+                size="sm"
+                onClick={() => shiftMonth(-1)}
+                aria-label={t('prevWeek')}
+              >
+                <ChevronLeft className="w-4 h-4" strokeWidth={1.75} />
+              </IconButton>
+              <Button variant="primary" size="sm" onClick={jumpToToday}>
+                {t('today')}
+              </Button>
+              <IconButton
+                variant="ghost"
+                size="sm"
+                onClick={() => shiftMonth(1)}
+                aria-label={t('nextWeek')}
+              >
+                <ChevronRight className="w-4 h-4" strokeWidth={1.75} />
+              </IconButton>
+            </div>
           </div>
+        }
+      />
 
-          <div className="inline-flex items-center rounded-full overflow-hidden border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5 gap-0.5">
-            <button
-              type="button"
-              onClick={() => shiftMonth(-1)}
-              aria-label={t('prevWeek')}
-              className="h-9 lg:h-8 w-9 lg:w-8 rounded-full flex items-center justify-center hover:bg-[var(--bg-surface-2)] cursor-pointer transition-colors"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={jumpToToday}
-              className="h-9 lg:h-8 px-3.5 rounded-full bg-[var(--pill-bg)] text-[var(--pill-fg)] text-xs font-semibold cursor-pointer hover:opacity-90 transition-opacity"
-            >
-              {t('today')}
-            </button>
-            <button
-              type="button"
-              onClick={() => shiftMonth(1)}
-              aria-label={t('nextWeek')}
-              className="h-9 lg:h-8 w-9 lg:w-8 rounded-full flex items-center justify-center hover:bg-[var(--bg-surface-2)] cursor-pointer transition-colors"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={() => onAddTask(calendarDateKey)}
-            className="hidden lg:inline-flex"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            {t('addTaskPlain')}
-          </Button>
-        </div>
-      </div>
-
-      {/* "Lịch" Task & Work-Note Calendar */}
       <TaskCalendar
         tasks={activeTasks}
         entries={entries}

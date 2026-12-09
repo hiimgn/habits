@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Trash2 } from 'lucide-react';
-import { Button, Input, ModalSheet, Switch } from '@/components/ui';
+import { BottomSheet } from '@/components/app';
+import { Button, Input, Switch } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import type { Habit } from '@/types/habit';
 
@@ -53,7 +54,7 @@ export function TaskFormModal({
   };
 
   return (
-    <ModalSheet
+    <BottomSheet
       open={open}
       onClose={onClose}
       title={editingTask ? t('taskFormEditTitle') : t('taskFormCreateTitle')}
@@ -107,7 +108,7 @@ export function TaskFormModal({
                 onClose();
               }}
             >
-              <Trash2 className="w-4 h-4" />
+              <Trash2 className="w-4 h-4" strokeWidth={1.75} />
               {t('delete')}
             </Button>
           ) : (
@@ -123,6 +124,6 @@ export function TaskFormModal({
           </div>
         </div>
       </form>
-    </ModalSheet>
+    </BottomSheet>
   );
 }

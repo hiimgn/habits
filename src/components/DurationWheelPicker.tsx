@@ -1,5 +1,9 @@
 import { useState } from 'react';
-import { NumericUnitEditor, WheelColumn, type WheelOption } from '@/components/DateTimeWheelPicker';
+import {
+  NumericUnitEditor,
+  WheelColumn,
+  type WheelOption,
+} from '@/components/app/WheelPicker';
 import { useI18n } from '@/lib/i18n';
 
 const HOURS_0_23: WheelOption<number>[] = Array.from({ length: 24 }, (_, h) => ({

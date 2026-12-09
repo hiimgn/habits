@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Play, Plus } from 'lucide-react';
-import { Button, Input, ModalSheet } from '@/components/ui';
+import { BottomSheet } from '@/components/app';
+import { Button, Input } from '@/components/ui';
 import {
   formatFullDate,
   formatHoursVerbose,
@@ -51,7 +52,7 @@ export function TimerQuickModal({
       });
 
   return (
-    <ModalSheet
+    <BottomSheet
       open={Boolean(habit)}
       onClose={onClose}
       title={habit.name}
@@ -67,7 +68,7 @@ export function TimerQuickModal({
           onClose();
         }}
       >
-        <Play className="w-4 h-4 fill-current" />
+        <Play className="w-4 h-4 fill-current" strokeWidth={1.75} />
         {t('quickOpenTimerBtn')}
       </Button>
 
@@ -120,13 +121,13 @@ export function TimerQuickModal({
           />
         </div>
         <Button type="submit" variant="outline" className="w-full">
-          <Plus className="w-4 h-4" />
+          <Plus className="w-4 h-4" strokeWidth={1.75} />
           {t('quickSubmitAdd', {
             val: Math.max(1, Number(customMin) || 0),
             unit: isHours ? minuteUnit : unit,
           })}
         </Button>
       </form>
-    </ModalSheet>
+    </BottomSheet>
   );
 }

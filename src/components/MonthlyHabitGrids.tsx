@@ -1,5 +1,5 @@
 import { CircleCheck } from 'lucide-react';
-import { getIntensityBarStyle } from '@/components/ui';
+import { EmptyState, getIntensityBarStyle } from '@/components/app';
 import {
   buildHabitTotalsByDate,
   buildMeasureByDate,
@@ -45,11 +45,7 @@ export function MonthlyHabitGrids({
   const grid = getMonthCalendarGrid(year, monthIndex0);
 
   if (displayHabits.length === 0) {
-    return (
-      <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-8 text-center text-sm text-[var(--text-muted)]">
-        {t('noHabitsForMonthly')}
-      </div>
-    );
+    return <EmptyState description={t('noHabitsForMonthly')} />;
   }
 
   return (
@@ -92,7 +88,7 @@ export function MonthlyHabitGrids({
                 {habit.name}
               </div>
               <div className="inline-flex items-center justify-center gap-1 text-[11px] font-medium text-[var(--text-secondary)] mt-0.5 tabular-nums">
-                <CircleCheck className="w-3 h-3 shrink-0" />
+                <CircleCheck className="w-3 h-3 shrink-0" strokeWidth={1.75} />
                 <span>{pct}%</span>
               </div>
             </button>

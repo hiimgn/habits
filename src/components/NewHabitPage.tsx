@@ -1,18 +1,26 @@
 import { useMemo, useState } from 'react';
 import {
   Ban,
+  BookOpen,
   Check,
-  ChevronLeft,
   ChevronRight,
-  Heart,
-  NotebookPen,
+  Plus,
   Scale,
   Search,
   Smile,
+  SquareActivity,
   SquareCheck,
   X,
 } from 'lucide-react';
-import { Button, Input, ModalSheet } from '@/components/ui';
+import {
+  BottomSheet,
+  Chip,
+  ChipScroller,
+  EmptyState,
+  IconButton,
+  SubPageHeader,
+} from '@/components/app';
+import { Button, Card, Input } from '@/components/ui';
 import { TrackingTypePicker } from '@/components/TrackingTypePicker';
 import { useI18n } from '@/lib/i18n';
 import {
@@ -21,7 +29,7 @@ import {
   type Suggestion,
   type SuggestionSection,
 } from '@/lib/suggestions';
-import { cn, matchesSearch, normalizeHabitNameKey } from '@/lib/utils';
+import { matchesSearch, normalizeHabitNameKey } from '@/lib/utils';
 import type { Habit, HabitDraft, HabitType } from '@/types/habit';
 
 interface NewHabitPageProps {
@@ -33,20 +41,21 @@ interface NewHabitPageProps {
 }
 
 function renderSectionIcon(name: SuggestionSection['iconName']) {
-  const cls = 'w-4 h-4 shrink-0';
+  const cls = 'w-4 h-4 shrink-0 text-[var(--text-primary)]';
+  const strokeWidth = 1.75;
   switch (name) {
     case 'square-check':
-      return <SquareCheck className={cls} />;
+      return <SquareCheck className={cls} strokeWidth={strokeWidth} />;
     case 'ban':
-      return <Ban className={cls} />;
+      return <Ban className={cls} strokeWidth={strokeWidth} />;
     case 'heart':
-      return <Heart className={cls} />;
+      return <SquareActivity className={cls} strokeWidth={strokeWidth} />;
     case 'notebook-pen':
-      return <NotebookPen className={cls} />;
+      return <BookOpen className={cls} strokeWidth={strokeWidth} />;
     case 'smile':
-      return <Smile className={cls} />;
+      return <Smile className={cls} strokeWidth={strokeWidth} />;
     case 'scale':
-      return <Scale className={cls} />;
+      return <Scale className={cls} strokeWidth={strokeWidth} />;
   }
 }
 
@@ -107,54 +116,63 @@ export function NewHabitPage({
   };
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] flex flex-col pb-20 lg:pb-6">
-      {/* Sticky Top Header */}
-      <header className="sticky top-0 z-20 bg-[var(--bg-app)] border-b border-[var(--border-subtle)] py-3 -mx-3.5 sm:-mx-6 lg:-mx-8 px-3.5 sm:px-6 lg:px-8 flex items-center gap-3">
-        <button
-          type="button"
-          onClick={onBack}
-          aria-label={t('back')}
-          className="h-10 w-10 lg:h-9 lg:w-9 rounded-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-primary)] hover:border-[var(--border-strong)] shrink-0 cursor-pointer transition-colors"
-        >
-          <ChevronLeft className="w-4 h-4" />
-        </button>
+    <div className="min-h-[calc(100vh-4rem)] flex flex-col pb-36 lg:pb-24">
+      {/* Sticky Top Header (no bottom divider) */}
+      <div className="sticky top-0 z-20 bg-[var(--bg-app)]/95 backdrop-blur-md -mx-3.5 sm:-mx-6 lg:-mx-8 px-3.5 sm:px-6 lg:px-8">
+        <SubPageHeader
+          surface="transparent"
+          onBack={onBack}
+          backLabel={t('back')}
+          title={t('newHabitTitle')}
+          subtitle={!searchMode ? t('trySuggestion') : undefined}
+          actions={
+            <IconButton
+              variant="surface-elevated"
+              active={searchMode}
+              onClick={() => {
+                setSearchMode((prev) => {
+                  if (prev) setQuery('');
+                  return !prev;
+                });
+              }}
+              aria-label={t('searchHabitsBtn')}
+              title={t('searchHabitsBtn')}
+            >
+              <Search className="w-4 h-4" strokeWidth={1.75} />
+            </IconButton>
+          }
+        />
 
-        <div className="flex-1 min-w-0 text-center">
-          <h1 className="text-[17px] lg:text-lg font-semibold leading-tight tracking-tight">
-            {t('newHabitTitle')}
-          </h1>
-          {searchMode ? (
-            <div className="mt-1.5 relative max-w-sm mx-auto">
-              <Input
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder={t('searchHabitsPlaceholder')}
-                autoFocus
-                className="h-8 pr-8 text-xs text-center"
-              />
-              {query ? (
-                <button
-                  type="button"
-                  aria-label={t('clearSearch')}
-                  onClick={() => setQuery('')}
-                  className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 rounded-full text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)] cursor-pointer transition-colors"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              ) : null}
-            </div>
-          ) : (
-            <p className="text-[13px] text-[var(--text-secondary)] mt-0.5">
-              {t('trySuggestion')}
-            </p>
-          )}
-        </div>
-
-        <div className="w-11 lg:w-9 shrink-0" />
-      </header>
+        {searchMode ? (
+          <div className="pb-3 relative max-w-md mx-auto">
+            <Search
+              className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+              strokeWidth={1.75}
+            />
+            <Input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={t('searchHabitsPlaceholder')}
+              autoFocus
+              className="h-9 pl-9 pr-9 rounded-full text-xs"
+            />
+            {query ? (
+              <IconButton
+                variant="ghost"
+                size="xs"
+                aria-label={t('clearSearch')}
+                onClick={() => setQuery('')}
+                className="absolute right-1.5 top-1/2 -translate-y-1/2"
+              >
+                <X className="w-3.5 h-3.5" strokeWidth={1.75} />
+              </IconButton>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
 
       {/* Main Content */}
-      <div className="flex-1 lg:pt-5">
+      <div className="flex-1 lg:pt-3">
         {isSearchingWithQuery ? (
           <div className="py-5 space-y-4">
             {filteredSuggestions.length > 0 ? (
@@ -162,87 +180,80 @@ export function NewHabitPage({
                 {filteredSuggestions.map((item, idx) => {
                   const existing = existingByKey.get(normalizeHabitNameKey(item.label[lang]));
                   return (
-                    <button
+                    <Chip
                       key={`${item.label[lang]}-${idx}`}
-                      type="button"
+                      variant={existing ? 'locked' : 'accent'}
+                      tone={((idx % 3) + 1) as 1 | 2 | 3}
+                      size="lg"
                       onClick={() => handleSuggestionClick(item)}
                       title={existing ? t('suggestionAlreadyAdded') : undefined}
-                      style={
-                        existing
-                          ? undefined
-                          : {
-                              backgroundColor: `var(--chip-${(idx % 3) + 1})`,
-                              color: 'var(--chip-fg)',
-                            }
-                      }
-                      className={cn(
-                        'shrink-0 h-10 px-4 rounded-full text-[14px] font-medium active:scale-95 transition-transform cursor-pointer inline-flex items-center gap-1.5',
-                        existing &&
-                          'bg-[var(--bg-surface-2)] text-[var(--text-secondary)] border border-[var(--border-subtle)] opacity-75',
-                      )}
                     >
-                      {existing ? <Check className="w-3.5 h-3.5 shrink-0" /> : null}
+                      {existing ? <Check className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} /> : null}
                       <span>{item.label[lang]}</span>
-                    </button>
+                    </Chip>
                   );
                 })}
               </div>
             ) : queryExistingHabit ? (
-              <div className="py-8 text-center space-y-3 max-w-sm mx-auto">
-                <p className="text-sm text-[var(--text-secondary)]">
-                  {queryExistingHabit.archived
+              <EmptyState
+                description={
+                  queryExistingHabit.archived
                     ? t('duplicateHabitArchivedWarning', { name: queryExistingHabit.name })
-                    : t('duplicateHabitWarning', { name: queryExistingHabit.name })}
-                </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (onOpenExistingHabit) {
-                      onOpenExistingHabit(queryExistingHabit);
-                    } else {
-                      setDuplicatePromptHabit(queryExistingHabit);
-                    }
-                  }}
-                  className="inline-flex items-center gap-2 h-10 px-5 rounded-full bg-[var(--pill-bg)] text-[var(--pill-fg)] text-sm font-semibold cursor-pointer active:scale-95 transition-transform"
-                >
-                  {t('duplicateHabitOpenExisting')}
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
+                    : t('duplicateHabitWarning', { name: queryExistingHabit.name })
+                }
+                action={
+                  <Button
+                    variant="primary"
+                    size="lg"
+                    onClick={() => {
+                      if (onOpenExistingHabit) {
+                        onOpenExistingHabit(queryExistingHabit);
+                      } else {
+                        setDuplicatePromptHabit(queryExistingHabit);
+                      }
+                    }}
+                  >
+                    {t('duplicateHabitOpenExisting')}
+                    <ChevronRight className="w-4 h-4" strokeWidth={1.75} />
+                  </Button>
+                }
+                className="max-w-sm mx-auto"
+              />
             ) : (
-              <div className="py-8 text-center space-y-3">
-                <p className="text-sm text-[var(--text-muted)]">
-                  {t('noSuggestionMatch', { query: query.trim() })}
-                </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCustomPrefillName(query.trim());
-                    setCustomType('count');
-                    setCustomStepOpen(true);
-                  }}
-                  className="inline-flex items-center gap-2 h-10 px-5 rounded-full bg-[var(--pill-bg)] text-[var(--pill-fg)] text-sm font-semibold cursor-pointer active:scale-95 transition-transform"
-                >
-                  {t('createCustomQueryBtn', { query: query.trim() })}
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
+              <EmptyState
+                description={t('noSuggestionMatch', { query: query.trim() })}
+                action={
+                  <Button
+                    variant="primary"
+                    size="lg"
+                    onClick={() => {
+                      setCustomPrefillName(query.trim());
+                      setCustomType('count');
+                      setCustomStepOpen(true);
+                    }}
+                  >
+                    {t('createCustomQueryBtn', { query: query.trim() })}
+                    <ChevronRight className="w-4 h-4" strokeWidth={1.75} />
+                  </Button>
+                }
+                className="max-w-sm mx-auto"
+              />
             )}
           </div>
         ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-2 lg:gap-4">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 lg:gap-4">
             {SUGGESTION_SECTIONS.map((section) => (
-              <section
+              <Card
                 key={section.id}
-                className="border-b lg:border lg:rounded-2xl lg:bg-[var(--bg-surface)] border-[var(--border-subtle)] py-4 lg:p-4 space-y-3 min-w-0"
+                className="p-3.5 lg:p-4 space-y-3 min-w-0"
               >
                 {/* Section Header Row */}
-                <div className="flex gap-1.5">
-                  <div className="w-[116px] shrink-0 rounded-2xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] flex items-center justify-center gap-2 px-3 py-2.5 text-sm font-semibold text-center leading-tight">
+                <div className="flex items-center gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-inset)] p-1">
+                  <div className="shrink-0 self-stretch rounded-lg bg-[var(--bg-surface-2)] border border-[var(--border-subtle)]/70 flex items-center gap-1.5 px-2.5 py-1 text-[13px] font-semibold text-[var(--text-primary)] whitespace-nowrap">
                     {renderSectionIcon(section.iconName)}
                     <span>{t(section.titleKey)}</span>
                   </div>
-                  <div className="flex-1 rounded-2xl bg-[var(--bg-surface)] lg:bg-[var(--bg-inset)] border border-[var(--border-subtle)] px-3.5 py-2.5 text-[13px] text-[var(--text-secondary)] flex items-center">
+                  <div className="flex-1 min-w-0 pr-2 py-0.5 text-[12px] leading-[1.35] text-[var(--text-secondary)]">
                     {t(section.descKey)}
                   </div>
                 </div>
@@ -260,91 +271,55 @@ export function NewHabitPage({
                         </span>
                       ) : null}
 
-                      <div className="flex gap-2 overflow-x-auto lg:overflow-visible lg:flex-wrap no-scrollbar -mr-3.5 sm:-mr-6 lg:mr-0 pr-3.5 sm:pr-6 lg:pr-0 flex-1">
+                      <ChipScroller
+                        wrapOnDesktop
+                        fadeSizePx={18}
+                        className="flex-1 min-w-0"
+                        innerClassName="gap-2"
+                      >
                         {row.items.map((item, idx) => {
                           const existing = existingByKey.get(normalizeHabitNameKey(item.label[lang]));
                           return (
-                            <button
+                            <Chip
                               key={item.label.en}
-                              type="button"
+                              variant={existing ? 'locked' : 'accent'}
+                              tone={(((idx + rIdx) % 3) + 1) as 1 | 2 | 3}
+                              size="lg"
                               onClick={() => handleSuggestionClick(item)}
                               title={existing ? t('suggestionAlreadyAdded') : undefined}
-                              style={
-                                existing
-                                  ? undefined
-                                  : {
-                                      backgroundColor: `var(--chip-${((idx + rIdx) % 3) + 1})`,
-                                      color: 'var(--chip-fg)',
-                                    }
-                              }
-                              className={cn(
-                                'shrink-0 h-10 px-4 rounded-full text-[14px] font-medium active:scale-95 transition-transform cursor-pointer hover:opacity-90 inline-flex items-center gap-1.5',
-                                existing &&
-                                  'bg-[var(--bg-surface-2)] text-[var(--text-secondary)] border border-[var(--border-subtle)] opacity-75',
-                              )}
                             >
-                              {existing ? <Check className="w-3.5 h-3.5 shrink-0" /> : null}
+                              {existing ? (
+                                <Check className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+                              ) : null}
                               <span>{item.label[lang]}</span>
-                            </button>
+                            </Chip>
                           );
                         })}
-                        {row.placeholders
-                          ? Array.from({ length: row.placeholders }).map((_, pIdx) => (
-                              <div
-                                key={pIdx}
-                                aria-hidden="true"
-                                className="lg:hidden w-[120px] h-10 shrink-0 rounded-full bg-[var(--bg-surface)] border border-[var(--border-subtle)]"
-                              />
-                            ))
-                          : null}
-                      </div>
+                      </ChipScroller>
                     </div>
                   ))}
                 </div>
-              </section>
+              </Card>
             ))}
           </div>
         )}
       </div>
 
-      {/* Sticky Bottom Bar */}
-      <div
-        className={cn(
-          'sticky bottom-16 lg:bottom-0 z-20 bg-[var(--bg-app)]/95 backdrop-blur border-t border-[var(--border-subtle)] grid grid-cols-2 lg:flex lg:justify-end gap-3 py-3 -mx-3.5 sm:-mx-6 lg:-mx-8 px-3.5 sm:px-6 lg:px-8 mt-4',
-        )}
+      {/* Floating + Action Button (Custom Habit) */}
+      <IconButton
+        variant="primary"
+        size="fab"
+        onClick={() => {
+          setCustomPrefillName(query.trim() || undefined);
+          setCustomType('count');
+          setCustomStepOpen(true);
+        }}
+        aria-label={t('customHabitBtn')}
+        title={t('customHabitBtn')}
+        className="fixed right-4 bottom-[78px] lg:right-8 lg:bottom-8 z-30"
       >
-        <button
-          type="button"
-          onClick={() => {
-            setSearchMode((prev) => {
-              if (prev) setQuery('');
-              return !prev;
-            });
-          }}
-          className={cn(
-            'h-11 lg:h-10 lg:px-5 rounded-full border text-sm font-medium flex items-center justify-between lg:justify-center lg:gap-2 px-4 cursor-pointer transition-colors',
-            searchMode
-              ? 'bg-[var(--bg-surface-elevated)] border-[var(--border-strong)] text-[var(--text-primary)]'
-              : 'bg-[var(--bg-surface)] border-[var(--border-subtle)] text-[var(--text-primary)] hover:border-[var(--border-strong)]',
-          )}
-        >
-          <span>{t('searchHabitsBtn')}</span>
-          <Search className="w-4 h-4 shrink-0" />
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            setCustomPrefillName(undefined);
-            setCustomType('count');
-            setCustomStepOpen(true);
-          }}
-          className="h-11 lg:h-10 lg:px-5 rounded-full bg-[var(--pill-bg)] text-[var(--pill-fg)] text-sm font-semibold flex items-center justify-between lg:justify-center lg:gap-2 px-4 cursor-pointer active:scale-[0.99] transition-all hover:opacity-90"
-        >
-          <span>{t('customHabitBtn')}</span>
-          <ChevronRight className="w-4 h-4 shrink-0" />
-        </button>
-      </div>
+        <Plus className="w-6 h-6" strokeWidth={2.25} />
+      </IconButton>
 
       <TrackingTypePicker
         open={customStepOpen}
@@ -358,7 +333,7 @@ export function NewHabitPage({
         }}
       />
 
-      <ModalSheet
+      <BottomSheet
         open={Boolean(duplicatePromptHabit)}
         onClose={() => setDuplicatePromptHabit(null)}
         title={t('duplicateHabitDialogTitle')}
@@ -366,15 +341,8 @@ export function NewHabitPage({
         centered
         hideCloseButton
         hideHeaderDivider
-      >
-        {duplicatePromptHabit ? (
-          <div className="space-y-5">
-            <p className="text-sm text-[var(--text-secondary)]">
-              {duplicatePromptHabit.archived
-                ? t('duplicateHabitArchivedWarning', { name: duplicatePromptHabit.name })
-                : t('duplicateHabitWarning', { name: duplicatePromptHabit.name })}
-            </p>
-
+        footer={
+          duplicatePromptHabit ? (
             <div className="flex items-center justify-end gap-2.5">
               <Button variant="secondary" onClick={() => setDuplicatePromptHabit(null)}>
                 {t('close')}
@@ -392,9 +360,17 @@ export function NewHabitPage({
                 </Button>
               ) : null}
             </div>
-          </div>
+          ) : undefined
+        }
+      >
+        {duplicatePromptHabit ? (
+          <p className="text-sm text-[var(--text-secondary)]">
+            {duplicatePromptHabit.archived
+              ? t('duplicateHabitArchivedWarning', { name: duplicatePromptHabit.name })
+              : t('duplicateHabitWarning', { name: duplicatePromptHabit.name })}
+          </p>
         ) : null}
-      </ModalSheet>
+      </BottomSheet>
     </div>
   );
 }

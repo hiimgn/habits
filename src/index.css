@@ -6,6 +6,7 @@
 }
 
 :root {
+  --radius: 1rem;
   --bg-app: #09090b;
   --bg-surface: #111113;
   --bg-surface-2: #18181b;
@@ -28,6 +29,38 @@
   --chip-2: #d4d4d8;
   --chip-3: #a1a1aa;
   --chip-fg: #09090b;
+  --backdrop-scrim: rgba(0, 0, 0, 0.72);
+  --contrast-pill-bg: rgba(255, 255, 255, 0.65);
+  --contrast-pill-bg-hover: rgba(255, 255, 255, 0.85);
+  --contrast-pill-fg: #09090b;
+  --status-warning-border: rgba(245, 158, 11, 0.65);
+  --status-warning-bg: rgba(245, 158, 11, 0.12);
+  --status-warning-text: #fbbf24;
+  --status-danger-border: rgba(239, 68, 68, 0.48);
+  --status-danger-bg: rgba(239, 68, 68, 0.12);
+  --status-danger-text: #fca5a5;
+  --priority-low: #9b9a97;
+  --priority-medium: #ca9a3e;
+  --priority-high: #e56458;
+
+  /* shadcn semantic mapping */
+  --background: var(--bg-app);
+  --foreground: var(--text-primary);
+  --card: var(--bg-surface);
+  --card-foreground: var(--text-primary);
+  --popover: var(--bg-surface-elevated);
+  --popover-foreground: var(--text-primary);
+  --primary: var(--pill-bg);
+  --primary-foreground: var(--pill-fg);
+  --secondary: var(--bg-surface-2);
+  --secondary-foreground: var(--text-primary);
+  --muted: var(--bg-surface-2);
+  --muted-foreground: var(--text-muted);
+  --accent: var(--bg-surface-elevated);
+  --accent-foreground: var(--text-primary);
+  --border: var(--border-subtle);
+  --input: var(--border-subtle);
+  --ring: var(--border-strong);
 }
 
 html[data-theme="oled"] {
@@ -53,6 +86,19 @@ html[data-theme="oled"] {
   --chip-2: #d4d4d8;
   --chip-3: #a1a1aa;
   --chip-fg: #09090b;
+  --backdrop-scrim: rgba(0, 0, 0, 0.78);
+  --contrast-pill-bg: rgba(255, 255, 255, 0.65);
+  --contrast-pill-bg-hover: rgba(255, 255, 255, 0.85);
+  --contrast-pill-fg: #09090b;
+  --status-warning-border: rgba(245, 158, 11, 0.65);
+  --status-warning-bg: rgba(245, 158, 11, 0.12);
+  --status-warning-text: #fbbf24;
+  --status-danger-border: rgba(239, 68, 68, 0.48);
+  --status-danger-bg: rgba(239, 68, 68, 0.12);
+  --status-danger-text: #fca5a5;
+  --priority-low: #9b9a97;
+  --priority-medium: #ca9a3e;
+  --priority-high: #e56458;
 }
 
 html[data-theme="dark"] {
@@ -78,6 +124,19 @@ html[data-theme="dark"] {
   --chip-2: #d4d4d8;
   --chip-3: #a1a1aa;
   --chip-fg: #09090b;
+  --backdrop-scrim: rgba(0, 0, 0, 0.72);
+  --contrast-pill-bg: rgba(255, 255, 255, 0.65);
+  --contrast-pill-bg-hover: rgba(255, 255, 255, 0.85);
+  --contrast-pill-fg: #09090b;
+  --status-warning-border: rgba(245, 158, 11, 0.65);
+  --status-warning-bg: rgba(245, 158, 11, 0.12);
+  --status-warning-text: #fbbf24;
+  --status-danger-border: rgba(239, 68, 68, 0.48);
+  --status-danger-bg: rgba(239, 68, 68, 0.12);
+  --status-danger-text: #fca5a5;
+  --priority-low: #9b9a97;
+  --priority-medium: #ca9a3e;
+  --priority-high: #e56458;
 }
 
 html[data-theme="light"] {
@@ -103,6 +162,19 @@ html[data-theme="light"] {
   --chip-2: #3f3f46;
   --chip-3: #71717a;
   --chip-fg: #fafafa;
+  --backdrop-scrim: rgba(9, 9, 11, 0.45);
+  --contrast-pill-bg: rgba(255, 255, 255, 0.78);
+  --contrast-pill-bg-hover: rgba(255, 255, 255, 0.94);
+  --contrast-pill-fg: #09090b;
+  --status-warning-border: rgba(217, 119, 6, 0.65);
+  --status-warning-bg: rgba(245, 158, 11, 0.12);
+  --status-warning-text: #b45309;
+  --status-danger-border: rgba(220, 38, 38, 0.45);
+  --status-danger-bg: rgba(239, 68, 68, 0.1);
+  --status-danger-text: #b91c1c;
+  --priority-low: #787774;
+  --priority-medium: #b78529;
+  --priority-high: #d44c3f;
 }
 
 html, body {
@@ -167,4 +239,3 @@ input[type="number"].no-spinner {
     stroke-dashoffset: -1000;
   }
 }
-

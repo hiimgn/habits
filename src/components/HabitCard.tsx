@@ -13,7 +13,13 @@ import {
   X,
 } from 'lucide-react';
 import { YearlyHeatmapGrid } from '@/components/YearlyHeatmapGrid';
-import { SegmentedProgressBorder, getIntensityBarStyle } from '@/components/ui';
+import {
+  ChipBadge,
+  SegmentedProgressBorder,
+  SlidingPillTrack,
+  getIntensityBarStyle,
+} from '@/components/app';
+import { Card } from '@/components/ui';
 import { getAccentContrastText } from '@/lib/colors';
 import {
   formatDayMonth,
@@ -179,10 +185,10 @@ export function HabitCard({
           : null;
 
   return (
-    <div
+    <Card
       onClick={() => onSelectHabit(habit)}
       className={cn(
-        'rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)]/80 transition-colors overflow-hidden cursor-pointer shadow-[0_1px_2px_rgba(0,0,0,0.05)]',
+        'hover:border-[var(--border-strong)]/80 transition-colors overflow-hidden cursor-pointer',
         viewMode === 'compact' ? 'px-3.5 py-2.5' : 'p-3.5',
       )}
     >
@@ -208,11 +214,14 @@ export function HabitCard({
           </span>
 
           {habit.type === 'quit' ? (
-            <span
+            <ChipBadge
+              variant="default"
+              size="sm"
               title={t('streakTooltip', { n: streak })}
-              className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-inset)] border border-[var(--border-subtle)] px-2.5 py-1 text-[12px] font-semibold tabular-nums shrink-0"
+              className="bg-[var(--bg-inset)] px-2.5 text-[12px] tabular-nums"
             >
               <Ban
+                strokeWidth={1.75}
                 className={cn(
                   'w-3.5 h-3.5',
                   streak > 0 ? 'text-[var(--text-primary)]' : 'text-[var(--text-muted)]',
@@ -221,45 +230,52 @@ export function HabitCard({
               <span className={streak > 0 ? 'text-[var(--text-primary)]' : 'text-[var(--text-muted)]'}>
                 {streak}
               </span>
-            </span>
+            </ChipBadge>
           ) : habit.type === 'mood' ? (
-            <span
+            <ChipBadge
+              variant="default"
+              size="sm"
               title={t('moodBadgeTitle')}
-              className="inline-flex items-center justify-center rounded-full bg-[var(--bg-inset)] border border-[var(--border-subtle)] px-2.5 py-1 text-[var(--text-secondary)] shrink-0"
+              className="bg-[var(--bg-inset)] px-2.5 text-[var(--text-secondary)]"
             >
-              <Smile className="w-3.5 h-3.5" />
-            </span>
+              <Smile className="w-3.5 h-3.5" strokeWidth={1.75} />
+            </ChipBadge>
           ) : habit.type === 'weight' ? (
-            <span
+            <ChipBadge
+              variant="default"
+              size="sm"
               title={t('weightBadgeTitle')}
-              className="inline-flex items-center justify-center rounded-full bg-[var(--bg-inset)] border border-[var(--border-subtle)] px-2.5 py-1 text-[var(--text-secondary)] shrink-0"
+              className="bg-[var(--bg-inset)] px-2.5 text-[var(--text-secondary)]"
             >
-              <Scale className="w-3.5 h-3.5" />
-            </span>
+              <Scale className="w-3.5 h-3.5" strokeWidth={1.75} />
+            </ChipBadge>
           ) : (
-            <span
+            <ChipBadge
+              variant="default"
+              size="sm"
               title={t('streakTooltip', { n: streak })}
-              className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-inset)] border border-[var(--border-subtle)] px-2.5 py-1 text-[12px] font-semibold tabular-nums shrink-0"
+              className="bg-[var(--bg-inset)] px-2.5 text-[12px] tabular-nums"
             >
               {habit.type === 'journal' ? (
-                <NotebookPen className="w-3 h-3 text-[var(--text-secondary)]" />
+                <NotebookPen className="w-3 h-3 text-[var(--text-secondary)]" strokeWidth={1.75} />
               ) : null}
               <span className={streak > 0 ? 'text-[var(--text-primary)]' : 'text-[var(--text-muted)]'}>
                 {streak}
               </span>
               <Flame
+                strokeWidth={1.75}
                 className={cn(
                   'w-3.5 h-3.5',
                   streak > 0 ? 'fill-current text-[var(--text-primary)]' : 'text-[var(--text-muted)]',
                 )}
               />
-            </span>
+            </ChipBadge>
           )}
 
           {priorityLabel ? (
-            <span className="hidden sm:inline-flex items-center rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-secondary)] shrink-0">
+            <ChipBadge variant="default" size="xs" className="hidden sm:inline-flex px-2 text-[10px]">
               {priorityLabel}
-            </span>
+            </ChipBadge>
           ) : null}
         </button>
 
@@ -399,27 +415,27 @@ export function HabitCard({
                 ) : null}
 
                 {habit.type === 'quit' ? (
-                  <RotateCw className="w-4 h-4 relative z-10" />
+                  <RotateCw className="w-4 h-4 relative z-10" strokeWidth={1.75} />
                 ) : habit.type === 'mood' ? (
-                  <Smile className="w-5 h-5 relative z-10" />
+                  <Smile className="w-5 h-5 relative z-10" strokeWidth={1.75} />
                 ) : habit.type === 'weight' ? (
                   isCompleted ? (
                     <Check className="w-5 h-5 stroke-[2.5] relative z-10" />
                   ) : (
-                    <Plus className="w-5 h-5 relative z-10" />
+                    <Plus className="w-5 h-5 relative z-10" strokeWidth={1.75} />
                   )
                 ) : isTimerRunningHere ? (
                   <Pause className="w-4 h-4 fill-current relative z-10" />
                 ) : showCheckStyle ? (
                   <Check className="w-5 h-5 stroke-[2.5] relative z-10" />
                 ) : skipMode === 'preserve' ? (
-                  <FastForward className="w-4 h-4 relative z-10 text-[var(--text-secondary)]" />
+                  <FastForward className="w-4 h-4 relative z-10 text-[var(--text-secondary)]" strokeWidth={1.75} />
                 ) : skipMode === 'fail' ? (
-                  <X className="w-4 h-4 relative z-10 text-[var(--text-muted)]" />
+                  <X className="w-4 h-4 relative z-10 text-[var(--text-muted)]" strokeWidth={1.75} />
                 ) : habit.type === 'journal' ? (
-                  <NotebookPen className="w-4 h-4 relative z-10" />
+                  <NotebookPen className="w-4 h-4 relative z-10" strokeWidth={1.75} />
                 ) : (
-                  <Plus className="w-5 h-5 relative z-10" />
+                  <Plus className="w-5 h-5 relative z-10" strokeWidth={1.75} />
                 )}
               </button>
             );
@@ -429,9 +445,12 @@ export function HabitCard({
 
       {/* Mode 2: Weekly 7-bar Strip */}
       {viewMode === 'weekly' ? (
-        <div
+        <SlidingPillTrack
+          activeKey={weekDays.some((d) => d.dateKey === selectedDateKey) ? selectedDateKey : null}
+          resetKey={weekDays[0]?.dateKey}
           onClick={(e) => e.stopPropagation()}
           className="mt-3 rounded-xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)]/50 px-2.5 py-2.5 grid grid-cols-7 gap-2 cursor-default"
+          pillClassName="z-10 rounded-full bg-transparent ring-1 ring-[var(--text-primary)] ring-offset-1 ring-offset-[var(--bg-surface-2)]"
         >
           {weekDays.map((day) => {
             const level = getCellIntensity(day.dateKey);
@@ -449,12 +468,9 @@ export function HabitCard({
                 title={day.dateKey}
               >
                 <span
+                  data-pill-active={isSelected ? 'true' : undefined}
                   style={{ backgroundColor: getIntensityBarStyle(level) }}
-                  className={cn(
-                    'h-4 w-full rounded-full transition-all block',
-                    isSelected &&
-                      'ring-1 ring-[var(--text-primary)] ring-offset-1 ring-offset-[var(--bg-surface-2)]',
-                  )}
+                  className="h-4 w-full rounded-full transition-colors block"
                 />
                 <span
                   className={cn(
@@ -467,14 +483,21 @@ export function HabitCard({
               </button>
             );
           })}
-        </div>
+        </SlidingPillTrack>
       ) : null}
 
       {/* Mode 3: Monthly Full-Month 7-Column Bar Calendar */}
       {viewMode === 'monthly' ? (
-        <div
+        <SlidingPillTrack
+          activeKey={
+            monthGrid.some((c) => c.inMonth && c.dateKey === selectedDateKey)
+              ? selectedDateKey
+              : null
+          }
+          resetKey={monthGrid[15]?.dateKey}
           onClick={(e) => e.stopPropagation()}
           className="mt-3 rounded-xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)]/50 p-2.5 grid grid-cols-7 gap-1.5 cursor-default"
+          pillClassName="z-10 rounded-full bg-transparent ring-1 ring-[var(--text-primary)] ring-offset-1 ring-offset-[var(--bg-surface-2)]"
         >
           {monthGrid.map((cell) => {
             if (!cell.inMonth) {
@@ -494,19 +517,18 @@ export function HabitCard({
               <button
                 key={cell.dateKey}
                 type="button"
+                data-pill-active={isSelected ? 'true' : undefined}
                 onClick={() => onSelectDateKey(cell.dateKey)}
                 title={cell.dateKey}
                 style={{ backgroundColor: getIntensityBarStyle(level) }}
                 className={cn(
-                  'h-3 sm:h-3.5 w-full rounded-full transition-all cursor-pointer block',
+                  'h-3 sm:h-3.5 w-full rounded-full transition-colors cursor-pointer block',
                   isFutureCell && 'opacity-45',
-                  isSelected &&
-                    'ring-1 ring-[var(--text-primary)] ring-offset-1 ring-offset-[var(--bg-surface-2)]',
                 )}
               />
             );
           })}
-        </div>
+        </SlidingPillTrack>
       ) : null}
 
       {/* Mode 4: Yearly Full-Year Heatmap Strip */}
@@ -550,6 +572,6 @@ export function HabitCard({
           />
         </div>
       ) : null}
-    </div>
+    </Card>
   );
 }

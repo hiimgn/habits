@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Check } from 'lucide-react';
-import { Button, Input, ModalSheet } from '@/components/ui';
+import { BottomSheet, SlidingPillTrack } from '@/components/app';
+import { Button, Input } from '@/components/ui';
 import { formatFullDate } from '@/lib/date';
 import { useI18n } from '@/lib/i18n';
 import { MOOD_LEVELS } from '@/lib/mood';
@@ -35,15 +36,36 @@ export function MoodPickerModal({
   if (!habit) return null;
 
   return (
-    <ModalSheet
+    <BottomSheet
       open={Boolean(habit)}
       onClose={onClose}
       title={habit.name}
       subtitle={t('moodPickerSub', { date: formatFullDate(selectedDateKey, lang) })}
       maxWidthClass="max-w-md"
       hideCloseButton
+      footer={
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" onClick={onClose}>
+            {t('cancel')}
+          </Button>
+          <Button
+            variant="primary"
+            onClick={() => {
+              onSave(habit, selected, note.trim());
+              onClose();
+            }}
+          >
+            <Check className="w-4 h-4" strokeWidth={1.75} />
+            {t('moodSaveBtn')}
+          </Button>
+        </div>
+      }
     >
-      <div className="grid grid-cols-5 gap-1.5">
+      <SlidingPillTrack
+        activeKey={selected}
+        className="grid grid-cols-5 gap-1.5"
+        pillClassName="rounded-2xl bg-[var(--pill-bg)] shadow-xs"
+      >
         {MOOD_LEVELS.map((level) => {
           const Icon = level.icon;
           const active = selected === level.value;
@@ -51,22 +73,23 @@ export function MoodPickerModal({
             <button
               key={level.value}
               type="button"
+              data-pill-active={active ? 'true' : undefined}
               onClick={() => setSelected(level.value)}
               className={cn(
-                'rounded-2xl border py-3 px-1 flex flex-col items-center justify-center gap-1.5 cursor-pointer transition-all active:scale-95',
+                'relative rounded-2xl border py-3 px-1 flex flex-col items-center justify-center gap-1.5 cursor-pointer transition-colors active:scale-95',
                 active
-                  ? 'bg-[var(--pill-bg)] text-[var(--pill-fg)] border-[var(--pill-bg)]'
+                  ? 'bg-transparent text-[var(--pill-fg)] border-transparent'
                   : 'bg-[var(--bg-surface-2)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:border-[var(--border-strong)]',
               )}
             >
-              <Icon className="w-6 h-6" />
-              <span className="text-[11px] font-medium leading-tight text-center">
+              <Icon className="w-6 h-6 relative z-10" strokeWidth={1.75} />
+              <span className="relative z-10 text-[11px] font-medium leading-tight text-center">
                 {level.label[lang]}
               </span>
             </button>
           );
         })}
-      </div>
+      </SlidingPillTrack>
 
       <div>
         <label className="text-xs font-medium text-[var(--text-secondary)] block mb-1.5">
@@ -78,23 +101,7 @@ export function MoodPickerModal({
           placeholder={t('moodNotePlaceholder')}
         />
       </div>
-
-      <div className="flex justify-end gap-2 pt-1">
-        <Button variant="ghost" onClick={onClose}>
-          {t('cancel')}
-        </Button>
-        <Button
-          variant="primary"
-          onClick={() => {
-            onSave(habit, selected, note.trim());
-            onClose();
-          }}
-        >
-          <Check className="w-4 h-4" />
-          {t('moodSaveBtn')}
-        </Button>
-      </div>
-    </ModalSheet>
+    </BottomSheet>
   );
 }
 
@@ -134,7 +141,7 @@ export function WeightLogModal({
   };
 
   return (
-    <ModalSheet
+    <BottomSheet
       open={Boolean(habit)}
       onClose={onClose}
       title={habit.name}
@@ -175,11 +182,11 @@ export function WeightLogModal({
             {t('cancel')}
           </Button>
           <Button type="submit" variant="primary">
-            <Check className="w-4 h-4" />
+            <Check className="w-4 h-4" strokeWidth={1.75} />
             {t('weightSaveBtn')}
           </Button>
         </div>
       </form>
-    </ModalSheet>
+    </BottomSheet>
   );
 }

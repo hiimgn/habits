@@ -1,6 +1,24 @@
 import { useMemo, useState } from 'react';
 import { FileText, Send, Trash2 } from 'lucide-react';
-import { Button, Card, Input } from '@/components/ui';
+import {
+  ChipBadge,
+  ChipScroller,
+  EmptyState,
+  IconButton,
+  PageHeader,
+  Section,
+  SlidingPillTrack,
+} from '@/components/app';
+import {
+  Button,
+  Card,
+  Input,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui';
 import { formatDurationVerbose } from '@/lib/date';
 import { displayUnit, useI18n } from '@/lib/i18n';
 import { getMoodLabel } from '@/lib/mood';
@@ -44,19 +62,20 @@ export function JournalView({
 
   return (
     <div className="space-y-4 pb-24 lg:pb-8">
-      <div className="flex items-center justify-between pt-2">
-        <div>
-          <h1 className="text-lg lg:text-xl font-semibold tracking-tight">{t('journalTitle')}</h1>
-          <p className="text-xs text-[var(--text-muted)]">{t('journalSubtitle')}</p>
-        </div>
-        <FileText className="w-5 h-5 text-[var(--text-secondary)]" />
-      </div>
+      <PageHeader
+        title={t('journalTitle')}
+        subtitle={t('journalSubtitle')}
+        actions={
+          <div className="w-9 h-9 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-secondary)]">
+            <FileText className="w-4 h-4" strokeWidth={1.75} />
+          </div>
+        }
+      />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-5 items-start">
         <div className="lg:col-span-4 lg:sticky lg:top-6 space-y-3">
-          {/* Quick Note Composer */}
           {activeHabits.length > 0 ? (
-            <Card className="p-4 space-y-3">
+            <Section contentClassName="space-y-3">
               <form
                 className="space-y-2.5"
                 onSubmit={(e) => {
@@ -68,18 +87,21 @@ export function JournalView({
                 }}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <select
-                    value={selectedComposeHabit}
-                    onChange={(e) => setComposeHabitId(e.target.value)}
-                    className="h-9 flex-1 min-w-0 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-inset)] px-3.5 text-xs font-medium text-[var(--text-primary)] focus:outline-none focus:border-[var(--border-strong)]"
-                  >
-                    {activeHabits.map((h) => (
-                      <option key={h.id} value={h.id}>
-                        {h.name}
-                      </option>
-                    ))}
-                  </select>
-                  <span className="text-xs text-[var(--text-muted)] tabular-nums shrink-0">{todayKey}</span>
+                  <Select value={selectedComposeHabit} onValueChange={setComposeHabitId}>
+                    <SelectTrigger className="flex-1 min-w-0">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {activeHabits.map((h) => (
+                        <SelectItem key={h.id} value={h.id}>
+                          {h.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <span className="text-xs text-[var(--text-muted)] tabular-nums shrink-0">
+                    {todayKey}
+                  </span>
                 </div>
                 <div className="flex items-center gap-2">
                   <Input
@@ -88,51 +110,55 @@ export function JournalView({
                     placeholder={t('journalNotePlaceholder')}
                   />
                   <Button type="submit" variant="primary" size="icon" title={t('saveNote')}>
-                    <Send className="w-4 h-4" />
+                    <Send className="w-4 h-4" strokeWidth={1.75} />
                   </Button>
                 </div>
               </form>
-            </Card>
+            </Section>
           ) : null}
 
-          {/* Habit Filter Pills */}
-          <div className="flex items-center gap-1.5 overflow-x-auto lg:overflow-visible lg:flex-wrap pb-1">
-            <button
-              type="button"
-              onClick={() => setFilterHabitId('all')}
-              className={cn(
-                'px-3.5 py-1.5 rounded-full text-xs font-medium border shrink-0 cursor-pointer transition-colors',
-                filterHabitId === 'all'
-                  ? 'bg-[var(--pill-bg)] text-[var(--pill-fg)] border-[var(--pill-bg)]'
-                  : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)]',
-              )}
+          <ChipScroller wrapOnDesktop>
+            <SlidingPillTrack
+              activeKey={filterHabitId}
+              className="flex items-center gap-1.5 lg:flex-wrap py-0.5"
+              pillClassName="rounded-full bg-[var(--pill-bg)] shadow-2xs"
             >
-              {t('all')}
-            </button>
-            {activeHabits.map((h) => (
               <button
-                key={h.id}
                 type="button"
-                onClick={() => setFilterHabitId(h.id)}
+                data-pill-active={filterHabitId === 'all' ? 'true' : undefined}
+                onClick={() => setFilterHabitId('all')}
                 className={cn(
-                  'px-3.5 py-1.5 rounded-full text-xs font-medium border shrink-0 cursor-pointer transition-colors',
-                  filterHabitId === h.id
-                    ? 'bg-[var(--pill-bg)] text-[var(--pill-fg)] border-[var(--pill-bg)]'
+                  'relative h-8 px-3.5 rounded-full text-xs font-medium border shrink-0 cursor-pointer transition-colors',
+                  filterHabitId === 'all'
+                    ? 'bg-transparent text-[var(--pill-fg)] border-transparent'
                     : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)]',
                 )}
               >
-                {h.name}
+                <span className="relative z-10">{t('all')}</span>
               </button>
-            ))}
-          </div>
+              {activeHabits.map((h) => (
+                <button
+                  key={h.id}
+                  type="button"
+                  data-pill-active={filterHabitId === h.id ? 'true' : undefined}
+                  onClick={() => setFilterHabitId(h.id)}
+                  className={cn(
+                    'relative h-8 px-3.5 rounded-full text-xs font-medium border shrink-0 cursor-pointer transition-colors',
+                    filterHabitId === h.id
+                      ? 'bg-transparent text-[var(--pill-fg)] border-transparent'
+                      : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)]',
+                  )}
+                >
+                  <span className="relative z-10">{h.name}</span>
+                </button>
+              ))}
+            </SlidingPillTrack>
+          </ChipScroller>
         </div>
 
-        {/* Notes Timeline */}
         <div className="lg:col-span-8">
           {noteEntries.length === 0 ? (
-            <Card className="p-8 text-center text-xs text-[var(--text-muted)]">
-              {t('journalEmpty')}
-            </Card>
+            <EmptyState description={t('journalEmpty')} />
           ) : (
             <div className="space-y-2.5">
               {noteEntries.map((entry) => {
@@ -141,26 +167,26 @@ export function JournalView({
                   <Card key={entry.id} className="p-4 flex items-start justify-between gap-3">
                     <div className="min-w-0 space-y-1.5">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="inline-flex items-center rounded-full bg-[var(--pill-bg)] text-[var(--pill-fg)] px-2.5 py-0.5 text-[11px] font-semibold">
+                        <ChipBadge variant="selected" size="xs">
                           {habit?.name || t('journalDeletedHabit')}
-                        </span>
+                        </ChipBadge>
                         <span className="text-[11px] text-[var(--text-muted)] tabular-nums">
                           {entry.dateKey}
                         </span>
                         {entry.kind === 'reset' ? (
-                          <span className="text-[11px] text-[var(--text-secondary)] border border-[var(--border-subtle)] rounded-full px-2 py-0.5">
+                          <ChipBadge variant="default" size="xs" className="font-normal">
                             {t('journalResetBadge', {
                               duration: formatDurationVerbose(entry.value, lang),
                             })}
-                          </span>
+                          </ChipBadge>
                         ) : entry.kind === 'pause' ? (
-                          <span className="text-[11px] text-[var(--text-secondary)] border border-[var(--border-subtle)] rounded-full px-2 py-0.5">
+                          <ChipBadge variant="default" size="xs" className="font-normal">
                             {t('quitPausedEntryBadge')}
-                          </span>
+                          </ChipBadge>
                         ) : entry.kind === 'resume' ? (
-                          <span className="text-[11px] text-[var(--text-secondary)] border border-[var(--border-subtle)] rounded-full px-2 py-0.5">
+                          <ChipBadge variant="default" size="xs" className="font-normal">
                             {t('quitResumedEntryBadge')}
-                          </span>
+                          </ChipBadge>
                         ) : entry.kind === 'measure' && habit ? (
                           <span className="text-[11px] text-[var(--text-secondary)] tabular-nums">
                             {habit.type === 'mood'
@@ -168,9 +194,9 @@ export function JournalView({
                               : `${entry.value} kg`}
                           </span>
                         ) : entry.kind === 'skip' ? (
-                          <span className="text-[11px] text-[var(--text-secondary)] border border-[var(--border-subtle)] rounded-full px-2 py-0.5">
+                          <ChipBadge variant="default" size="xs" className="font-normal">
                             {entry.value >= 1 ? t('skipStatusPreserveBadge') : t('skipStatusFailBadge')}
-                          </span>
+                          </ChipBadge>
                         ) : entry.kind === 'progress' && entry.value > 0 && habit ? (
                           <span className="text-[11px] text-[var(--text-secondary)] tabular-nums">
                             +{entry.value} {displayUnit(habit.unit, lang)}
@@ -183,14 +209,15 @@ export function JournalView({
                         </p>
                       ) : null}
                     </div>
-                    <button
-                      type="button"
+                    <IconButton
+                      variant="ghost"
+                      size="sm"
                       onClick={() => onDeleteEntry(entry.id)}
-                      className="p-2 rounded-full text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)] cursor-pointer shrink-0 transition-colors"
                       title={t('delete')}
+                      aria-label={t('delete')}
                     >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                      <Trash2 className="w-4 h-4" strokeWidth={1.75} />
+                    </IconButton>
                   </Card>
                 );
               })}

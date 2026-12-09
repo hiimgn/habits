@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
 import { Check, Plus } from 'lucide-react';
 import { TaskCard } from '@/components/TaskCard';
-import { Button, Card } from '@/components/ui';
+import { ChipBadge, EmptyState, Section, SlidingPillTrack } from '@/components/app';
+import { Button } from '@/components/ui';
 import {
   formatDateKey,
   formatFullDate,
@@ -62,23 +63,21 @@ export function TaskCalendar({
 
   return (
     <div className="space-y-3">
-      {/* Section Header */}
       {!hideHeader ? (
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-base font-semibold">{t('calendarTitle')}</h2>
+          <h2 className="text-[15px] font-semibold">{t('calendarTitle')}</h2>
           <Button
             variant="secondary"
             size="sm"
             onClick={() => onAddTaskForDate(selectedDateKey)}
           >
-            <Plus className="w-3.5 h-3.5" />
+            <Plus className="w-3.5 h-3.5" strokeWidth={1.75} />
             {t('addTaskPlain')}
           </Button>
         </div>
       ) : null}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-5 items-start">
-        {/* Bordered Full-Month Calendar Grid */}
         <div className="lg:col-span-8 rounded-2xl overflow-hidden border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
           <div className="grid grid-cols-7 border-b border-[var(--border-subtle)] bg-[var(--bg-inset)]">
             {weekdayHeaders.map((hdr) => (
@@ -91,16 +90,24 @@ export function TaskCalendar({
             ))}
           </div>
 
-          <div className="grid grid-cols-7">
+          <SlidingPillTrack
+            activeKey={
+              grid.some((c) => c.inMonth && c.dateKey === selectedDateKey) ? selectedDateKey : null
+            }
+            resetKey={grid[15]?.dateKey}
+            className="grid grid-cols-7"
+            pillClassName="z-10 bg-[var(--text-primary)]/[0.05] ring-1 ring-inset ring-[var(--border-strong)]/70"
+          >
             {grid.map((cell, idx) => {
               const cellTasks = tasksByDate.get(cell.dateKey) || [];
-              const isSelected = cell.dateKey === selectedDateKey;
+              const isSelected = cell.inMonth && cell.dateKey === selectedDateKey;
               const isToday = cell.dateKey === todayKey;
               const isLastRow = idx >= grid.length - 7;
 
               return (
                 <div
                   key={cell.dateKey}
+                  data-pill-active={isSelected ? 'true' : undefined}
                   role="button"
                   tabIndex={0}
                   onClick={() => onSelectDate(cell.dateKey)}
@@ -116,18 +123,18 @@ export function TaskCalendar({
                     !cell.inMonth
                       ? 'bg-[var(--bg-inset)]/60'
                       : isSelected
-                        ? 'bg-[var(--bg-surface-2)] ring-1 ring-inset ring-[var(--border-strong)]/60'
+                        ? 'bg-[var(--bg-surface)]'
                         : 'bg-[var(--bg-surface)] hover:bg-[var(--bg-surface-2)]/50',
                   )}
                 >
                   {isToday ? (
-                    <span className="px-2 py-0.5 rounded-full bg-[var(--pill-bg)] text-[var(--pill-fg)] text-[11px] font-bold tabular-nums leading-none">
+                    <ChipBadge variant="selected" size="xs" className="relative z-20 h-5 px-2 tabular-nums">
                       {cell.dayNumber}
-                    </span>
+                    </ChipBadge>
                   ) : (
                     <span
                       className={cn(
-                        'text-[11px] tabular-nums leading-none py-0.5',
+                        'relative z-20 text-[11px] tabular-nums leading-none py-0.5',
                         cell.inMonth ? 'text-[var(--text-secondary)]' : 'text-[var(--text-muted)]/45',
                       )}
                     >
@@ -135,7 +142,7 @@ export function TaskCalendar({
                     </span>
                   )}
 
-                  <div className="w-full space-y-1 mt-0.5 min-w-0">
+                  <div className="relative z-20 w-full space-y-1 mt-0.5 min-w-0">
                     {cellTasks.slice(0, 3).map(({ task, done, calendarDateKey }) => (
                       <button
                         key={task.id}
@@ -154,7 +161,7 @@ export function TaskCalendar({
                         )}
                       >
                         <span className="truncate">{task.name}</span>
-                        {done ? <Check className="w-2.5 h-2.5 shrink-0 stroke-[2.5]" /> : null}
+                        {done ? <Check className="w-2.5 h-2.5 shrink-0" strokeWidth={2} /> : null}
                       </button>
                     ))}
                     {cellTasks.length > 3 ? (
@@ -166,27 +173,27 @@ export function TaskCalendar({
                 </div>
               );
             })}
-          </div>
+          </SlidingPillTrack>
         </div>
 
-        {/* Selected Date Task Panel */}
-        <Card className="lg:col-span-4 lg:sticky lg:top-6 p-4 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <div className="text-sm font-semibold tracking-tight">
-              {formatFullDate(selectedDateKey, lang)}
-            </div>
+        <Section
+          className="lg:col-span-4 lg:sticky lg:top-6"
+          title={formatFullDate(selectedDateKey, lang)}
+          compactHeader
+          actions={
             <Button
               variant="outline"
               size="sm"
               onClick={() => onAddTaskForDate(selectedDateKey)}
             >
-              <Plus className="w-3.5 h-3.5" />
+              <Plus className="w-3.5 h-3.5" strokeWidth={1.75} />
               {t('addTaskPlain')}
             </Button>
-          </div>
-
+          }
+          contentClassName="space-y-2"
+        >
           {selectedDayTasks.length === 0 ? (
-            <p className="text-xs text-[var(--text-muted)] py-2">{t('noTasksOnDay')}</p>
+            <EmptyState compact description={t('noTasksOnDay')} />
           ) : (
             <div className="space-y-2">
               {selectedDayTasks.map(({ task, done }) => (
@@ -201,7 +208,7 @@ export function TaskCalendar({
               ))}
             </div>
           )}
-        </Card>
+        </Section>
       </div>
     </div>
   );

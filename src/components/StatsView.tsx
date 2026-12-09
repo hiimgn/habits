@@ -12,7 +12,16 @@ import {
 } from 'lucide-react';
 import { MonthlyHabitGrids } from '@/components/MonthlyHabitGrids';
 import { YearlyHeatmapGrid } from '@/components/YearlyHeatmapGrid';
-import { getIntensityBarStyle } from '@/components/ui';
+import {
+  Chip,
+  ChipBadge,
+  EmptyState,
+  IconButton,
+  SegmentedControl,
+  SubPageHeader,
+  getIntensityBarStyle,
+} from '@/components/app';
+import { Button } from '@/components/ui';
 import {
   addDays,
   buildHabitTotalsByDate,
@@ -226,23 +235,35 @@ export function StatsView({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    ctx.fillStyle = '#09090b';
+    const styles = getComputedStyle(document.documentElement);
+    const readVar = (name: string, fallback: string) => styles.getPropertyValue(name).trim() || fallback;
+    const bgApp = readVar('--bg-app', '#09090b');
+    const textPrimary = readVar('--text-primary', '#fafafa');
+    const textSecondary = readVar('--text-secondary', '#a1a1aa');
+    const shades = [
+      readVar('--bar-0', '#27272a'),
+      readVar('--bar-1', '#52525b'),
+      readVar('--bar-2', '#71717a'),
+      readVar('--bar-3', '#a1a1aa'),
+      readVar('--bar-4', '#fafafa'),
+    ];
+
+    ctx.fillStyle = bgApp;
     ctx.fillRect(0, 0, width, height);
-    ctx.fillStyle = '#fafafa';
+    ctx.fillStyle = textPrimary;
     ctx.font = 'bold 24px sans-serif';
     ctx.fillText(`${t('reportTitle')} · ${periodRangeLabel}`, 32, 48);
 
-    ctx.fillStyle = '#a1a1aa';
+    ctx.fillStyle = textSecondary;
     ctx.font = '14px sans-serif';
     ctx.fillText(todayKey, 32, 74);
 
-    const shades = ['#27272a', '#52525b', '#71717a', '#a1a1aa', '#fafafa'];
     const targetDates =
       period === 'week' ? weekDays.map((w) => w.dateKey) : monthDays;
 
     habitData.forEach((item, idx) => {
       const y = 112 + idx * rowH;
-      ctx.fillStyle = '#fafafa';
+      ctx.fillStyle = textPrimary;
       ctx.font = '600 15px sans-serif';
       ctx.fillText(item.habit.name.slice(0, 22), 32, y + 18);
 
@@ -291,86 +312,83 @@ export function StatsView({
   return (
     <div className="space-y-4 pb-24 lg:pb-8">
       {/* Top Header */}
-      <header className="flex items-center justify-between gap-2 pt-2">
-        <div className="flex items-center gap-2.5">
-          <button
-            type="button"
-            onClick={onBack}
-            aria-label={t('back')}
-            className="h-10 w-10 lg:h-9 lg:w-9 rounded-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer shrink-0 transition-colors"
-          >
-            <ChevronLeft className="w-4 h-4" />
-          </button>
-          <h1 className="text-[17px] lg:text-xl font-semibold tracking-tight">{t('reportTitle')}</h1>
-        </div>
-
-        <div className="h-10 w-10 lg:h-9 lg:w-9 rounded-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] flex items-center justify-center shrink-0">
-          <div className="w-6 h-6 rounded-full bg-[var(--pill-bg)] text-[var(--pill-fg)] flex items-center justify-center">
-            <Sprout className="w-3.5 h-3.5" />
+      <SubPageHeader
+        onBack={onBack}
+        backLabel={t('back')}
+        title={t('reportTitle')}
+        className="pb-1"
+        actions={
+          <div className="h-10 w-10 lg:h-9 lg:w-9 rounded-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] flex items-center justify-center shrink-0">
+            <div className="w-6 h-6 rounded-full bg-[var(--pill-bg)] text-[var(--pill-fg)] flex items-center justify-center">
+              <Sprout className="w-3.5 h-3.5" strokeWidth={1.75} />
+            </div>
           </div>
-        </div>
-      </header>
+        }
+      />
 
       {/* Period Switcher + Navigation Toolbar */}
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
-        <div className="grid grid-cols-3 lg:inline-grid lg:grid-cols-3 gap-0.5 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] p-[3px]">
-          {(
-            [
-              { id: 'week', label: t('periodWeek'), icon: Columns3 },
-              { id: 'month', label: t('periodMonth'), icon: LayoutGrid },
-              { id: 'year', label: t('periodYear'), icon: Grid3x3 },
-            ] as const
-          ).map((tab) => {
-            const Icon = tab.icon;
-            const active = period === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setPeriod(tab.id)}
-                className={cn(
-                  'h-[30px] px-2.5 lg:px-4 rounded-full text-[13px] flex items-center justify-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap',
-                  active
-                    ? 'bg-[var(--seg-active-bg)] text-[var(--text-primary)] font-semibold shadow-2xs'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)] font-medium',
-                )}
-              >
-                <Icon className="w-3.5 h-3.5 shrink-0" />
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
-        </div>
+        <SegmentedControl
+          value={period}
+          onValueChange={setPeriod}
+          fullWidth={false}
+          className="grid w-full lg:inline-grid"
+          itemClassName="px-2.5 lg:px-4"
+          options={[
+            {
+              value: 'week',
+              label: t('periodWeek'),
+              icon: <Columns3 className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />,
+            },
+            {
+              value: 'month',
+              label: t('periodMonth'),
+              icon: <LayoutGrid className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />,
+            },
+            {
+              value: 'year',
+              label: t('periodYear'),
+              icon: <Grid3x3 className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />,
+            },
+          ]}
+        />
 
         <div className="flex items-center justify-between lg:justify-end gap-2.5">
-          <div className="h-10 lg:h-9 px-4 rounded-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] flex items-center text-sm font-medium truncate">
+          <ChipBadge
+            variant="default"
+            size="lg"
+            className="h-10 lg:h-9 px-4 bg-[var(--bg-surface)] text-[var(--text-primary)] font-medium truncate"
+          >
             {periodRangeLabel}
-          </div>
+          </ChipBadge>
 
           <div className="inline-flex items-center rounded-full overflow-hidden border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5 gap-0.5 shrink-0">
-            <button
-              type="button"
+            <IconButton
+              variant="ghost"
+              size="sm"
               onClick={() => shiftPeriod(-1)}
               aria-label={t('prevWeek')}
-              className="h-9 lg:h-8 w-9 lg:w-8 rounded-full flex items-center justify-center hover:bg-[var(--bg-surface-2)] cursor-pointer transition-colors"
+              className="h-9 lg:h-8 w-9 lg:w-8"
             >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
+              <ChevronLeft className="w-4 h-4" strokeWidth={1.75} />
+            </IconButton>
+            <Chip
+              variant="selected"
+              size="sm"
               onClick={() => setAnchorDateKey(todayKey)}
-              className="h-9 lg:h-8 px-3.5 rounded-full bg-[var(--pill-bg)] text-[var(--pill-fg)] text-xs font-semibold cursor-pointer hover:opacity-90 transition-opacity"
+              className="h-9 lg:h-8 px-3.5"
             >
               {t('today')}
-            </button>
-            <button
-              type="button"
+            </Chip>
+            <IconButton
+              variant="ghost"
+              size="sm"
               onClick={() => shiftPeriod(1)}
               aria-label={t('nextWeek')}
-              className="h-9 lg:h-8 w-9 lg:w-8 rounded-full flex items-center justify-center hover:bg-[var(--bg-surface-2)] cursor-pointer transition-colors"
+              className="h-9 lg:h-8 w-9 lg:w-8"
             >
-              <ChevronRight className="w-4 h-4" />
-            </button>
+              <ChevronRight className="w-4 h-4" strokeWidth={1.75} />
+            </IconButton>
           </div>
         </div>
       </div>
@@ -379,9 +397,7 @@ export function StatsView({
       {period === 'week' ? (
         <div className="space-y-3">
           {weekGroups.length === 0 ? (
-            <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-8 text-center text-sm text-[var(--text-muted)]">
-              {t('statsNoHabits')}
-            </div>
+            <EmptyState description={t('statsNoHabits')} />
           ) : (
             weekGroups.map((group) => (
               <div key={group.id} className="space-y-1.5">
@@ -412,7 +428,7 @@ export function StatsView({
                         onClick={() => onSelectHabit(item.habit)}
                         className="flex-1 min-w-0 rounded-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-3 py-2 flex items-center gap-1.5 cursor-pointer hover:border-[var(--border-strong)] transition-colors"
                       >
-                        <CircleCheck className="w-3.5 h-3.5 shrink-0 text-[var(--text-secondary)]" />
+                        <CircleCheck className="w-3.5 h-3.5 shrink-0 text-[var(--text-secondary)]" strokeWidth={1.75} />
                         <span className="text-[12px] font-semibold truncate flex-1 text-center">
                           {item.habit.name}
                         </span>
@@ -470,9 +486,7 @@ export function StatsView({
       ) : (
         <div className="space-y-3">
           {yearSummaries.length === 0 ? (
-            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-8 text-center text-sm text-[var(--text-muted)]">
-              {t('statsNoHabits')}
-            </div>
+            <EmptyState description={t('statsNoHabits')} />
           ) : (
             yearSummaries.map(({ item, pct }) => (
               <div key={item.habit.id}>
@@ -482,7 +496,7 @@ export function StatsView({
                   className="w-full rounded-t-xl bg-[var(--bg-surface-2)] border border-b-0 border-[var(--border-subtle)] px-3 py-2 flex items-center justify-between gap-2 cursor-pointer hover:border-[var(--border-strong)] transition-colors"
                 >
                   <div className="flex items-center gap-2 min-w-0">
-                    <CircleCheck className="w-3.5 h-3.5 shrink-0 text-[var(--text-secondary)]" />
+                    <CircleCheck className="w-3.5 h-3.5 shrink-0 text-[var(--text-secondary)]" strokeWidth={1.75} />
                     <span className="text-[12px] font-semibold truncate">
                       {item.habit.name}
                       {isTargetHabit(item.habit) && item.habit.goalType !== 'none'
@@ -538,23 +552,25 @@ export function StatsView({
 
       {/* Bottom Action Row: Lưu ảnh & Chia sẻ báo cáo */}
       <div className="grid grid-cols-2 sm:flex sm:justify-end gap-2.5 pt-2">
-        <button
-          type="button"
+        <Button
+          variant="primary"
+          size="lg"
           onClick={handleSaveImage}
-          className="h-12 sm:h-10 sm:px-5 rounded-full bg-[var(--pill-bg)] text-[var(--pill-fg)] text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer hover:opacity-90 active:scale-[0.99] transition-all"
+          className="h-12 sm:h-10 sm:px-5"
         >
-          <ImageIcon className="w-4 h-4 shrink-0" />
+          <ImageIcon className="w-4 h-4 shrink-0" strokeWidth={1.75} />
           <span>{t('saveImageBtn')}</span>
-        </button>
+        </Button>
 
-        <button
-          type="button"
+        <Button
+          variant="secondary"
+          size="lg"
           onClick={handleShareReport}
-          className="h-12 sm:h-10 sm:px-5 rounded-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-primary)] text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer hover:border-[var(--border-strong)] active:scale-[0.99] transition-all"
+          className="h-12 sm:h-10 sm:px-5 bg-[var(--bg-surface)]"
         >
-          <Share className="w-4 h-4 shrink-0" />
+          <Share className="w-4 h-4 shrink-0" strokeWidth={1.75} />
           <span className="truncate">{t('shareReportBtn')}</span>
-        </button>
+        </Button>
       </div>
     </div>
   );

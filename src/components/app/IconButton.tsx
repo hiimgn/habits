@@ -1,0 +1,76 @@
+import { forwardRef, type ButtonHTMLAttributes } from 'react';
+import { cn } from '@/lib/utils';
+
+export type IconButtonVariant = 'surface' | 'surface-elevated' | 'primary' | 'ghost' | 'outline' | 'contrast';
+export type IconButtonSize = 'xs' | 'sm' | 'md' | 'lg' | 'fab';
+
+export interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  variant?: IconButtonVariant;
+  size?: IconButtonSize;
+  active?: boolean;
+  badgeDot?: boolean;
+}
+
+const VARIANT_CLASSES: Record<IconButtonVariant, string> = {
+  surface:
+    'bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-primary)] hover:border-[var(--border-strong)]',
+  'surface-elevated':
+    'bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] text-[var(--text-primary)] hover:border-[var(--border-strong)]',
+  primary:
+    'bg-[var(--pill-bg)] border border-[var(--pill-bg)] text-[var(--pill-fg)] hover:opacity-90 shadow-xs',
+  ghost:
+    'bg-transparent border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)]',
+  outline:
+    'bg-transparent border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]',
+  contrast:
+    'bg-[var(--contrast-pill-bg)] border border-transparent text-[var(--contrast-pill-fg)] hover:bg-[var(--contrast-pill-bg-hover)]',
+};
+
+const SIZE_CLASSES: Record<IconButtonSize, string> = {
+  xs: 'h-7 w-7',
+  sm: 'h-8 w-8',
+  md: 'h-10 w-10 lg:h-9 lg:w-9',
+  lg: 'h-12 w-12',
+  fab: 'w-[52px] h-[52px] shadow-[0_8px_24px_rgba(0,0,0,0.28)]',
+};
+
+/** Standardized circular icon button. */
+export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(
+  (
+    {
+      variant = 'surface',
+      size = 'md',
+      active = false,
+      badgeDot = false,
+      className,
+      type = 'button',
+      children,
+      ...props
+    },
+    ref,
+  ) => {
+    return (
+      <button
+        ref={ref}
+        type={type}
+        className={cn(
+          'relative inline-flex items-center justify-center rounded-full shrink-0 transition-all active:scale-95 disabled:opacity-35 disabled:pointer-events-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--background)]',
+          VARIANT_CLASSES[variant],
+          active && variant !== 'primary' && 'bg-[var(--pill-bg)] text-[var(--pill-fg)] border-[var(--pill-bg)] hover:opacity-90',
+          SIZE_CLASSES[size],
+          className,
+        )}
+        {...props}
+      >
+        {children}
+        {badgeDot ? (
+          <span
+            aria-hidden="true"
+            className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-[var(--text-secondary)]"
+          />
+        ) : null}
+      </button>
+    );
+  },
+);
+IconButton.displayName = 'IconButton';

@@ -23,7 +23,16 @@ import {
 } from 'lucide-react';
 import { HabitCard } from '@/components/HabitCard';
 import { TaskCard } from '@/components/TaskCard';
-import { Input, ModalSheet } from '@/components/ui';
+import {
+  BottomSheet,
+  Chip,
+  EmptyState,
+  IconButton,
+  PageHeader,
+  SegmentedControl,
+  SlidingPillTrack,
+} from '@/components/app';
+import { Button, Card, Input } from '@/components/ui';
 import {
   addDays,
   buildHabitSkipsByDate,
@@ -349,311 +358,289 @@ export function HabitsView({
   const totalDisplayedCount = displayedTasks.length + dailyList.length + otherList.length;
 
   return (
-    <div className="relative pb-24 lg:pb-10">
-      {/* Desktop Workspace Header (shadcn/ui toolbar) */}
-      <header className="hidden lg:flex items-center justify-between gap-4 pb-4 mb-4 border-b border-[var(--border-subtle)]">
-        <div className="flex items-center gap-4 min-w-0">
-          <div className="min-w-0">
-            <h1 className="text-xl font-semibold tracking-tight leading-none">{t('habits')}</h1>
-            <div className="text-xs text-[var(--text-secondary)] mt-1 tabular-nums">
-              {isTodaySelected
-                ? formatMonthYear(selectedParsed.getFullYear(), selectedParsed.getMonth(), lang)
-                : formatFullDate(selectedDateKey, lang)}
-            </div>
-          </div>
-
-          <div className="h-6 w-px bg-[var(--border-subtle)]" />
-
-          {/* Filter Segmented Tabs */}
-          <div className="inline-flex items-center gap-0.5 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] p-[3px]">
-            {(
-              [
-                { id: 'today', label: t('filterTodayView') },
-                { id: 'tasks', label: t('filterAllTasks') },
-                { id: 'habits', label: t('filterAllHabits') },
-              ] as const
-            ).map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => setHomeFilter(opt.id)}
-                className={cn(
-                  'h-[30px] px-3.5 rounded-full text-[13px] whitespace-nowrap transition-colors cursor-pointer',
-                  homeFilter === opt.id
-                    ? 'bg-[var(--seg-active-bg)] text-[var(--text-primary)] font-semibold shadow-2xs'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)] font-medium',
-                )}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-
-          {/* View Mode Segmented Switcher */}
-          <div className="hidden xl:inline-flex items-center gap-0.5 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] p-[3px]">
-            {(
-              [
-                { id: 'compact', label: t('viewCompact'), icon: Menu },
-                { id: 'weekly', label: t('viewWeekly'), icon: Columns3 },
-                { id: 'monthly', label: t('viewMonthly'), icon: LayoutGrid },
-                { id: 'yearly', label: t('viewYearly'), icon: Grid3x3 },
-              ] as Array<{ id: ViewMode; label: string; icon: typeof Menu }>
-            ).map((opt) => {
-              const Icon = opt.icon;
-              const active = settings.viewMode === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  title={opt.label}
-                  aria-label={opt.label}
-                  onClick={() => onUpdateSettings({ viewMode: opt.id })}
-                  className={cn(
-                    'h-[30px] w-[30px] rounded-full flex items-center justify-center transition-colors cursor-pointer',
-                    active
-                      ? 'bg-[var(--seg-active-bg)] text-[var(--text-primary)] shadow-2xs'
-                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]',
-                  )}
-                >
-                  <Icon className="w-3.5 h-3.5" />
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0">
-          <div className="relative w-48 xl:w-56">
-            <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <Input
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={t('drawerSearchPlaceholder')}
-              className="pl-8 pr-8 h-9 rounded-full text-xs"
-            />
-            {searchQuery ? (
-              <button
-                type="button"
-                aria-label={t('clearSearch')}
-                onClick={() => setSearchQuery('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            ) : null}
-          </div>
-
-          {!isTodaySelected ? (
-            <button
-              type="button"
-              onClick={() => onSelectDateKey(todayKey)}
-              aria-label={t('today')}
-              title={t('today')}
-              className="h-9 w-9 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-primary)] hover:bg-[var(--bg-surface-elevated)] hover:border-[var(--border-strong)]/70 transition-colors cursor-pointer"
-            >
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className="w-4 h-4"
-                aria-hidden="true"
-              >
-                <circle cx="12" cy="12" r="6.5" />
-                <line x1="12" y1="2.5" x2="12" y2="5.5" />
-                <line x1="12" y1="18.5" x2="12" y2="21.5" />
-                <line x1="2.5" y1="12" x2="5.5" y2="12" />
-                <line x1="18.5" y1="12" x2="21.5" y2="12" />
-                <circle cx="12" cy="12" r="3" fill="currentColor" stroke="none" />
-              </svg>
-            </button>
-          ) : null}
-
-          <button
-            type="button"
-            onClick={() => setManageOpen(true)}
-            aria-label={t('drawerManageLists')}
-            title={t('drawerManageLists')}
-            className="h-9 w-9 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-elevated)] transition-colors cursor-pointer"
-          >
-            <Settings className="w-4 h-4" />
-          </button>
-
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => setDesktopCreateOpen((v) => !v)}
-              className="h-9 px-4 rounded-full bg-[var(--pill-bg)] text-[var(--pill-fg)] text-xs font-semibold inline-flex items-center gap-1.5 hover:opacity-90 active:scale-[0.98] transition-all cursor-pointer shadow-xs whitespace-nowrap"
-            >
-              <Plus className="w-4 h-4" />
-              <span>{t('fabOpenMenu')}</span>
-            </button>
-
-            {desktopCreateOpen ? (
-              <>
-                <div
-                  className="fixed inset-0 z-40"
-                  onClick={() => setDesktopCreateOpen(false)}
-                />
-                <div className="absolute right-0 top-11 z-50 w-64 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-2xl p-1.5 space-y-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDesktopCreateOpen(false);
-                      onOpenNewHabit();
-                    }}
-                    className="w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-[var(--bg-surface-2)] transition-colors cursor-pointer"
-                  >
-                    <span className="w-8 h-8 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] flex items-center justify-center shrink-0">
-                      <Sprout className="w-4 h-4" />
-                    </span>
-                    <div className="min-w-0">
-                      <div className="text-xs font-semibold text-[var(--text-primary)]">
-                        {t('speedDialHabit')}
-                      </div>
-                      <div className="text-[11px] text-[var(--text-muted)] truncate">
-                        {t('speedDialHabitDesc')}
-                      </div>
-                    </div>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDesktopCreateOpen(false);
-                      onCreateTask();
-                    }}
-                    className="w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-[var(--bg-surface-2)] transition-colors cursor-pointer"
-                  >
-                    <span className="w-8 h-8 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] flex items-center justify-center shrink-0">
-                      <CircleCheck className="w-4 h-4" />
-                    </span>
-                    <div className="min-w-0">
-                      <div className="text-xs font-semibold text-[var(--text-primary)]">
-                        {t('speedDialTask')}
-                      </div>
-                      <div className="text-[11px] text-[var(--text-muted)] truncate">
-                        {t('speedDialTaskDesc')}
-                      </div>
-                    </div>
-                  </button>
-                </div>
-              </>
-            ) : null}
-          </div>
-        </div>
-      </header>
-
-      {/* Mobile Top Header Bar */}
-      <header className="flex lg:hidden items-center justify-between gap-2 pt-2 pb-3 relative">
-        <div className="inline-flex items-center gap-0.5 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] p-1">
-          <button
-            type="button"
-            onClick={() => setDrawerOpen(true)}
-            aria-label={t('displayOptions')}
-            className={cn(
-              'h-9 w-9 rounded-full flex items-center justify-center transition-colors cursor-pointer',
-              drawerOpen
-                ? 'bg-[var(--pill-bg)] text-[var(--pill-fg)]'
-                : 'text-[var(--text-primary)] hover:bg-[var(--bg-surface)]',
-            )}
-          >
-            <Menu className="w-[19px] h-[19px]" strokeWidth={2} />
-          </button>
-          <button
-            type="button"
-            onClick={onOpenStats}
-            aria-label={t('openStats')}
-            className="h-9 w-9 rounded-full flex items-center justify-center text-[var(--text-primary)] hover:bg-[var(--bg-surface)] transition-colors cursor-pointer"
-          >
-            <BarChart2 className="w-[19px] h-[19px]" strokeWidth={2} />
-          </button>
-        </div>
-
-        {/* Center Title (Month/Year on today, full date when another day is selected) */}
-        <div className="text-center select-none">
-          <h1 className="text-[17px] font-semibold tracking-[-0.01em] leading-tight">
-            {t('habits')}
-          </h1>
-          <div className="text-[12px] font-medium text-[var(--text-secondary)] mt-0.5 tabular-nums">
+    <div className="relative pb-36 lg:pb-10">
+      {/* Unified Header (Main Tab: left-aligned title + controls, zero divider) */}
+      <PageHeader
+        title={t('habits')}
+        subtitle={
+          <span className="tabular-nums">
             {isTodaySelected
               ? formatMonthYear(selectedParsed.getFullYear(), selectedParsed.getMonth(), lang)
               : formatFullDate(selectedDateKey, lang)}
-          </div>
-        </div>
+          </span>
+        }
+        className="mb-3 lg:mb-4"
+        actions={
+          <>
+            {/* Mobile Action Controls */}
+            <div className="flex lg:hidden items-center gap-1.5">
+              <div className="inline-flex items-center gap-0.5 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] p-0.5">
+                <IconButton
+                  variant="ghost"
+                  size="sm"
+                  active={drawerOpen}
+                  onClick={() => setDrawerOpen(true)}
+                  aria-label={t('displayOptions')}
+                >
+                  <Menu className="w-[18px] h-[18px]" strokeWidth={1.75} />
+                </IconButton>
+                <IconButton
+                  variant="ghost"
+                  size="sm"
+                  onClick={onOpenStats}
+                  aria-label={t('openStats')}
+                >
+                  <BarChart2 className="w-[18px] h-[18px]" strokeWidth={1.75} />
+                </IconButton>
+              </div>
 
-        {/* Right Controls: Sync + either My Location (other date) or Timer (today) */}
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={onManualSync}
-            title={syncStatus.message || t('syncNasTooltip')}
-            aria-label={t('syncNasAria')}
-            className="h-11 w-11 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer relative"
-          >
-            <RefreshCw
-              className={cn('w-[19px] h-[19px]', syncStatus.state === 'syncing' && 'animate-spin')}
-              strokeWidth={2}
-            />
-            {syncStatus.state === 'error' ? (
-              <span className="absolute top-2 right-2 w-1.5 h-1.5 rounded-full bg-zinc-400" />
-            ) : null}
-          </button>
-
-          {!isTodaySelected ? (
-            <button
-              type="button"
-              onClick={() => onSelectDateKey(todayKey)}
-              aria-label={t('today')}
-              title={t('today')}
-              className="h-11 w-11 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
-            >
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className="w-[19px] h-[19px]"
-                aria-hidden="true"
+              <IconButton
+                variant="surface-elevated"
+                size="md"
+                onClick={onManualSync}
+                title={syncStatus.message || t('syncNasTooltip')}
+                aria-label={t('syncNasAria')}
+                badgeDot={syncStatus.state === 'error'}
               >
-                <circle cx="12" cy="12" r="6.5" />
-                <line x1="12" y1="2.5" x2="12" y2="5.5" />
-                <line x1="12" y1="18.5" x2="12" y2="21.5" />
-                <line x1="2.5" y1="12" x2="5.5" y2="12" />
-                <line x1="18.5" y1="12" x2="21.5" y2="12" />
-                <circle cx="12" cy="12" r="3" fill="currentColor" stroke="none" />
-              </svg>
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={onOpenTimer}
-              aria-label={t('openTimer')}
-              className="h-11 w-11 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer relative"
-            >
-              <Timer className="w-[19px] h-[19px]" strokeWidth={2} />
-              {isTimerActive ? (
-                <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-[var(--pill-bg)] animate-ping" />
+                <RefreshCw
+                  className={cn('w-[18px] h-[18px]', syncStatus.state === 'syncing' && 'animate-spin')}
+                  strokeWidth={1.75}
+                />
+              </IconButton>
+
+              {!isTodaySelected ? (
+                <IconButton
+                  variant="surface-elevated"
+                  size="md"
+                  onClick={() => onSelectDateKey(todayKey)}
+                  aria-label={t('today')}
+                  title={t('today')}
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.75"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="w-[18px] h-[18px]"
+                    aria-hidden="true"
+                  >
+                    <circle cx="12" cy="12" r="6.5" />
+                    <line x1="12" y1="2.5" x2="12" y2="5.5" />
+                    <line x1="12" y1="18.5" x2="12" y2="21.5" />
+                    <line x1="2.5" y1="12" x2="5.5" y2="12" />
+                    <line x1="18.5" y1="12" x2="21.5" y2="12" />
+                    <circle cx="12" cy="12" r="3" fill="currentColor" stroke="none" />
+                  </svg>
+                </IconButton>
+              ) : (
+                <IconButton
+                  variant="surface-elevated"
+                  size="md"
+                  onClick={onOpenTimer}
+                  aria-label={t('openTimer')}
+                >
+                  <Timer className="w-[18px] h-[18px]" strokeWidth={1.75} />
+                  {isTimerActive ? (
+                    <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[var(--pill-bg)] animate-ping" />
+                  ) : null}
+                </IconButton>
+              )}
+            </div>
+
+            {/* Desktop Action Controls */}
+            <div className="hidden lg:flex items-center gap-2">
+              <div className="relative w-48 xl:w-56">
+                <Search
+                  className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                  strokeWidth={1.75}
+                />
+                <Input
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={t('drawerSearchPlaceholder')}
+                  className="pl-8 pr-8 h-9 text-xs"
+                />
+                {searchQuery ? (
+                  <button
+                    type="button"
+                    aria-label={t('clearSearch')}
+                    onClick={() => setSearchQuery('')}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" strokeWidth={1.75} />
+                  </button>
+                ) : null}
+              </div>
+
+              {!isTodaySelected ? (
+                <IconButton
+                  variant="surface-elevated"
+                  size="md"
+                  onClick={() => onSelectDateKey(todayKey)}
+                  aria-label={t('today')}
+                  title={t('today')}
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.75"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="w-4 h-4"
+                    aria-hidden="true"
+                  >
+                    <circle cx="12" cy="12" r="6.5" />
+                    <line x1="12" y1="2.5" x2="12" y2="5.5" />
+                    <line x1="12" y1="18.5" x2="12" y2="21.5" />
+                    <line x1="2.5" y1="12" x2="5.5" y2="12" />
+                    <line x1="18.5" y1="12" x2="21.5" y2="12" />
+                    <circle cx="12" cy="12" r="3" fill="currentColor" stroke="none" />
+                  </svg>
+                </IconButton>
               ) : null}
-            </button>
-          )}
-        </div>
-      </header>
+
+              <IconButton
+                variant="surface-elevated"
+                size="md"
+                onClick={() => setManageOpen(true)}
+                aria-label={t('drawerManageLists')}
+                title={t('drawerManageLists')}
+              >
+                <Settings className="w-4 h-4" strokeWidth={1.75} />
+              </IconButton>
+
+              <div className="relative">
+                <Button
+                  variant="primary"
+                  size="md"
+                  onClick={() => setDesktopCreateOpen((v) => !v)}
+                >
+                  <Plus className="w-4 h-4" strokeWidth={1.75} />
+                  <span>{t('fabOpenMenu')}</span>
+                </Button>
+
+                {desktopCreateOpen ? (
+                  <>
+                    <div
+                      className="fixed inset-0 z-40"
+                      onClick={() => setDesktopCreateOpen(false)}
+                    />
+                    <Card className="absolute right-0 top-11 z-50 w-64 shadow-2xl p-1.5 space-y-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDesktopCreateOpen(false);
+                          onOpenNewHabit();
+                        }}
+                        className="w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-[var(--bg-surface-2)] transition-colors cursor-pointer"
+                      >
+                        <span className="w-8 h-8 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] flex items-center justify-center shrink-0">
+                          <Sprout className="w-4 h-4" strokeWidth={1.75} />
+                        </span>
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold text-[var(--text-primary)]">
+                            {t('speedDialHabit')}
+                          </div>
+                          <div className="text-[11px] text-[var(--text-muted)] truncate">
+                            {t('speedDialHabitDesc')}
+                          </div>
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDesktopCreateOpen(false);
+                          onCreateTask();
+                        }}
+                        className="w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-[var(--bg-surface-2)] transition-colors cursor-pointer"
+                      >
+                        <span className="w-8 h-8 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] flex items-center justify-center shrink-0">
+                          <CircleCheck className="w-4 h-4" strokeWidth={1.75} />
+                        </span>
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold text-[var(--text-primary)]">
+                            {t('speedDialTask')}
+                          </div>
+                          <div className="text-[11px] text-[var(--text-muted)] truncate">
+                            {t('speedDialTaskDesc')}
+                          </div>
+                        </div>
+                      </button>
+                    </Card>
+                  </>
+                ) : null}
+              </div>
+            </div>
+          </>
+        }
+        below={
+          <div className="hidden lg:flex items-center justify-between gap-3 flex-wrap">
+            <SegmentedControl
+              size="sm"
+              fullWidth={false}
+              value={homeFilter}
+              onValueChange={setHomeFilter}
+              options={[
+                { value: 'today', label: t('filterTodayView') },
+                { value: 'tasks', label: t('filterAllTasks') },
+                { value: 'habits', label: t('filterAllHabits') },
+              ]}
+            />
+
+            <SegmentedControl
+              size="sm"
+              fullWidth={false}
+              value={settings.viewMode}
+              onValueChange={(next) => onUpdateSettings({ viewMode: next })}
+              className="hidden xl:inline-grid"
+              options={
+                [
+                  {
+                    value: 'compact',
+                    icon: <Menu className="w-3.5 h-3.5" strokeWidth={1.75} />,
+                    ariaLabel: t('viewCompact'),
+                    title: t('viewCompact'),
+                  },
+                  {
+                    value: 'weekly',
+                    icon: <Columns3 className="w-3.5 h-3.5" strokeWidth={1.75} />,
+                    ariaLabel: t('viewWeekly'),
+                    title: t('viewWeekly'),
+                  },
+                  {
+                    value: 'monthly',
+                    icon: <LayoutGrid className="w-3.5 h-3.5" strokeWidth={1.75} />,
+                    ariaLabel: t('viewMonthly'),
+                    title: t('viewMonthly'),
+                  },
+                  {
+                    value: 'yearly',
+                    icon: <Grid3x3 className="w-3.5 h-3.5" strokeWidth={1.75} />,
+                    ariaLabel: t('viewYearly'),
+                    title: t('viewYearly'),
+                  },
+                ]
+              }
+            />
+          </div>
+        }
+      />
 
       {/* Swipeable 7-Card Week Date Strip with live sliding track (+ desktop prev/next buttons) */}
       <div className="mb-3 lg:mb-5 flex items-center gap-2">
-        <button
-          type="button"
+        <IconButton
+          variant="surface"
+          size="md"
           onClick={() => onSelectDateKey(prevWeekAnchor)}
           aria-label={t('prevWeek')}
-          className="hidden lg:flex h-9 w-9 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)] transition-colors cursor-pointer shrink-0"
+          className="hidden lg:inline-flex"
         >
-          <ChevronLeft className="w-4 h-4" />
-        </button>
+          <ChevronLeft className="w-4 h-4" strokeWidth={1.75} />
+        </IconButton>
 
         <div
           ref={weekStripRef}
@@ -774,13 +761,20 @@ export function HabitsView({
             { days: weekDays, activeKey: selectedDateKey, interactive: true },
             { days: nextWeekDays, activeKey: nextWeekAnchor, interactive: false },
           ].map((panel, pIdx) => (
-            <div key={pIdx} className="w-full shrink-0 grid grid-cols-7 gap-1.5">
+            <SlidingPillTrack
+              key={pIdx}
+              activeKey={panel.activeKey}
+              resetKey={panel.days[0]?.dateKey}
+              className="w-full shrink-0 grid grid-cols-7 gap-1.5"
+              pillClassName="rounded-xl lg:rounded-lg bg-[var(--bg-surface-elevated)] border border-[var(--border-strong)]"
+            >
               {panel.days.map((day) => {
                 const isSelected = day.dateKey === panel.activeKey;
                 return (
                   <button
                     key={day.dateKey}
                     type="button"
+                    data-pill-active={isSelected ? 'true' : undefined}
                     tabIndex={panel.interactive ? 0 : -1}
                     aria-hidden={!panel.interactive}
                     onClick={() => {
@@ -792,85 +786,76 @@ export function HabitsView({
                       onSelectDateKey(day.dateKey);
                     }}
                     className={cn(
-                      'rounded-xl lg:rounded-lg py-1.5 lg:py-2 flex flex-col items-center justify-center border transition-colors cursor-pointer',
+                      'relative rounded-xl lg:rounded-lg py-1.5 lg:py-2 flex flex-col items-center justify-center border border-[var(--border-subtle)]/60 bg-[var(--bg-surface)] transition-colors cursor-pointer',
                       isSelected
-                        ? 'bg-[var(--bg-surface-elevated)] border-[var(--border-strong)] text-[var(--text-primary)]'
-                        : 'bg-[var(--bg-surface)] border-[var(--border-subtle)]/60 text-[var(--text-secondary)] hover:border-[var(--border-subtle)]',
+                        ? 'text-[var(--text-primary)]'
+                        : 'text-[var(--text-secondary)] hover:border-[var(--border-subtle)]',
                     )}
                   >
-                    <span
-                      className={cn(
-                        'text-[10px] leading-none font-medium',
-                        isSelected ? 'text-[var(--text-primary)]' : 'text-[var(--text-muted)]',
-                      )}
-                    >
-                      {day.shortTop}
-                    </span>
-                    <span className="text-[15px] leading-none font-semibold tabular-nums mt-1">
-                      {day.dayNumber}
+                    <span className="relative z-10 flex flex-col items-center">
+                      <span
+                        className={cn(
+                          'text-[10px] leading-none font-medium transition-colors',
+                          isSelected ? 'text-[var(--text-primary)]' : 'text-[var(--text-muted)]',
+                        )}
+                      >
+                        {day.shortTop}
+                      </span>
+                      <span className="text-[15px] leading-none font-semibold tabular-nums mt-1">
+                        {day.dayNumber}
+                      </span>
                     </span>
                   </button>
                 );
               })}
-            </div>
+            </SlidingPillTrack>
           ))}
         </div>
       </div>
 
-        <button
-          type="button"
+        <IconButton
+          variant="surface"
+          size="md"
           onClick={() => onSelectDateKey(nextWeekAnchor)}
           aria-label={t('nextWeek')}
-          className="hidden lg:flex h-9 w-9 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)] transition-colors cursor-pointer shrink-0"
+          className="hidden lg:inline-flex"
         >
-          <ChevronRight className="w-4 h-4" />
-        </button>
+          <ChevronRight className="w-4 h-4" strokeWidth={1.75} />
+        </IconButton>
       </div>
 
       {/* Active Filter / Search Chip Strip */}
       {hasActiveFilterOrSearch ? (
         <div className="flex items-center gap-2 flex-wrap mb-3">
           {homeFilter !== 'today' ? (
-            <button
-              type="button"
-              onClick={() => setHomeFilter('today')}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[var(--pill-bg)] text-[var(--pill-fg)] px-3.5 py-1 text-xs font-semibold cursor-pointer"
-            >
+            <Chip variant="selected" size="sm" onClick={() => setHomeFilter('today')}>
               <span>
                 {homeFilter === 'tasks' ? t('filterAllTasks') : t('filterAllHabits')}
               </span>
-              <X className="w-3.5 h-3.5" />
-            </button>
+              <X className="w-3.5 h-3.5" strokeWidth={1.75} />
+            </Chip>
           ) : null}
           {activeCustomList ? (
-            <button
-              type="button"
-              onClick={() => setSelectedListId('all')}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[var(--pill-bg)] text-[var(--pill-fg)] px-3.5 py-1 text-xs font-semibold cursor-pointer"
-            >
+            <Chip variant="selected" size="sm" onClick={() => setSelectedListId('all')}>
               <span>{activeCustomList.name}</span>
-              <X className="w-3.5 h-3.5" />
-            </button>
+              <X className="w-3.5 h-3.5" strokeWidth={1.75} />
+            </Chip>
           ) : null}
           {searchQuery.trim() ? (
-            <button
-              type="button"
-              onClick={() => setSearchQuery('')}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] text-[var(--text-primary)] px-3.5 py-1 text-xs font-medium cursor-pointer"
-            >
-              <Search className="w-3 h-3" />
+            <Chip variant="default" size="sm" onClick={() => setSearchQuery('')}>
+              <Search className="w-3 h-3" strokeWidth={1.75} />
               <span>“{searchQuery.trim()}”</span>
-              <X className="w-3.5 h-3.5" />
-            </button>
+              <X className="w-3.5 h-3.5" strokeWidth={1.75} />
+            </Chip>
           ) : null}
         </div>
       ) : null}
 
       {/* Main Card Lists */}
       {searchQuery.trim() && totalDisplayedCount === 0 ? (
-        <div className="rounded-2xl border border-dashed border-[var(--border-subtle)] p-8 text-center text-xs text-[var(--text-muted)]">
-          {t('emptySearchResults', { query: searchQuery.trim() })}
-        </div>
+        <EmptyState
+          description={t('emptySearchResults', { query: searchQuery.trim() })}
+        />
       ) : (
         <div className="space-y-5">
           {/* Tasks Section */}
@@ -904,9 +889,7 @@ export function HabitsView({
 
               {!tasksCollapsed ? (
                 displayedTasks.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-[var(--border-subtle)] p-5 text-center text-xs text-[var(--text-muted)]">
-                    {t('emptyTasksFilter')}
-                  </div>
+                  <EmptyState compact description={t('emptyTasksFilter')} />
                 ) : (
                   <div className="grid grid-cols-1 xl:grid-cols-2 gap-2.5">
                     {displayedTasks.map(({ task, done }) => (
@@ -992,9 +975,7 @@ export function HabitsView({
                   )}
                 >
                   {dailyList.length === 0 ? (
-                    <div className="xl:col-span-2 rounded-xl border border-dashed border-[var(--border-subtle)] p-5 text-center text-xs text-[var(--text-muted)]">
-                      {t('emptyDaily')}
-                    </div>
+                    <EmptyState compact description={t('emptyDaily')} className="xl:col-span-2" />
                   ) : (
                     dailyList.map((item) => (
                       <HabitCard
@@ -1101,7 +1082,7 @@ export function HabitsView({
         <>
           <div
             onClick={() => setDrawerOpen(false)}
-            className="fixed inset-0 z-40 bg-black/60 backdrop-blur-[1px]"
+            className="fixed inset-0 z-40 bg-[var(--backdrop-scrim)] backdrop-blur-[1px]"
           />
           <aside
             aria-label={t('displayOptions')}
@@ -1129,7 +1110,11 @@ export function HabitsView({
                 </div>
 
                 {!listsCollapsed ? (
-                  <div className="space-y-1">
+                  <SlidingPillTrack
+                    activeKey={selectedListId === 'all' ? `filter:${homeFilter}` : `list:${selectedListId}`}
+                    className="space-y-1"
+                    pillClassName="rounded-full bg-[var(--bg-surface-2)]"
+                  >
                     {(
                       [
                         {
@@ -1158,15 +1143,16 @@ export function HabitsView({
                         <button
                           key={opt.id}
                           type="button"
+                          data-pill-active={active ? 'true' : undefined}
                           onClick={() => {
                             setHomeFilter(opt.id);
                             setSelectedListId('all');
                             setDrawerOpen(false);
                           }}
                           className={cn(
-                            'w-full flex items-center justify-between gap-2.5 px-2.5 py-1.5 rounded-full text-sm transition-colors cursor-pointer',
+                            'relative z-10 w-full flex items-center justify-between gap-2.5 px-2.5 py-1.5 rounded-full text-sm transition-colors cursor-pointer',
                             active
-                              ? 'bg-[var(--bg-surface-2)] text-[var(--text-primary)] font-semibold'
+                              ? 'text-[var(--text-primary)] font-semibold'
                               : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-2)]/60 font-medium',
                           )}
                         >
@@ -1191,15 +1177,16 @@ export function HabitsView({
                         <button
                           key={list.id}
                           type="button"
+                          data-pill-active={active ? 'true' : undefined}
                           onClick={() => {
                             setHomeFilter('habits');
                             setSelectedListId(list.id);
                             setDrawerOpen(false);
                           }}
                           className={cn(
-                            'w-full flex items-center justify-between gap-2.5 px-2.5 py-1.5 rounded-full text-sm transition-colors cursor-pointer',
+                            'relative z-10 w-full flex items-center justify-between gap-2.5 px-2.5 py-1.5 rounded-full text-sm transition-colors cursor-pointer',
                             active
-                              ? 'bg-[var(--bg-surface-2)] text-[var(--text-primary)] font-semibold'
+                              ? 'text-[var(--text-primary)] font-semibold'
                               : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-2)]/60 font-medium',
                           )}
                         >
@@ -1215,7 +1202,7 @@ export function HabitsView({
                         </button>
                       );
                     })}
-                  </div>
+                  </SlidingPillTrack>
                 ) : null}
               </div>
 
@@ -1240,7 +1227,11 @@ export function HabitsView({
                 </div>
 
                 {!displayCollapsed ? (
-                  <div className="space-y-1">
+                  <SlidingPillTrack
+                    activeKey={settings.viewMode}
+                    className="space-y-1"
+                    pillClassName="rounded-full bg-[var(--bg-surface-2)]"
+                  >
                     {(
                       [
                         { id: 'compact', label: t('viewCompact'), icon: Menu },
@@ -1255,14 +1246,15 @@ export function HabitsView({
                         <button
                           key={opt.id}
                           type="button"
+                          data-pill-active={active ? 'true' : undefined}
                           onClick={() => {
                             onUpdateSettings({ viewMode: opt.id });
                             setDrawerOpen(false);
                           }}
                           className={cn(
-                            'w-full flex items-center gap-3 px-2.5 py-1.5 rounded-full text-sm transition-colors cursor-pointer',
+                            'relative z-10 w-full flex items-center gap-3 px-2.5 py-1.5 rounded-full text-sm transition-colors cursor-pointer',
                             active
-                              ? 'bg-[var(--bg-surface-2)] text-[var(--text-primary)] font-semibold'
+                              ? 'text-[var(--text-primary)] font-semibold'
                               : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-2)]/60 font-medium',
                           )}
                         >
@@ -1273,7 +1265,7 @@ export function HabitsView({
                         </button>
                       );
                     })}
-                  </div>
+                  </SlidingPillTrack>
                 ) : null}
               </div>
             </div>
@@ -1303,24 +1295,25 @@ export function HabitsView({
                 ) : null}
               </div>
 
-              <button
-                type="button"
+              <Button
+                variant="primary"
+                size="lg"
+                className="w-full text-xs"
                 onClick={() => {
                   setDrawerOpen(false);
                   setManageOpen(true);
                 }}
-                className="w-full h-11 rounded-full bg-[var(--pill-bg)] text-[var(--pill-fg)] text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99] transition-transform"
               >
-                <Settings className="w-4 h-4 shrink-0" />
+                <Settings className="w-4 h-4 shrink-0" strokeWidth={1.75} />
                 <span>{t('drawerManageLists')}</span>
-              </button>
+              </Button>
             </div>
           </aside>
         </>
       ) : null}
 
       {/* Manage Lists / Display Preferences Modal */}
-      <ModalSheet
+      <BottomSheet
         open={manageOpen}
         onClose={() => setManageOpen(false)}
         title={t('drawerManageLists')}
@@ -1331,58 +1324,52 @@ export function HabitsView({
             <div className="text-xs font-semibold text-[var(--text-secondary)] mb-2">
               {t('completedBehaviorLabel')}
             </div>
-            <div className="space-y-1.5">
+            <SlidingPillTrack
+              activeKey={settings.completedBehavior}
+              className="space-y-1.5"
+              pillClassName="rounded-full bg-[var(--pill-bg)] shadow-2xs"
+            >
               {(
                 [
                   { id: 'keep', label: t('behaviorKeep') },
                   { id: 'bottom', label: t('behaviorBottom') },
                   { id: 'hide', label: t('behaviorHide') },
                 ] as Array<{ id: CompletedBehavior; label: string }>
-              ).map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => onUpdateSettings({ completedBehavior: opt.id })}
-                  className={cn(
-                    'w-full text-left px-4 py-2.5 rounded-full text-xs font-medium border cursor-pointer transition-colors',
-                    settings.completedBehavior === opt.id
-                      ? 'bg-[var(--pill-bg)] text-[var(--pill-fg)] border-[var(--pill-bg)] font-semibold'
-                      : 'bg-[var(--bg-surface-2)] text-[var(--text-secondary)] border-[var(--border-subtle)]',
-                  )}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
+              ).map((opt) => {
+                const active = settings.completedBehavior === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    data-pill-active={active ? 'true' : undefined}
+                    onClick={() => onUpdateSettings({ completedBehavior: opt.id })}
+                    className={cn(
+                      'relative w-full text-left px-4 py-2.5 rounded-full text-xs font-medium border cursor-pointer transition-colors',
+                      active
+                        ? 'bg-transparent text-[var(--pill-fg)] border-transparent font-semibold'
+                        : 'bg-[var(--bg-surface-2)] text-[var(--text-secondary)] border-[var(--border-subtle)]',
+                    )}
+                  >
+                    <span className={cn('relative', active && 'z-10')}>{opt.label}</span>
+                  </button>
+                );
+              })}
+            </SlidingPillTrack>
           </div>
 
           <div className="border-t border-[var(--border-subtle)] pt-3">
             <div className="text-xs font-semibold text-[var(--text-secondary)] mb-2">
               {t('themeLabel')}
             </div>
-            <div className="grid grid-cols-3 gap-0.5 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] p-[3px]">
-              {(
-                [
-                  { id: 'oled', label: t('themeOled') },
-                  { id: 'dark', label: t('themeDark') },
-                  { id: 'light', label: t('themeLight') },
-                ] as Array<{ id: ThemeMode; label: string }>
-              ).map((th) => (
-                <button
-                  key={th.id}
-                  type="button"
-                  onClick={() => onUpdateSettings({ theme: th.id })}
-                  className={cn(
-                    'h-[30px] rounded-full text-[13px] cursor-pointer transition-colors',
-                    settings.theme === th.id
-                      ? 'bg-[var(--seg-active-bg)] text-[var(--text-primary)] font-semibold shadow-2xs'
-                      : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)] font-medium',
-                  )}
-                >
-                  {th.label}
-                </button>
-              ))}
-            </div>
+            <SegmentedControl
+              value={settings.theme}
+              onValueChange={(next: ThemeMode) => onUpdateSettings({ theme: next })}
+              options={[
+                { value: 'oled', label: t('themeOled') },
+                { value: 'dark', label: t('themeDark') },
+                { value: 'light', label: t('themeLight') },
+              ]}
+            />
           </div>
 
           <div className="border-t border-[var(--border-subtle)] pt-3 space-y-2.5">
@@ -1406,12 +1393,9 @@ export function HabitsView({
                 placeholder={t('listNamePlaceholder')}
                 className="h-9 text-xs"
               />
-              <button
-                type="submit"
-                className="h-9 px-4 rounded-full bg-[var(--pill-bg)] text-[var(--pill-fg)] text-xs font-semibold shrink-0 cursor-pointer hover:opacity-90"
-              >
+              <Button type="submit" variant="primary" size="md" className="text-xs">
                 {t('createListOption')}
-              </button>
+              </Button>
             </form>
 
             {customLists.length === 0 ? (
@@ -1441,8 +1425,9 @@ export function HabitsView({
                       >
                         {list.name}
                       </button>
-                      <button
-                        type="button"
+                      <IconButton
+                        variant="ghost"
+                        size="xs"
                         aria-label={t('delete')}
                         onClick={() => {
                           if (selectedListId === list.id) setSelectedListId('all');
@@ -1450,10 +1435,9 @@ export function HabitsView({
                             customLists: customLists.filter((item) => item.id !== list.id),
                           });
                         }}
-                        className="w-7 h-7 rounded-full flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface)] cursor-pointer"
                       >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
+                        <X className="w-3.5 h-3.5" strokeWidth={1.75} />
+                      </IconButton>
                     </div>
                   );
                 })}
@@ -1461,16 +1445,16 @@ export function HabitsView({
             )}
           </div>
         </div>
-      </ModalSheet>
+      </BottomSheet>
 
       {/* Speed-dial Dim Overlay & Stacked Task / Habit Cards */}
       {fabOpen ? (
         <>
           <div
             onClick={() => setFabOpen(false)}
-            className="fixed inset-0 z-40 bg-black/60 backdrop-blur-[1px]"
+            className="fixed inset-0 z-40 bg-[var(--backdrop-scrim)] backdrop-blur-[1px]"
           />
-          <div className="fixed z-50 right-3 bottom-[148px] w-[min(392px,calc(100vw-4.5rem))] lg:right-8 lg:bottom-[104px] space-y-3">
+          <div className="fixed z-50 right-3 bottom-[140px] w-[min(392px,calc(100vw-4.5rem))] lg:right-8 lg:bottom-[104px] space-y-3">
             <button
               type="button"
               onClick={() => {
@@ -1482,13 +1466,13 @@ export function HabitsView({
               <div className="flex-1 text-center">
                 <div className="text-[16px] font-semibold inline-flex items-center justify-center gap-2">
                   <span>{t('speedDialTask')}</span>
-                  <CircleCheck className="w-4 h-4" />
+                  <CircleCheck className="w-4 h-4" strokeWidth={1.75} />
                 </div>
                 <div className="text-[14px] text-[var(--text-secondary)] mt-0.5">
                   {t('speedDialTaskDesc')}
                 </div>
               </div>
-              <ChevronRight className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
+              <ChevronRight className="w-4 h-4 text-[var(--text-muted)] shrink-0" strokeWidth={1.75} />
             </button>
 
             <button
@@ -1502,30 +1486,35 @@ export function HabitsView({
               <div className="flex-1 text-center">
                 <div className="text-[16px] font-semibold inline-flex items-center justify-center gap-2">
                   <span>{t('speedDialHabit')}</span>
-                  <Sprout className="w-4 h-4" />
+                  <Sprout className="w-4 h-4" strokeWidth={1.75} />
                 </div>
                 <div className="text-[14px] text-[var(--text-secondary)] mt-0.5">
                   {t('speedDialHabitDesc')}
                 </div>
               </div>
-              <ChevronRight className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
+              <ChevronRight className="w-4 h-4 text-[var(--text-muted)] shrink-0" strokeWidth={1.75} />
             </button>
           </div>
         </>
       ) : null}
 
       {/* Mobile Floating + / X Speed-Dial Action Button (Desktop uses top-right + CTA) */}
-      <button
-        type="button"
+      <IconButton
+        size="fab"
+        variant={fabOpen ? 'surface-elevated' : 'primary'}
         onClick={() => setFabOpen((v) => !v)}
         aria-label={fabOpen ? t('fabCloseMenu') : t('fabOpenMenu')}
         className={cn(
-          'lg:hidden fixed right-4 bottom-20 w-14 h-14 rounded-full bg-[var(--bg-surface-elevated)] border border-[var(--border-strong)]/60 text-[var(--text-primary)] shadow-xl flex items-center justify-center hover:scale-105 active:scale-95 transition-all cursor-pointer',
-          fabOpen ? 'z-50' : 'z-30',
+          'lg:hidden fixed right-4 bottom-[78px]',
+          fabOpen ? 'z-50 border-[var(--border-strong)]/60' : 'z-30',
         )}
       >
-        {fabOpen ? <X className="w-6 h-6" /> : <Plus className="w-6 h-6" />}
-      </button>
+        {fabOpen ? (
+          <X className="w-5 h-5" strokeWidth={1.75} />
+        ) : (
+          <Plus className="w-6 h-6" strokeWidth={2.25} />
+        )}
+      </IconButton>
     </div>
   );
 }

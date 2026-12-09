@@ -21,7 +21,8 @@ import { StatsView } from '@/components/StatsView';
 import { TaskFormModal } from '@/components/TaskFormModal';
 import { TimerDrawer, formatClock, getTimerElapsedMs, getTimerElapsedSeconds } from '@/components/TimerDrawer';
 import { TimerQuickModal } from '@/components/TimerQuickModal';
-import { Button, ModalSheet } from '@/components/ui';
+import { BottomNav, BottomSheet, IconButton, SlidingPillTrack } from '@/components/app';
+import { Button, Textarea } from '@/components/ui';
 import {
   buildMeasureByDate,
   formatDateKey,
@@ -149,10 +150,10 @@ export function App() {
     document.documentElement.setAttribute('data-theme', settings.theme);
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
-      metaTheme.setAttribute(
-        'content',
-        settings.theme === 'light' ? '#ffffff' : settings.theme === 'dark' ? '#09090b' : '#000000',
-      );
+      const bgToken = getComputedStyle(document.documentElement).getPropertyValue('--bg-app').trim();
+      if (bgToken) {
+        metaTheme.setAttribute('content', bgToken);
+      }
     }
   }, [settings.theme]);
 
@@ -160,24 +161,37 @@ export function App() {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      await ensureSeedData();
-      const [allHabits, allEntries, loadedSettings, lastSyncedAt] = await Promise.all([
-        db.habits.toArray(),
-        db.entries.toArray(),
-        loadSettings(),
-        getLastSyncedAt(),
-      ]);
-      if (cancelled) return;
-      setHabits(allHabits);
-      setEntries(allEntries);
-      setSettings(loadedSettings);
-      const effToday = getEffectiveDateKey(new Date(), loadedSettings.dayRolloverHour);
-      setSelectedDateKey(effToday);
-      setTaskDefaultDueKey(effToday);
-      setSyncStatus((prev) => ({ ...prev, lastSyncedAt }));
-      setReady(true);
+      let loadedSettings = DEFAULT_SETTINGS;
+      try {
+        await ensureSeedData();
+        const [allHabits, allEntries, nextSettings, lastSyncedAt] = await Promise.all([
+          db.habits.toArray(),
+          db.entries.toArray(),
+          loadSettings(),
+          getLastSyncedAt(),
+        ]);
+        if (cancelled) return;
+        loadedSettings = nextSettings;
+        setHabits(allHabits);
+        setEntries(allEntries);
+        setSettings(nextSettings);
+        const effToday = getEffectiveDateKey(new Date(), nextSettings.dayRolloverHour);
+        setSelectedDateKey(effToday);
+        setTaskDefaultDueKey(effToday);
+        setSyncStatus((prev) => ({ ...prev, lastSyncedAt }));
+      } catch (err) {
+        console.error('Initial local DB load failed:', err);
+      } finally {
+        if (!cancelled) {
+          setReady(true);
+        }
+      }
 
-      if (loadedSettings.autoSync && getEffectiveServerBaseUrl(loadedSettings.serverUrl) !== null) {
+      if (
+        !cancelled &&
+        loadedSettings.autoSync &&
+        getEffectiveServerBaseUrl(loadedSettings.serverUrl) !== null
+      ) {
         try {
           const res = await syncWithServer(loadedSettings, false);
           if (!cancelled) {
@@ -1197,54 +1211,62 @@ export function App() {
                     </div>
                   </div>
                 </div>
-                <button
-                  type="button"
+                <IconButton
+                  variant="surface"
+                  size="sm"
                   onClick={() => setTimerDrawerOpen(true)}
                   title={t('openTimer')}
                   aria-label={t('openTimer')}
-                  className="h-8 w-8 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer relative shrink-0"
+                  className="text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                 >
-                  <Timer className="w-4 h-4" />
+                  <Timer className="w-4 h-4" strokeWidth={1.75} />
                   {activeTimer?.startedAtMs ? (
                     <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-[var(--pill-bg)] animate-ping" />
                   ) : null}
-                </button>
+                </IconButton>
               </div>
 
-              <nav className="space-y-1">
-                {(
-                  [
-                    { id: 'habits', label: t('navHabits'), icon: CheckSquare },
-                    { id: 'calendar', label: t('navMonthly'), icon: Calendar },
-                    { id: 'stats', label: t('navStats'), icon: BarChart2 },
-                    { id: 'journal', label: t('navJournal'), icon: FileText },
-                    { id: 'settings', label: t('navSettings'), icon: SlidersHorizontal },
-                  ] as const
-                ).map((item) => {
-                  const Icon = item.icon;
-                  const active = activeTab === item.id;
-                  const isCurrent = active && !newHabitOpen && !detailHabit;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => {
-                        setNewHabitOpen(false);
-                        setDetailHabitId(null);
-                        setActiveTab(item.id);
-                      }}
-                      className={cn(
-                        'w-full flex items-center gap-3 px-3.5 py-2 rounded-full text-[13px] transition-colors cursor-pointer whitespace-nowrap',
-                        isCurrent
-                          ? 'bg-[var(--bg-surface-2)] text-[var(--text-primary)] font-semibold border border-[var(--border-subtle)]'
-                          : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)] font-medium border border-transparent',
-                      )}
-                    >
-                      <Icon className="w-4 h-4 shrink-0" />
-                      <span className="truncate">{item.label}</span>
-                    </button>
-                  );
-                })}
+              <nav aria-label="Sidebar">
+                <SlidingPillTrack
+                  activeKey={newHabitOpen || detailHabit ? null : activeTab}
+                  className="space-y-1"
+                  pillClassName="rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)]"
+                >
+                  {(
+                    [
+                      { id: 'habits', label: t('navHabits'), icon: CheckSquare },
+                      { id: 'calendar', label: t('navMonthly'), icon: Calendar },
+                      { id: 'stats', label: t('navStats'), icon: BarChart2 },
+                      { id: 'journal', label: t('navJournal'), icon: FileText },
+                      { id: 'settings', label: t('navSettings'), icon: SlidersHorizontal },
+                    ] as const
+                  ).map((item) => {
+                    const Icon = item.icon;
+                    const active = activeTab === item.id;
+                    const isCurrent = active && !newHabitOpen && !detailHabit;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        data-pill-active={isCurrent ? 'true' : undefined}
+                        onClick={() => {
+                          setNewHabitOpen(false);
+                          setDetailHabitId(null);
+                          setActiveTab(item.id);
+                        }}
+                        className={cn(
+                          'relative z-10 w-full flex items-center gap-3 px-3.5 py-2 rounded-full text-[13px] transition-colors cursor-pointer whitespace-nowrap border border-transparent',
+                          isCurrent
+                            ? 'text-[var(--text-primary)] font-semibold'
+                            : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface)]/70 hover:text-[var(--text-primary)] font-medium',
+                        )}
+                      >
+                        <Icon className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+                        <span className="truncate">{item.label}</span>
+                      </button>
+                    );
+                  })}
+                </SlidingPillTrack>
               </nav>
             </div>
 
@@ -1259,16 +1281,18 @@ export function App() {
                       : t('sidebarOffline')}
                 </span>
               </div>
-              <button
-                type="button"
+              <Button
+                variant="secondary"
+                size="sm"
                 onClick={() => handleManualSync(false)}
-                className="w-full h-8 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-xs font-medium flex items-center justify-center gap-1.5 hover:bg-[var(--bg-surface-elevated)] hover:border-[var(--border-strong)]/70 transition-colors cursor-pointer"
+                className="w-full"
               >
                 <RefreshCw
+                  strokeWidth={1.75}
                   className={cn('w-3.5 h-3.5', syncStatus.state === 'syncing' && 'animate-spin')}
                 />
                 {t('sidebarSyncBtn')}
-              </button>
+              </Button>
             </div>
           </aside>
 
@@ -1542,41 +1566,21 @@ export function App() {
           </main>
           </div>
 
-          {/* Mobile Bottom 4-Icon Navigation Bar */}
-          <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 border-t border-[var(--border-subtle)]/70 bg-[var(--bg-app)]/95 backdrop-blur-md">
-            <div className="max-w-md mx-auto grid grid-cols-4 h-16">
-              {(
-                [
-                  { id: 'habits', label: t('habits'), icon: CheckSquare },
-                  { id: 'journal', label: t('journalTitle'), icon: FileText },
-                  { id: 'calendar', label: t('calendarTitle'), icon: Calendar },
-                  { id: 'settings', label: t('settingsTitle'), icon: SlidersHorizontal },
-                ] as const
-              ).map((item) => {
-                const Icon = item.icon;
-                const active =
-                  activeTab === item.id || (item.id === 'habits' && activeTab === 'stats');
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    aria-label={item.label}
-                    onClick={() => {
-                      setNewHabitOpen(false);
-                      setDetailHabitId(null);
-                      setActiveTab(item.id);
-                    }}
-                    className={cn(
-                      'flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer',
-                      active ? 'text-[var(--text-primary)]' : 'text-[var(--text-muted)]',
-                    )}
-                  >
-                    <Icon className={cn('w-5 h-5', active && 'stroke-[2.4]')} />
-                  </button>
-                );
-              })}
-            </div>
-          </nav>
+          {/* Mobile Floating Bottom Navigation Dock */}
+          <BottomNav
+            items={[
+              { id: 'habits', label: t('navTabHabits'), icon: CheckSquare },
+              { id: 'journal', label: t('navTabJournal'), icon: FileText },
+              { id: 'calendar', label: t('navTabCalendar'), icon: Calendar },
+              { id: 'settings', label: t('navTabSettings'), icon: SlidersHorizontal },
+            ]}
+            activeId={activeTab === 'stats' ? 'habits' : activeTab}
+            onSelect={(id) => {
+              setNewHabitOpen(false);
+              setDetailHabitId(null);
+              setActiveTab(id);
+            }}
+          />
 
           {/* Modals & Drawers */}
           <HabitFormModal
@@ -1604,17 +1608,35 @@ export function App() {
             onDelete={handleDeleteHabit}
           />
 
-          <ModalSheet
+          <BottomSheet
             open={Boolean(journalQuickHabit)}
             onClose={() => setJournalQuickHabitId(null)}
             title={journalQuickHabit ? journalQuickHabit.name : t('journalQuickLogTitle')}
             subtitle={t('journalQuickLogTitle')}
             maxWidthClass="max-w-md"
             hideCloseButton
+            footer={
+              journalQuickHabit ? (
+                <div className="flex gap-2">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="lg"
+                    className="flex-1"
+                    onClick={() => setJournalQuickHabitId(null)}
+                  >
+                    {t('cancel')}
+                  </Button>
+                  <Button type="submit" form="quick-journal-log-form" variant="primary" size="lg" className="flex-1">
+                    {t('saveNote')}
+                  </Button>
+                </div>
+              ) : undefined
+            }
           >
             {journalQuickHabit ? (
               <form
-                className="space-y-3"
+                id="quick-journal-log-form"
                 onSubmit={async (e) => {
                   e.preventDefault();
                   const trimmed = journalQuickNote.trim();
@@ -1624,30 +1646,16 @@ export function App() {
                   setJournalQuickNote('');
                 }}
               >
-                <textarea
+                <Textarea
                   autoFocus
                   rows={4}
                   value={journalQuickNote}
                   onChange={(e) => setJournalQuickNote(e.target.value)}
                   placeholder={t('journalQuickLogPlaceholder')}
-                  className="w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--border-strong)] resize-none"
                 />
-                <div className="flex gap-2 pt-1">
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    className="flex-1"
-                    onClick={() => setJournalQuickHabitId(null)}
-                  >
-                    {t('cancel')}
-                  </Button>
-                  <Button type="submit" variant="primary" className="flex-1">
-                    {t('saveNote')}
-                  </Button>
-                </div>
               </form>
             ) : null}
-          </ModalSheet>
+          </BottomSheet>
 
           <TaskFormModal
             open={taskFormOpen}

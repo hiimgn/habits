@@ -29,13 +29,20 @@ import {
 } from 'lucide-react';
 import { DateTimeWheelPicker } from '@/components/DateTimeWheelPicker';
 import {
-  Button,
+  BottomSheet,
+  ChipBadge,
+  EmptyState,
   HelpBubble,
-  Input,
-  ModalSheet,
+  IconButton,
   QuitOrbitBorder,
+  RadioCard,
+  SegmentedControl,
   SegmentedProgressBorder,
-} from '@/components/ui';
+  SlidingPillTrack,
+  SubPageHeader,
+  WheelPickerFrame,
+} from '@/components/app';
+import { Button, Card, Input } from '@/components/ui';
 import {
   addDays,
   buildHabitSkipsByDate,
@@ -1328,222 +1335,196 @@ export function HabitDetailSheet({
   return (
     <div className="pb-24 lg:pb-10">
       {/* Top Header Bar */}
-      <header className="flex items-center justify-between gap-2 pt-2 pb-3 lg:pb-4 lg:mb-4 lg:border-b lg:border-[var(--border-subtle)] relative">
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label={t('back')}
-          className="h-10 w-10 lg:h-9 lg:w-9 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer shrink-0 transition-colors"
-        >
-          <ChevronLeft className="w-5 h-5 lg:w-4 lg:h-4" />
-        </button>
+      <SubPageHeader
+        title={habit.name}
+        subtitle={habit.description?.trim() || undefined}
+        onBack={onClose}
+        backLabel={t('back')}
+        className="px-0 lg:mb-2 relative"
+        actions={
+          <div className="relative flex items-center rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] p-0.5 shrink-0">
+            {(() => {
+              const currPriority: HabitPriority = habit.priority ?? 'none';
+              const getFlagColorClass = (p: HabitPriority) => {
+                if (p === 'low') return 'text-[var(--priority-low)] fill-[var(--priority-low)]';
+                if (p === 'medium') return 'text-[var(--priority-medium)] fill-[var(--priority-medium)]';
+                if (p === 'high') return 'text-[var(--priority-high)] fill-[var(--priority-high)]';
+                return 'text-[var(--text-primary)]';
+              };
+              const priorityTitle =
+                currPriority === 'low'
+                  ? t('priorityLow')
+                  : currPriority === 'medium'
+                    ? t('priorityMedium')
+                    : currPriority === 'high'
+                      ? t('priorityHigh')
+                      : t('priorityNone');
 
-        <div className="min-w-0 text-center px-2">
-          <h1 className="text-[17px] lg:text-xl font-semibold tracking-[-0.01em] truncate">
-            {habit.name}
-          </h1>
-          {habit.description?.trim() ? (
-            <p className="text-[11px] text-[var(--text-secondary)] truncate mt-0.5">
-              {habit.description.trim()}
-            </p>
-          ) : null}
-        </div>
+              return (
+                <>
+                  <IconButton
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setPriorityMenuOpen((v) => !v);
+                      setMenuOpen(false);
+                      setConfirmDeleteHabit(false);
+                    }}
+                    title={priorityTitle}
+                    aria-label={priorityTitle}
+                    className="h-9 w-9 lg:h-8 lg:w-8 hover:bg-[var(--bg-surface)]"
+                  >
+                    <Flag className={cn('w-4 h-4', getFlagColorClass(currPriority))} strokeWidth={1.75} />
+                  </IconButton>
+                  <IconButton
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setMenuOpen((v) => !v);
+                      setPriorityMenuOpen(false);
+                      setConfirmDeleteHabit(false);
+                    }}
+                    title={t('detailMoreActions')}
+                    aria-label={t('detailMoreActions')}
+                    className="h-9 w-9 lg:h-8 lg:w-8 text-[var(--text-primary)] hover:bg-[var(--bg-surface)]"
+                  >
+                    <MoreHorizontal className="w-4 h-4" strokeWidth={1.75} />
+                  </IconButton>
 
-        <div className="relative flex items-center rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] p-0.5 shrink-0">
-          {(() => {
-            const currPriority: HabitPriority = habit.priority ?? 'none';
-            const getFlagColorClass = (p: HabitPriority) => {
-              if (p === 'low') return 'text-[#9b9a97] fill-[#9b9a97]';
-              if (p === 'medium') return 'text-[#ca9a3e] fill-[#ca9a3e]';
-              if (p === 'high') return 'text-[#e56458] fill-[#e56458]';
-              return 'text-[var(--text-primary)]';
-            };
-            const priorityTitle =
-              currPriority === 'low'
-                ? t('priorityLow')
-                : currPriority === 'medium'
-                  ? t('priorityMedium')
-                  : currPriority === 'high'
-                    ? t('priorityHigh')
-                    : t('priorityNone');
+                  {priorityMenuOpen ? (
+                    <>
+                      <div
+                        className="fixed inset-0 z-40"
+                        onClick={() => setPriorityMenuOpen(false)}
+                      />
+                      <div className="absolute right-0 top-11 z-50 w-36 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] shadow-2xl p-1.5 space-y-1">
+                        {(
+                          [
+                            { id: 'none', label: t('priorityShortNone') },
+                            { id: 'low', label: t('priorityShortLow') },
+                            { id: 'medium', label: t('priorityShortMedium') },
+                            { id: 'high', label: t('priorityShortHigh') },
+                          ] as Array<{ id: HabitPriority; label: string }>
+                        ).map((opt) => {
+                          const selected = currPriority === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => {
+                                onUpdatePriority(habit, opt.id);
+                                setPriorityMenuOpen(false);
+                              }}
+                              className={cn(
+                                'w-full flex items-center justify-between gap-2 px-3 py-2 rounded-full text-xs font-medium cursor-pointer transition-colors',
+                                selected
+                                  ? 'bg-[var(--bg-surface-2)] text-[var(--text-primary)] font-semibold'
+                                  : 'text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)]',
+                              )}
+                            >
+                              <span className="flex items-center gap-2.5">
+                                <Flag className={cn('w-3.5 h-3.5 shrink-0', getFlagColorClass(opt.id))} strokeWidth={1.75} />
+                                <span>{opt.label}</span>
+                              </span>
+                              {selected ? <Check className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} /> : null}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </>
+                  ) : null}
 
-            return (
-              <>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPriorityMenuOpen((v) => !v);
-                    setMenuOpen(false);
-                    setConfirmDeleteHabit(false);
-                  }}
-                  title={priorityTitle}
-                  aria-label={priorityTitle}
-                  className="h-9 w-9 lg:h-8 lg:w-8 rounded-full flex items-center justify-center hover:bg-[var(--bg-surface)] cursor-pointer transition-colors"
-                >
-                  <Flag className={cn('w-4 h-4', getFlagColorClass(currPriority))} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMenuOpen((v) => !v);
-                    setPriorityMenuOpen(false);
-                    setConfirmDeleteHabit(false);
-                  }}
-                  title={t('detailMoreActions')}
-                  aria-label={t('detailMoreActions')}
-                  className="h-9 w-9 lg:h-8 lg:w-8 rounded-full flex items-center justify-center text-[var(--text-primary)] hover:bg-[var(--bg-surface)] cursor-pointer transition-colors"
-                >
-                  <MoreHorizontal className="w-4 h-4" />
-                </button>
-
-                {priorityMenuOpen ? (
-                  <>
-                    <div
-                      className="fixed inset-0 z-40"
-                      onClick={() => setPriorityMenuOpen(false)}
-                    />
-                    <div className="absolute right-0 top-11 z-50 w-36 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] shadow-2xl p-1.5 space-y-1">
-                      {(
-                        [
-                          { id: 'none', label: t('priorityShortNone') },
-                          { id: 'low', label: t('priorityShortLow') },
-                          { id: 'medium', label: t('priorityShortMedium') },
-                          { id: 'high', label: t('priorityShortHigh') },
-                        ] as Array<{ id: HabitPriority; label: string }>
-                      ).map((opt) => {
-                        const selected = currPriority === opt.id;
-                        return (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            onClick={() => {
-                              onUpdatePriority(habit, opt.id);
-                              setPriorityMenuOpen(false);
-                            }}
-                            className={cn(
-                              'w-full flex items-center justify-between gap-2 px-3 py-2 rounded-full text-xs font-medium cursor-pointer transition-colors',
-                              selected
-                                ? 'bg-[var(--bg-surface-2)] text-[var(--text-primary)] font-semibold'
-                                : 'text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)]',
-                            )}
-                          >
-                            <span className="flex items-center gap-2.5">
-                              <Flag className={cn('w-3.5 h-3.5 shrink-0', getFlagColorClass(opt.id))} />
-                              <span>{opt.label}</span>
-                            </span>
-                            {selected ? <Check className="w-3.5 h-3.5 shrink-0" /> : null}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </>
-                ) : null}
-
-                {menuOpen ? (
-                  <>
-                    <div
-                      className="fixed inset-0 z-40"
-                      onClick={() => {
-                        setMenuOpen(false);
-                        setConfirmDeleteHabit(false);
-                      }}
-                    />
-                    <div
-                      className={cn(
-                        'absolute right-0 top-11 z-50 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] shadow-2xl p-1.5 space-y-1',
-                        confirmDeleteHabit ? 'w-52' : 'w-32',
-                      )}
-                    >
-                      <button
-                        type="button"
+                  {menuOpen ? (
+                    <>
+                      <div
+                        className="fixed inset-0 z-40"
                         onClick={() => {
                           setMenuOpen(false);
-                          onEditHabit(habit);
+                          setConfirmDeleteHabit(false);
                         }}
-                        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-full text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)] cursor-pointer"
+                      />
+                      <div
+                        className={cn(
+                          'absolute right-0 top-11 z-50 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] shadow-2xl p-1.5 space-y-1',
+                          confirmDeleteHabit ? 'w-52' : 'w-32',
+                        )}
                       >
-                        <Pencil className="w-3.5 h-3.5 shrink-0" />
-                        <span>{t('editShort')}</span>
-                      </button>
-                      {!confirmDeleteHabit ? (
                         <button
                           type="button"
-                          onClick={() => setConfirmDeleteHabit(true)}
+                          onClick={() => {
+                            setMenuOpen(false);
+                            onEditHabit(habit);
+                          }}
                           className="w-full flex items-center gap-2.5 px-3 py-2 rounded-full text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)] cursor-pointer"
                         >
-                          <Trash2 className="w-3.5 h-3.5 shrink-0" />
-                          <span>{t('delete')}</span>
+                          <Pencil className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+                          <span>{t('editShort')}</span>
                         </button>
-                      ) : (
-                        <div className="p-2.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] space-y-2">
-                          <div className="text-[11px] text-[var(--text-secondary)]">
-                            {t('detailDeleteConfirm', { name: habit.name })}
+                        {!confirmDeleteHabit ? (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteHabit(true)}
+                            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-full text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)] cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+                            <span>{t('delete')}</span>
+                          </button>
+                        ) : (
+                          <div className="p-2.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] space-y-2">
+                            <div className="text-[11px] text-[var(--text-secondary)]">
+                              {t('detailDeleteConfirm', { name: habit.name })}
+                            </div>
+                            <div className="flex gap-1.5">
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                className="flex-1 h-7 text-[11px]"
+                                onClick={() => setConfirmDeleteHabit(false)}
+                              >
+                                {t('cancel')}
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="destructive"
+                                className="flex-1 h-7 text-[11px]"
+                                onClick={() => {
+                                  setMenuOpen(false);
+                                  onDeleteHabit(habit);
+                                  onClose();
+                                }}
+                              >
+                                {t('delete')}
+                              </Button>
+                            </div>
                           </div>
-                          <div className="flex gap-1.5">
-                            <Button
-                              size="sm"
-                              variant="secondary"
-                              className="flex-1 h-7 text-[11px]"
-                              onClick={() => setConfirmDeleteHabit(false)}
-                            >
-                              {t('cancel')}
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="destructive"
-                              className="flex-1 h-7 text-[11px]"
-                              onClick={() => {
-                                setMenuOpen(false);
-                                onDeleteHabit(habit);
-                                onClose();
-                              }}
-                            >
-                              {t('delete')}
-                            </Button>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  </>
-                ) : null}
-              </>
-            );
-          })()}
-        </div>
-      </header>
+                        )}
+                      </div>
+                    </>
+                  ) : null}
+                </>
+              );
+            })()}
+          </div>
+        }
+      />
 
       {/* 3-Tab Segmented Control */}
-      <div className="grid grid-cols-3 lg:inline-grid lg:grid-cols-3 items-center gap-0.5 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] p-[3px] mb-4 lg:mb-6">
-        {(
-          [
-            { id: 'track', label: t('detailTabTrack') },
-            { id: 'stats', label: t('detailTabStats') },
-            { id: 'activity', label: t('detailTabActivity') },
-          ] as Array<{ id: DetailTab; label: string }>
-        ).map((tab) => {
-          const active = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setActiveTab(tab.id)}
-              className={cn(
-                'h-[30px] px-2.5 sm:px-4 rounded-full text-[13px] whitespace-nowrap transition-colors cursor-pointer flex items-center justify-center',
-                active
-                  ? 'bg-[var(--seg-active-bg)] text-[var(--text-primary)] font-semibold shadow-2xs'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)] font-medium',
-              )}
-            >
-              {tab.label}
-            </button>
-          );
-        })}
-      </div>
+      <SegmentedControl
+        value={activeTab}
+        onValueChange={setActiveTab}
+        className="lg:w-auto lg:inline-grid mb-4 lg:mb-6"
+        itemClassName="px-2.5 sm:px-4"
+        options={[
+          { value: 'track', label: t('detailTabTrack') },
+          { value: 'stats', label: t('detailTabStats') },
+          { value: 'activity', label: t('detailTabActivity') },
+        ]}
+      />
 
       {/* TAB 1: TRACK (Theo dõi) */}
       {activeTab === 'track' ? (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-start">
-          <div className="lg:col-span-5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 select-none">
+          <Card className="lg:col-span-5 p-4 select-none">
             {/* Calendar Header: [ Streak ] [ Month Year ] [ Locate Today ] */}
             <div className="flex items-center justify-between gap-2 mb-4">
               <div
@@ -1608,18 +1589,14 @@ export function HabitDetailSheet({
                 {formatFullMonthYear(viewYear, viewMonth0, lang)}
               </div>
 
-              <button
-                type="button"
+              <IconButton
+                variant="surface-elevated"
+                size="sm"
                 disabled={isViewingTodayCalendar}
                 onClick={jumpToToday}
                 aria-label={t('today')}
                 title={t('today')}
-                className={cn(
-                  'h-9 w-9 rounded-full border flex items-center justify-center transition-colors shrink-0',
-                  isViewingTodayCalendar
-                    ? 'bg-[var(--bg-surface-2)] border-[var(--border-subtle)] text-[var(--text-muted)] opacity-40 cursor-not-allowed'
-                    : 'bg-[var(--bg-surface-2)] border-[var(--border-subtle)] text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer',
-                )}
+                className="h-9 w-9 disabled:opacity-40"
               >
                 <svg
                   viewBox="0 0 24 24"
@@ -1638,7 +1615,7 @@ export function HabitDetailSheet({
                   <line x1="18.5" y1="12" x2="21.5" y2="12" />
                   <circle cx="12" cy="12" r="3" fill="currentColor" stroke="none" />
                 </svg>
-              </button>
+              </IconButton>
             </div>
 
             {/* Swipeable 3-Panel Month Calendar */}
@@ -1774,7 +1751,16 @@ export function HabitDetailSheet({
                       ))}
                     </div>
 
-                    <div className="grid grid-cols-7 gap-y-1.5 gap-x-1">
+                    <SlidingPillTrack
+                      activeKey={
+                        panelGrid.some((c) => c.dateKey === selectedDateKey)
+                          ? selectedDateKey
+                          : null
+                      }
+                      resetKey={panelGrid[15]?.dateKey}
+                      className="grid grid-cols-7 gap-y-1.5 gap-x-1"
+                      pillClassName="rounded-full bg-[var(--pill-bg)] ring-2 ring-[var(--border-strong)]/50 ring-offset-2 ring-offset-[var(--bg-surface)]"
+                    >
                       {panelGrid.map((cell) => {
                         const isSelected = cell.dateKey === selectedDateKey;
                         const isToday = cell.dateKey === todayKey;
@@ -1814,17 +1800,18 @@ export function HabitDetailSheet({
                             <button
                               type="button"
                               disabled={tileDisabled}
+                              data-pill-active={isSelected ? 'true' : undefined}
                               onClick={() => {
                                 if (calSwipedRef.current) return;
                                 handleSelectCalendarDate(cell.dateKey, cell.inMonth);
                               }}
                               className={cn(
-                                'relative w-9 h-9 rounded-full flex items-center justify-center text-[13px] tabular-nums transition-all select-none',
+                                'relative w-9 h-9 rounded-full flex items-center justify-center text-[13px] tabular-nums transition-colors select-none',
                                 !cell.inMonth && !isSelected && 'opacity-40',
                                 isFuture && habit.type !== 'quit' && 'opacity-40 cursor-not-allowed',
                                 !tileDisabled && 'cursor-pointer',
                                 isSelected
-                                  ? 'bg-[var(--pill-bg)] text-[var(--pill-fg)] font-semibold ring-2 ring-[var(--border-strong)]/50 ring-offset-2 ring-offset-[var(--bg-surface)]'
+                                  ? 'text-[var(--pill-fg)] font-semibold'
                                   : isToday
                                     ? 'bg-[var(--bg-surface-elevated)] text-[var(--text-primary)] font-semibold hover:opacity-90'
                                     : cell.inMonth
@@ -1851,17 +1838,24 @@ export function HabitDetailSheet({
                                 />
                               ) : null}
 
-                              <span className="relative z-10 leading-none">{cell.dayNumber}</span>
+                              <span
+                                className={cn(
+                                  'relative leading-none',
+                                  isSelected && 'z-10',
+                                )}
+                              >
+                                {cell.dayNumber}
+                              </span>
                             </button>
                           </div>
                         );
                       })}
-                    </div>
+                    </SlidingPillTrack>
                   </div>
                 ))}
               </div>
             </div>
-          </div>
+          </Card>
 
           <div className="lg:col-span-7 space-y-4">
             <div className="lg:rounded-2xl lg:border lg:border-[var(--border-subtle)] lg:bg-[var(--bg-surface)] lg:p-5 space-y-4">
@@ -1869,8 +1863,9 @@ export function HabitDetailSheet({
           {/* Center Hero Control: [ - ]   [ Square Progress Box ]   [ + ] */}
           {targetBased ? (
             <div className="flex items-center justify-center gap-4 sm:gap-6 py-2">
-              <button
-                type="button"
+              <IconButton
+                variant="surface-elevated"
+                size="lg"
                 disabled={currentValue <= 0}
                 onClick={() => {
                   const subtractAmt = Math.min(currentValue, step);
@@ -1879,10 +1874,9 @@ export function HabitDetailSheet({
                   }
                 }}
                 aria-label={t('detailDecreaseAria', { step, unit })}
-                className="w-12 h-12 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-primary)] hover:border-[var(--border-strong)] active:scale-95 transition-all disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
               >
-                <Minus className="w-5 h-5" />
-              </button>
+                <Minus className="w-5 h-5" strokeWidth={1.75} />
+              </IconButton>
 
               <button
                 type="button"
@@ -1949,14 +1943,14 @@ export function HabitDetailSheet({
                 ) : null}
               </button>
 
-              <button
-                type="button"
+              <IconButton
+                variant="primary"
+                size="lg"
                 onClick={() => onAdjustDayProgress(habit, selectedDateKey, step)}
                 aria-label={t('detailIncreaseAria', { step, unit })}
-                className="w-12 h-12 rounded-full bg-[var(--pill-bg)] text-[var(--pill-fg)] flex items-center justify-center hover:opacity-90 active:scale-95 transition-all cursor-pointer"
               >
-                <Plus className="w-5 h-5 stroke-[2.5]" />
-              </button>
+                <Plus className="w-5 h-5" strokeWidth={2.25} />
+              </IconButton>
             </div>
           ) : habit.type === 'quit' ? (
             <div className="space-y-3 py-1">
@@ -2153,58 +2147,52 @@ export function HabitDetailSheet({
           {/* 4-Button Quick Action Row (# Nhập | Bộ hẹn giờ | >> Bỏ qua | Ghi chú) */}
           {targetBased ? (
             <div className="grid grid-cols-12 gap-2">
-              <button
+              <Button
                 type="button"
+                variant="secondary"
                 onClick={openInputModal}
-                className="col-span-4 h-11 lg:h-10 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-xs sm:text-[13px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                className="col-span-4 h-11 lg:h-10 text-xs sm:text-[13px] font-semibold"
               >
-                <Hash className="w-4 h-4 text-[var(--text-secondary)]" />
+                <Hash className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.75} />
                 <span>{t('detailActionInput')}</span>
-              </button>
+              </Button>
 
-              <button
+              <Button
                 type="button"
+                variant="secondary"
                 onClick={() => onOpenTimer(habit)}
-                className="col-span-4 h-11 lg:h-10 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-xs sm:text-[13px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                className="col-span-4 h-11 lg:h-10 text-xs sm:text-[13px] font-semibold"
               >
-                <Timer className="w-4 h-4 text-[var(--text-secondary)]" />
+                <Timer className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.75} />
                 <span className="truncate">{t('detailActionTimer')}</span>
-              </button>
+              </Button>
 
-              <button
+              <Button
                 type="button"
+                variant={selectedDaySkip ? 'primary' : 'secondary'}
                 onClick={openSkipModal}
                 title={t('detailActionSkip')}
                 aria-label={t('detailActionSkip')}
-                className={cn(
-                  'col-span-2 h-11 lg:h-10 rounded-full border flex items-center justify-center cursor-pointer transition-colors',
-                  selectedDaySkip
-                    ? 'bg-[var(--pill-bg)] text-[var(--pill-fg)] border-[var(--pill-bg)]'
-                    : 'bg-[var(--bg-surface-2)] border-[var(--border-subtle)] hover:border-[var(--border-strong)]',
-                )}
+                className="col-span-2 h-11 lg:h-10 px-0"
               >
-                <FastForward className="w-4 h-4" />
-              </button>
+                <FastForward className="w-4 h-4" strokeWidth={1.75} />
+              </Button>
 
-              <button
+              <Button
                 type="button"
+                variant={noteOpen ? 'primary' : 'secondary'}
                 onClick={() => setNoteOpen((v) => !v)}
                 title={t('detailActionNote')}
                 aria-label={t('detailActionNote')}
-                className={cn(
-                  'col-span-2 h-11 lg:h-10 rounded-full border flex items-center justify-center cursor-pointer transition-colors',
-                  noteOpen
-                    ? 'bg-[var(--pill-bg)] text-[var(--pill-fg)] border-[var(--pill-bg)]'
-                    : 'bg-[var(--bg-surface-2)] border-[var(--border-subtle)] hover:border-[var(--border-strong)]',
-                )}
+                className="col-span-2 h-11 lg:h-10 px-0"
               >
-                <SquarePen className="w-4 h-4" />
-              </button>
+                <SquarePen className="w-4 h-4" strokeWidth={1.75} />
+              </Button>
             </div>
           ) : habit.type === 'quit' ? null : (
             <div className="flex justify-center">
               <Button variant="secondary" onClick={() => setNoteOpen((v) => !v)}>
-                <SquarePen className="w-4 h-4" />
+                <SquarePen className="w-4 h-4" strokeWidth={1.75} />
                 {t('detailActionNote')}
               </Button>
             </div>
@@ -2229,7 +2217,7 @@ export function HabitDetailSheet({
                 placeholder={t('addQuickNotePlaceholder')}
               />
               <Button type="submit" variant="primary" size="icon" title={t('saveNote')}>
-                <Send className="w-4 h-4" />
+                <Send className="w-4 h-4" strokeWidth={1.75} />
               </Button>
             </form>
           ) : null}
@@ -2237,9 +2225,7 @@ export function HabitDetailSheet({
 
           {/* Selected Day Entry Cards */}
           {selectedDayEntries.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-surface)]/50 p-4 text-center text-xs text-[var(--text-muted)]">
-              {t('detailNoLogsDay')}
-            </div>
+            <EmptyState compact description={t('detailNoLogsDay')} />
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3 gap-2.5">
               {selectedDayEntries.map((entry) => (
@@ -2298,38 +2284,24 @@ export function HabitDetailSheet({
           {/* Desktop combined Period Controls + Navigator */}
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
             {/* 5 Period Filter Pills (Tất cả | Năm | Tháng | Tuần | Ngày) */}
-            <div className="grid grid-cols-5 lg:inline-grid lg:grid-cols-5 gap-0.5 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] p-[3px]">
-              {(
-                [
-                  { id: 'all', label: t('statsPeriodAll') },
-                  { id: 'year', label: t('statsPeriodYear') },
-                  { id: 'month', label: t('statsPeriodMonth') },
-                  { id: 'week', label: t('statsPeriodWeek') },
-                  { id: 'day', label: t('statsPeriodDay') },
-                ] as Array<{ id: StatsPeriod; label: string }>
-              ).map((p) => {
-                const active = statsPeriod === p.id;
-                return (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => {
-                      setStatsPeriod(p.id);
-                      setStatsAvgUnit(AVG_CYCLE_BY_PERIOD[p.id][0]);
-                      setSelectedBarIdx(null);
-                    }}
-                    className={cn(
-                      'h-[30px] px-1.5 sm:px-3 rounded-full text-[12px] sm:text-[13px] transition-colors cursor-pointer truncate',
-                      active
-                        ? 'bg-[var(--seg-active-bg)] text-[var(--text-primary)] font-semibold shadow-2xs'
-                        : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)] font-medium',
-                    )}
-                  >
-                    {p.label}
-                  </button>
-                );
-              })}
-            </div>
+            <SegmentedControl
+              value={statsPeriod}
+              onValueChange={(p) => {
+                setStatsPeriod(p);
+                setStatsAvgUnit(AVG_CYCLE_BY_PERIOD[p][0]);
+                setSelectedBarIdx(null);
+              }}
+              size="sm"
+              className="lg:w-auto lg:inline-grid"
+              itemClassName="px-1.5 sm:px-3 sm:text-[13px]"
+              options={[
+                { value: 'all', label: t('statsPeriodAll') },
+                { value: 'year', label: t('statsPeriodYear') },
+                { value: 'month', label: t('statsPeriodMonth') },
+                { value: 'week', label: t('statsPeriodWeek') },
+                { value: 'day', label: t('statsPeriodDay') },
+              ]}
+            />
 
             {/* Period Label + < | Hôm nay | > Navigator */}
             <div className="flex items-center justify-between lg:justify-end gap-3">
@@ -2338,32 +2310,36 @@ export function HabitDetailSheet({
               </div>
               {statsPeriod !== 'all' ? (
                 <div className="h-9 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] inline-flex items-center p-1 gap-0.5 shrink-0">
-                  <button
-                    type="button"
+                  <IconButton
+                    variant="ghost"
+                    size="xs"
                     onClick={() => shiftStatsAnchor(-1)}
                     aria-label={t('prevWeek')}
-                    className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-[var(--bg-surface)] cursor-pointer"
+                    className="hover:bg-[var(--bg-surface)]"
                   >
-                    <ChevronLeft className="w-4 h-4" />
-                  </button>
-                  <button
+                    <ChevronLeft className="w-4 h-4" strokeWidth={1.75} />
+                  </IconButton>
+                  <Button
                     type="button"
+                    variant="primary"
+                    size="sm"
                     onClick={() => {
                       setStatsAnchorKey(todayKey);
                       setSelectedBarIdx(null);
                     }}
-                    className="px-3 h-7 rounded-full bg-[var(--pill-bg)] text-[var(--pill-fg)] text-xs font-semibold cursor-pointer"
+                    className="px-3 h-7 text-xs"
                   >
                     {t('today')}
-                  </button>
-                  <button
-                    type="button"
+                  </Button>
+                  <IconButton
+                    variant="ghost"
+                    size="xs"
                     onClick={() => shiftStatsAnchor(1)}
                     aria-label={t('nextWeek')}
-                    className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-[var(--bg-surface)] cursor-pointer"
+                    className="hover:bg-[var(--bg-surface)]"
                   >
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
+                    <ChevronRight className="w-4 h-4" strokeWidth={1.75} />
+                  </IconButton>
                 </div>
               ) : null}
             </div>
@@ -2372,7 +2348,7 @@ export function HabitDetailSheet({
           {/* Chart + 2 KPI Cards Split on Desktop */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 lg:gap-4 items-stretch">
             {/* shadcn Contribution History Bar Chart Card */}
-            <div className="lg:col-span-8 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 flex flex-col justify-between">
+            <Card className="lg:col-span-8 p-4 flex flex-col justify-between">
               <div className="flex items-center justify-between gap-2 mb-2 min-h-[20px]">
                 <span className="text-xs font-medium text-[var(--text-muted)]">
                   {analytics.periodLabel}
@@ -2438,11 +2414,11 @@ export function HabitDetailSheet({
                   ))}
                 </div>
               </div>
-            </div>
+            </Card>
 
             {/* 2 Summary KPI Cards (Tổng {Period} | Trung bình {Period}) */}
             <div className="lg:col-span-4 grid grid-cols-2 lg:grid-cols-1 gap-2.5 lg:gap-3">
-              <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-4 text-center flex flex-col items-center justify-center">
+              <Card className="px-4 py-4 text-center flex flex-col items-center justify-center">
                 <div className="text-xs font-medium text-[var(--text-secondary)]">
                   {analytics.periodTotalLabel}
                 </div>
@@ -2452,7 +2428,7 @@ export function HabitDetailSheet({
                 <div className="text-xs text-[var(--text-muted)] mt-0.5">
                   {analytics.periodTotalSub}
                 </div>
-              </div>
+              </Card>
 
               {!isMeasure && analytics.avgCycle.length > 1 ? (
                 <button
@@ -2462,7 +2438,7 @@ export function HabitDetailSheet({
                     const next = analytics.avgCycle[(idx + 1) % analytics.avgCycle.length];
                     setStatsAvgUnit(next);
                   }}
-                  className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)] active:scale-[0.98] transition-all px-4 py-4 text-center cursor-pointer flex flex-col items-center justify-center"
+                  className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)] active:scale-[0.98] transition-all px-4 py-4 text-center cursor-pointer flex flex-col items-center justify-center shadow-[0_1px_2px_rgba(0,0,0,0.06)]"
                 >
                   <div className="text-xs font-medium text-[var(--text-secondary)]">
                     {analytics.periodAvgLabel}
@@ -2488,7 +2464,7 @@ export function HabitDetailSheet({
                   </div>
                 </button>
               ) : (
-                <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-4 text-center flex flex-col items-center justify-center">
+                <Card className="px-4 py-4 text-center flex flex-col items-center justify-center">
                   <div className="text-xs font-medium text-[var(--text-secondary)]">
                     {analytics.periodAvgLabel}
                   </div>
@@ -2498,7 +2474,7 @@ export function HabitDetailSheet({
                   <div className="text-xs text-[var(--text-muted)] mt-0.5">
                     {analytics.periodAvgSub}
                   </div>
-                </div>
+                </Card>
               )}
             </div>
           </div>
@@ -2518,7 +2494,7 @@ export function HabitDetailSheet({
 
             {/* Longest Streak + View All Streaks */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
-              <div className="lg:col-span-8 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-4 text-center lg:text-left lg:flex lg:items-center lg:justify-between">
+              <Card className="lg:col-span-8 px-4 py-4 text-center lg:text-left lg:flex lg:items-center lg:justify-between">
                 <div>
                   <div className="text-xs font-medium text-[var(--text-secondary)]">
                     {t('statsLongestStreak')}
@@ -2540,27 +2516,29 @@ export function HabitDetailSheet({
                     ? `(${formatDateDMY(analytics.longestRun.startKey)} - ${formatDateDMY(analytics.longestRun.endKey)})`
                     : t('statsNoStreakYet')}
                 </div>
-              </div>
+              </Card>
 
-              <button
+              <Button
                 type="button"
+                variant="primary"
+                size="lg"
                 onClick={() => setAllStreaksOpen(true)}
-                className="lg:col-span-4 w-full h-11 lg:h-auto rounded-full bg-[var(--pill-bg)] text-[var(--pill-fg)] font-semibold text-sm flex items-center justify-center gap-2 hover:opacity-90 active:scale-[0.99] transition-all cursor-pointer px-5"
+                className="lg:col-span-4 w-full h-11 lg:h-auto px-5"
               >
                 {habit.type === 'quit' ? (
-                  <Ban className="w-4 h-4" />
+                  <Ban className="w-4 h-4" strokeWidth={1.75} />
                 ) : (
                   <Flame className="w-4 h-4 fill-current" />
                 )}
                 <span>{t('statsViewAllStreaks')}</span>
-              </button>
+              </Button>
             </div>
 
             <div className="h-px bg-[var(--border-subtle)]" />
 
             {/* 4 Record Cards (4 columns on desktop, stacked on mobile) */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 lg:gap-3">
-              <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-4 text-center">
+              <Card className="px-4 py-4 text-center">
                 <div className="text-xs font-medium text-[var(--text-secondary)]">
                   {t('statsDailyRecord')}
                 </div>
@@ -2585,9 +2563,9 @@ export function HabitDetailSheet({
                     ? t('statsRecordDateLabel', { val: formatDateDMY(analytics.bestDayKey) })
                     : t('statsNoRecordYet')}
                 </div>
-              </div>
+              </Card>
 
-              <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-4 text-center">
+              <Card className="px-4 py-4 text-center">
                 <div className="text-xs font-medium text-[var(--text-secondary)]">
                   {t('statsWeeklyRecord')}
                 </div>
@@ -2610,9 +2588,9 @@ export function HabitDetailSheet({
                       })
                     : t('statsNoRecordYet')}
                 </div>
-              </div>
+              </Card>
 
-              <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-4 text-center">
+              <Card className="px-4 py-4 text-center">
                 <div className="text-xs font-medium text-[var(--text-secondary)]">
                   {t('statsMonthlyRecord')}
                 </div>
@@ -2638,9 +2616,9 @@ export function HabitDetailSheet({
                       })()
                     : t('statsNoRecordYet')}
                 </div>
-              </div>
+              </Card>
 
-              <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-4 text-center">
+              <Card className="px-4 py-4 text-center">
                 <div className="text-xs font-medium text-[var(--text-secondary)]">
                   {t('statsYearlyRecord')}
                 </div>
@@ -2661,12 +2639,12 @@ export function HabitDetailSheet({
                     ? t('statsRecordYearLabel', { val: analytics.bestYearKey })
                     : t('statsNoRecordYet')}
                 </div>
-              </div>
+              </Card>
             </div>
 
             {/* 4 Peak Activity Insight Cards (4 columns on desktop, stacked on mobile) */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 lg:gap-3 pt-1">
-              <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-4 text-center">
+              <Card className="px-4 py-4 text-center">
                 <div className="text-xs font-medium text-[var(--text-secondary)]">
                   {t('statsPeakHourTitle')}
                 </div>
@@ -2683,9 +2661,9 @@ export function HabitDetailSheet({
                       })
                     : t('statsNoRecordYet')}
                 </div>
-              </div>
+              </Card>
 
-              <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-4 text-center">
+              <Card className="px-4 py-4 text-center">
                 <div className="text-xs font-medium text-[var(--text-secondary)]">
                   {t('statsPeakWeekdayTitle')}
                 </div>
@@ -2704,9 +2682,9 @@ export function HabitDetailSheet({
                       })
                     : t('statsNoRecordYet')}
                 </div>
-              </div>
+              </Card>
 
-              <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-4 text-center">
+              <Card className="px-4 py-4 text-center">
                 <div className="text-xs font-medium text-[var(--text-secondary)]">
                   {t('statsPeakMonthWeekTitle')}
                 </div>
@@ -2723,9 +2701,9 @@ export function HabitDetailSheet({
                       })
                     : t('statsNoRecordYet')}
                 </div>
-              </div>
+              </Card>
 
-              <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-4 text-center">
+              <Card className="px-4 py-4 text-center">
                 <div className="text-xs font-medium text-[var(--text-secondary)]">
                   {t('statsPeakYearMonthTitle')}
                 </div>
@@ -2744,7 +2722,7 @@ export function HabitDetailSheet({
                       })
                     : t('statsNoRecordYet')}
                 </div>
-              </div>
+              </Card>
             </div>
           </div>
 
@@ -2755,15 +2733,13 @@ export function HabitDetailSheet({
                 {t('quitHistoryTitle', { count: resetHistory.length })}
               </div>
               {resetHistory.length === 0 ? (
-                <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 text-xs text-[var(--text-muted)]">
-                  {t('quitHistoryEmpty')}
-                </div>
+                <EmptyState compact description={t('quitHistoryEmpty')} />
               ) : (
                 <div className="space-y-1.5">
                   {resetHistory.map((item) => (
-                    <div
+                    <Card
                       key={item.id}
-                      className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 flex items-center justify-between gap-2"
+                      className="rounded-xl px-3 py-2 flex items-center justify-between gap-2 shadow-none"
                     >
                       <div className="min-w-0">
                         <div className="text-xs font-semibold tabular-nums">
@@ -2775,15 +2751,17 @@ export function HabitDetailSheet({
                           {item.dateKey} {item.note ? `· ${item.note}` : ''}
                         </div>
                       </div>
-                      <button
-                        type="button"
+                      <IconButton
+                        variant="ghost"
+                        size="xs"
                         onClick={() => onDeleteEntry(item.id)}
-                        className="p-1.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
                         title={t('deleteRecord')}
+                        aria-label={t('deleteRecord')}
+                        className="text-[var(--text-muted)]"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
+                        <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+                      </IconButton>
+                    </Card>
                   ))}
                 </div>
               )}
@@ -2816,15 +2794,13 @@ export function HabitDetailSheet({
           </form>
 
           {habitEntries.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-[var(--border-subtle)] p-6 text-center text-xs text-[var(--text-muted)]">
-              {t('noActivityYet')}
-            </div>
+            <EmptyState compact description={t('noActivityYet')} />
           ) : (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
               {habitEntries.map((entry) => (
-                <div
+                <Card
                   key={entry.id}
-                  className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs"
+                  className="rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs shadow-none"
                 >
                   <div className="min-w-0 flex-1">
                     <div className="font-semibold flex items-center gap-2 flex-wrap">
@@ -2876,24 +2852,28 @@ export function HabitDetailSheet({
                   </div>
 
                   <div className="flex items-center gap-1 shrink-0">
-                    <button
-                      type="button"
+                    <IconButton
+                      variant="ghost"
+                      size="sm"
                       onClick={() => openEditEntry(entry)}
-                      className="p-2 rounded-full text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)] cursor-pointer transition-colors"
                       title={t('detailEditEntryTitle')}
+                      aria-label={t('detailEditEntryTitle')}
+                      className="text-[var(--text-muted)]"
                     >
-                      <Pencil className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
+                      <Pencil className="w-3.5 h-3.5" strokeWidth={1.75} />
+                    </IconButton>
+                    <IconButton
+                      variant="ghost"
+                      size="sm"
                       onClick={() => onDeleteEntry(entry.id)}
-                      className="p-2 rounded-full text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)] cursor-pointer transition-colors"
                       title={t('delete')}
+                      aria-label={t('delete')}
+                      className="text-[var(--text-muted)]"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                      <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+                    </IconButton>
                   </div>
-                </div>
+                </Card>
               ))}
             </div>
           )}
@@ -2901,105 +2881,77 @@ export function HabitDetailSheet({
       ) : null}
 
       {/* Modal: >> Bỏ qua mục thói quen (Skip Habit Entry) */}
-      <ModalSheet
+      <BottomSheet
         open={skipModalOpen}
         onClose={() => setSkipModalOpen(false)}
         title={t('skipModalTitle')}
         subtitle={formatModalDate(selectedDateKey, lang)}
         maxWidthClass="max-w-md"
         hideCloseButton
+        footer={
+          <div className="grid grid-cols-2 gap-2.5 w-full">
+            <Button
+              type="button"
+              variant="secondary"
+              size="lg"
+              onClick={() => setSkipModalOpen(false)}
+            >
+              <X className="w-4 h-4" strokeWidth={1.75} />
+              <span>{t('cancel')}</span>
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              size="lg"
+              onClick={() => {
+                onSkipDay(habit, selectedDateKey, skipMode, skipNote);
+                setSkipModalOpen(false);
+              }}
+            >
+              <XCircle className="w-4 h-4" strokeWidth={1.75} />
+              <span>{t('skipConfirmBtn')}</span>
+            </Button>
+          </div>
+        }
       >
         <div className="space-y-3">
-          {/* Option 1: Đánh dấu thất bại */}
-          <button
-            type="button"
-            onClick={() => setSkipMode('fail')}
-            className={cn(
-              'w-full flex items-start gap-3.5 rounded-2xl p-3 text-left border transition-colors cursor-pointer',
-              skipMode === 'fail'
-                ? 'bg-[var(--bg-surface-2)] border-[var(--border-strong)]'
-                : 'bg-transparent border-[var(--border-subtle)] hover:bg-[var(--bg-surface-2)]/50',
-            )}
-          >
-            <span
-              className={cn(
-                'mt-0.5 w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0',
-                skipMode === 'fail'
-                  ? 'border-[var(--pill-bg)]'
-                  : 'border-[var(--text-muted)]',
-              )}
-            >
-              {skipMode === 'fail' ? (
-                <span className="w-2.5 h-2.5 rounded-full bg-[var(--pill-bg)]" />
-              ) : null}
-            </span>
-            <div className="min-w-0 flex-1">
-              <div className="text-sm font-semibold text-[var(--text-primary)]">
-                {t('skipFailTitle')}
-              </div>
-              <p className="text-xs text-[var(--text-secondary)] mt-1 leading-relaxed">
-                {t('skipFailDesc')}
-              </p>
-            </div>
-          </button>
-
-          {/* Option 2: Giữ chuỗi liên tiếp của tôi */}
-          <button
-            type="button"
-            onClick={() => setSkipMode('preserve')}
-            className={cn(
-              'w-full flex items-start gap-3.5 rounded-2xl p-3 text-left border transition-colors cursor-pointer',
-              skipMode === 'preserve'
-                ? 'bg-[var(--bg-surface-2)] border-[var(--border-strong)]'
-                : 'bg-transparent border-[var(--border-subtle)] hover:bg-[var(--bg-surface-2)]/50',
-            )}
-          >
-            <span
-              className={cn(
-                'mt-0.5 w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0',
-                skipMode === 'preserve'
-                  ? 'border-[var(--pill-bg)]'
-                  : 'border-[var(--text-muted)]',
-              )}
-            >
-              {skipMode === 'preserve' ? (
-                <span className="w-2.5 h-2.5 rounded-full bg-[var(--pill-bg)]" />
-              ) : null}
-            </span>
-            <div className="min-w-0 flex-1">
-              <div className="text-sm font-semibold text-[var(--text-primary)]">
-                {t('skipPreserveTitle')}
-              </div>
-              <p className="text-xs text-[var(--text-secondary)] mt-1 leading-relaxed">
-                {t('skipPreserveDesc')}
-              </p>
-            </div>
-          </button>
+          <div className="space-y-2.5" role="radiogroup">
+            <RadioCard
+              selected={skipMode === 'fail'}
+              onSelect={() => setSkipMode('fail')}
+              title={t('skipFailTitle')}
+              description={t('skipFailDesc')}
+            />
+            <RadioCard
+              selected={skipMode === 'preserve'}
+              onSelect={() => setSkipMode('preserve')}
+              title={t('skipPreserveTitle')}
+              description={t('skipPreserveDesc')}
+            />
+          </div>
 
           <div className="h-px bg-[var(--border-subtle)]" />
 
           {/* Attach journal note row */}
           <div className="flex items-center gap-2">
-            <button
+            <Button
               type="button"
+              variant="secondary"
               onClick={() => setSkipNoteOpen((v) => !v)}
-              className="flex-1 h-11 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] px-4 text-xs font-medium text-[var(--text-primary)] flex items-center justify-center cursor-pointer"
+              className="flex-1 h-11 text-xs font-medium"
             >
               {t('skipAttachJournalNote')}
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant={skipNoteOpen ? 'primary' : 'secondary'}
+              size="icon"
               onClick={() => setSkipNoteOpen((v) => !v)}
               aria-label={t('skipAttachJournalNote')}
-              className={cn(
-                'w-11 h-11 rounded-full border flex items-center justify-center cursor-pointer transition-colors shrink-0',
-                skipNoteOpen
-                  ? 'bg-[var(--pill-bg)] text-[var(--pill-fg)] border-[var(--pill-bg)]'
-                  : 'bg-[var(--bg-surface-2)] border-[var(--border-subtle)] text-[var(--text-primary)] hover:border-[var(--border-strong)]',
-              )}
+              className="w-11 h-11 shrink-0"
             >
-              <SquarePen className="w-4 h-4" />
-            </button>
+              <SquarePen className="w-4 h-4" strokeWidth={1.75} />
+            </Button>
           </div>
 
           {skipNoteOpen ? (
@@ -3010,44 +2962,18 @@ export function HabitDetailSheet({
               placeholder={t('addQuickNotePlaceholder')}
             />
           ) : null}
-
-          <div className="grid grid-cols-2 gap-2.5 pt-1">
-            <Button
-              type="button"
-              variant="secondary"
-              className="h-11"
-              onClick={() => setSkipModalOpen(false)}
-            >
-              <X className="w-4 h-4" />
-              <span>{t('cancel')}</span>
-            </Button>
-            <Button
-              type="button"
-              variant="primary"
-              className="h-11"
-              onClick={() => {
-                onSkipDay(habit, selectedDateKey, skipMode, skipNote);
-                setSkipModalOpen(false);
-              }}
-            >
-              <XCircle className="w-4 h-4" />
-              <span>{t('skipConfirmBtn')}</span>
-            </Button>
-          </div>
         </div>
-      </ModalSheet>
+      </BottomSheet>
 
       {/* Modal: View All Streaks */}
-      <ModalSheet
+      <BottomSheet
         open={allStreaksOpen}
         onClose={() => setAllStreaksOpen(false)}
         title={t('statsAllStreaksTitle', { count: analytics?.streakRuns.length || 0 })}
         maxWidthClass="max-w-md"
       >
         {!analytics || analytics.streakRuns.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-[var(--border-subtle)] p-6 text-center text-xs text-[var(--text-muted)]">
-            {t('statsNoStreakYet')}
-          </div>
+          <EmptyState compact description={t('statsNoStreakYet')} />
         ) : (
           <div className="space-y-2">
             {[...analytics.streakRuns].reverse().map((run, idx) => (
@@ -3058,7 +2984,7 @@ export function HabitDetailSheet({
                 <div className="min-w-0">
                   <div className="text-sm font-bold tabular-nums flex items-center gap-2">
                     {habit.type === 'quit' ? (
-                      <Ban className="w-4 h-4 shrink-0" />
+                      <Ban className="w-4 h-4 shrink-0" strokeWidth={1.75} />
                     ) : (
                       <Flame className="w-4 h-4 fill-current shrink-0" />
                     )}
@@ -3066,9 +2992,9 @@ export function HabitDetailSheet({
                       {run.length} {t('daysUnit')}
                     </span>
                     {run.isCurrent ? (
-                      <span className="text-[10px] font-semibold px-2.5 py-0.5 rounded-full bg-[var(--pill-bg)] text-[var(--pill-fg)]">
+                      <ChipBadge variant="selected" size="xs">
                         {t('statsActiveStreakBadge')}
-                      </span>
+                      </ChipBadge>
                     ) : null}
                   </div>
                   <div className="text-xs text-[var(--text-muted)] tabular-nums mt-0.5">
@@ -3079,10 +3005,10 @@ export function HabitDetailSheet({
             ))}
           </div>
         )}
-      </ModalSheet>
+      </BottomSheet>
 
       {/* Modal: # Nhập (Set Day Total or Add Amount) */}
-      <ModalSheet
+      <BottomSheet
         open={inputModalOpen}
         onClose={() => setInputModalOpen(false)}
         title={t('detailSetTotalTitle', { date: formatFullDate(selectedDateKey, lang) })}
@@ -3101,12 +3027,34 @@ export function HabitDetailSheet({
         }
         maxWidthClass="max-w-md"
         hideCloseButton
+        footer={
+          <div className="flex gap-2 w-full">
+            <Button
+              type="button"
+              variant="secondary"
+              size="lg"
+              className="flex-1"
+              onClick={() => setInputModalOpen(false)}
+            >
+              {t('cancel')}
+            </Button>
+            <Button
+              type="submit"
+              form="habit-input-form"
+              variant="primary"
+              size="lg"
+              className="flex-1"
+            >
+              {t('detailApplyBtn')}
+            </Button>
+          </div>
+        }
       >
-        <div className="grid grid-cols-2 gap-0.5 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] p-[3px]">
-          <button
-            type="button"
-            onClick={() => {
-              setInputMode('set');
+        <SegmentedControl
+          value={inputMode}
+          onValueChange={(next) => {
+            setInputMode(next);
+            if (next === 'set') {
               if (isHoursHabit) {
                 const split = splitHoursAndMinutes(currentValue);
                 setInputAmount(String(split.hours));
@@ -3114,40 +3062,22 @@ export function HabitDetailSheet({
               } else {
                 setInputAmount(String(currentValue));
               }
-            }}
-            className={cn(
-              'h-[30px] rounded-full text-[13px] cursor-pointer transition-colors',
-              inputMode === 'set'
-                ? 'bg-[var(--seg-active-bg)] text-[var(--text-primary)] font-semibold shadow-2xs'
-                : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)] font-medium',
-            )}
-          >
-            {t('detailSetTotalMode')}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setInputMode('add');
-              if (isHoursHabit) {
-                const split = splitHoursAndMinutes(step);
-                setInputAmount(String(split.hours));
-                setInputMins(String(split.minutes));
-              } else {
-                setInputAmount(String(step));
-              }
-            }}
-            className={cn(
-              'h-[30px] rounded-full text-[13px] cursor-pointer transition-colors',
-              inputMode === 'add'
-                ? 'bg-[var(--seg-active-bg)] text-[var(--text-primary)] font-semibold shadow-2xs'
-                : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)] font-medium',
-            )}
-          >
-            {t('detailAddAmountMode')}
-          </button>
-        </div>
+            } else if (isHoursHabit) {
+              const split = splitHoursAndMinutes(step);
+              setInputAmount(String(split.hours));
+              setInputMins(String(split.minutes));
+            } else {
+              setInputAmount(String(step));
+            }
+          }}
+          options={[
+            { value: 'set', label: t('detailSetTotalMode') },
+            { value: 'add', label: t('detailAddAmountMode') },
+          ]}
+        />
 
         <form
+          id="habit-input-form"
           className="space-y-3"
           onSubmit={(e) => {
             e.preventDefault();
@@ -3222,34 +3152,59 @@ export function HabitDetailSheet({
               placeholder={t('quickNotePlaceholder')}
             />
           </div>
-
-          <div className="flex gap-2 pt-1">
-            <Button
-              type="button"
-              variant="secondary"
-              className="flex-1"
-              onClick={() => setInputModalOpen(false)}
-            >
-              {t('cancel')}
-            </Button>
-            <Button type="submit" variant="primary" className="flex-1">
-              {t('detailApplyBtn')}
-            </Button>
-          </div>
         </form>
-      </ModalSheet>
+      </BottomSheet>
 
       {/* Modal: Edit / Delete a Single Entry Card */}
-      <ModalSheet
+      <BottomSheet
         open={Boolean(editingEntry)}
         onClose={() => setEditingEntry(null)}
         title={t('detailEditEntryTitle')}
         subtitle={editingEntry ? formatEntryDateTime(editingEntry) : ''}
         maxWidthClass="max-w-md"
         hideCloseButton
+        footer={
+          editingEntry ? (
+            <div className="flex items-center gap-2 w-full">
+              <Button
+                type="button"
+                variant="destructive"
+                size="icon"
+                className="h-11 w-11"
+                title={t('delete')}
+                aria-label={t('delete')}
+                onClick={() => {
+                  onDeleteEntry(editingEntry.id);
+                  setEditingEntry(null);
+                }}
+              >
+                <Trash2 className="w-4 h-4" strokeWidth={1.75} />
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                size="lg"
+                className="flex-1"
+                onClick={() => setEditingEntry(null)}
+              >
+                {t('cancel')}
+              </Button>
+              <Button
+                type="submit"
+                form="edit-entry-form"
+                variant="primary"
+                size="lg"
+                className="flex-1"
+              >
+                {t('save')}
+              </Button>
+            </div>
+          ) : undefined
+        }
       >
         {editingEntry ? (
           <form
+            id="edit-entry-form"
             className="space-y-3"
             onSubmit={(e) => {
               e.preventDefault();
@@ -3337,237 +3292,79 @@ export function HabitDetailSheet({
                 placeholder={t('quickNotePlaceholder')}
               />
             </div>
-
-            <div className="flex items-center gap-2 pt-1">
-              <Button
-                type="button"
-                variant="destructive"
-                size="icon"
-                title={t('delete')}
-                onClick={() => {
-                  onDeleteEntry(editingEntry.id);
-                  setEditingEntry(null);
-                }}
-              >
-                <Trash2 className="w-4 h-4" />
-              </Button>
-              <Button
-                type="button"
-                variant="secondary"
-                className="flex-1"
-                onClick={() => setEditingEntry(null)}
-              >
-                {t('cancel')}
-              </Button>
-              <Button type="submit" variant="primary" className="flex-1">
-                {t('save')}
-              </Button>
-            </div>
           </form>
         ) : null}
-      </ModalSheet>
+      </BottomSheet>
 
       {/* Modal: Mục hoạt động mới (Quit Reset / Pause / Resume) */}
-      <ModalSheet
-        open={quitActionModalOpen}
-        onClose={() => setQuitActionModalOpen(false)}
-        title={t('quitNewActivityTitle')}
-        maxWidthClass="max-w-md"
-        hideCloseButton
-      >
-        <div className="space-y-3">
-          {quitActionError ? (
-            <div className="rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface-2)] px-3.5 py-2.5 flex items-center gap-2 text-xs font-medium text-[var(--text-primary)]">
-              <AlertCircle className="w-4 h-4 shrink-0 text-[var(--text-primary)]" />
-              <span>{quitActionError}</span>
-            </div>
-          ) : null}
+      {(() => {
+        const selectedActionDt = parseDateKey(quitActionDateKey);
+        selectedActionDt.setHours(quitActionHour, quitActionMinute, 0, 0);
+        const isFutureResumeSelection =
+          quitActionMode === 'resume' && selectedActionDt.getTime() > nowMs;
+        const showResumeNow =
+          quitActionMode === 'resume' && (hasScheduledResume || isFutureResumeSelection);
 
-          <button
-            type="button"
-            onClick={() => {
-              setQuitActionMode('reset');
-              setQuitActionError(null);
-            }}
-            className={cn(
-              'w-full flex items-start gap-3 rounded-2xl p-3 text-left border transition-colors cursor-pointer',
-              quitActionMode === 'reset'
-                ? 'bg-[var(--bg-surface-2)] border-[var(--border-strong)]'
-                : 'bg-transparent border-[var(--border-subtle)] hover:bg-[var(--bg-surface-2)]/50',
-            )}
-          >
-            <span
-              className={cn(
-                'mt-0.5 w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0',
-                quitActionMode === 'reset'
-                  ? 'border-[var(--pill-bg)]'
-                  : 'border-[var(--text-muted)]',
-              )}
-            >
-              {quitActionMode === 'reset' ? (
-                <span className="w-2 h-2 rounded-full bg-[var(--pill-bg)]" />
-              ) : null}
-            </span>
-            <div className="min-w-0 flex-1">
-              <div className="text-sm font-semibold text-[var(--text-primary)]">
-                {t('quitResetStartTitle')}
-              </div>
-              <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-                {t('quitResetStartDesc')}
-              </p>
-            </div>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setQuitActionMode(isQuitPaused ? 'resume' : 'pause');
-              setQuitActionError(null);
-            }}
-            className={cn(
-              'w-full flex items-start gap-3 rounded-2xl p-3 text-left border transition-colors cursor-pointer',
-              quitActionMode === 'pause' || quitActionMode === 'resume'
-                ? 'bg-[var(--bg-surface-2)] border-[var(--border-strong)]'
-                : 'bg-transparent border-[var(--border-subtle)] hover:bg-[var(--bg-surface-2)]/50',
-            )}
-          >
-            <span
-              className={cn(
-                'mt-0.5 w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0',
-                quitActionMode === 'pause' || quitActionMode === 'resume'
-                  ? 'border-[var(--pill-bg)]'
-                  : 'border-[var(--text-muted)]',
-              )}
-            >
-              {quitActionMode === 'pause' || quitActionMode === 'resume' ? (
-                <span className="w-2 h-2 rounded-full bg-[var(--pill-bg)]" />
-              ) : null}
-            </span>
-            <div className="min-w-0 flex-1">
-              <div className="text-sm font-semibold text-[var(--text-primary)]">
-                {isQuitPaused ? t('quitResumeTrackingTitle') : t('quitPauseTrackingTitle')}
-              </div>
-              <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-                {isQuitPaused ? t('quitResumeTrackingDesc') : t('quitPauseTrackingDesc')}
-              </p>
-            </div>
-          </button>
-
-          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-inset)] px-2 py-2">
-            <DateTimeWheelPicker
-              dateKey={quitActionDateKey}
-              todayKey={todayKey}
-              includeTime={true}
-              hour={quitActionHour}
-              minute={quitActionMinute}
-              visibleRows={5}
-              showWeekday={true}
-              futureDays={quitActionMode === 'resume' ? 90 : 7}
-              onChangeDateKey={(dk) => {
-                setQuitActionDateKey(dk);
-                setQuitActionError(null);
-              }}
-              onChangeHour={(h) => {
-                setQuitActionHour(h);
-                setQuitActionError(null);
-              }}
-              onChangeMinute={(m) => {
-                setQuitActionMinute(m);
-                setQuitActionError(null);
-              }}
-            />
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setQuitActionNoteOpen((v) => !v)}
-              className="flex-1 h-11 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] px-4 text-xs font-medium text-[var(--text-primary)] flex items-center justify-center cursor-pointer"
-            >
-              {t('skipAttachJournalNote')}
-            </button>
-            <button
-              type="button"
-              onClick={() => setQuitActionNoteOpen((v) => !v)}
-              aria-label={t('skipAttachJournalNote')}
-              className={cn(
-                'w-11 h-11 rounded-full border flex items-center justify-center cursor-pointer transition-colors shrink-0',
-                quitActionNoteOpen
-                  ? 'bg-[var(--pill-bg)] text-[var(--pill-fg)] border-[var(--pill-bg)]'
-                  : 'bg-[var(--bg-surface-2)] border-[var(--border-subtle)] text-[var(--text-primary)] hover:border-[var(--border-strong)]',
-              )}
-            >
-              <SquarePen className="w-4 h-4" />
-            </button>
-          </div>
-
-          {quitActionNoteOpen ? (
-            <Input
-              autoFocus
-              value={quitActionNote}
-              onChange={(e) => setQuitActionNote(e.target.value)}
-              placeholder={t('addQuickNotePlaceholder')}
-            />
-          ) : null}
-
-          {(() => {
-            const selectedActionDt = parseDateKey(quitActionDateKey);
-            selectedActionDt.setHours(quitActionHour, quitActionMinute, 0, 0);
-            const isFutureResumeSelection =
-              quitActionMode === 'resume' && selectedActionDt.getTime() > nowMs;
-            const showResumeNow =
-              quitActionMode === 'resume' && (hasScheduledResume || isFutureResumeSelection);
-
-            return (
-              <>
+        return (
+          <BottomSheet
+            open={quitActionModalOpen}
+            onClose={() => setQuitActionModalOpen(false)}
+            title={t('quitNewActivityTitle')}
+            maxWidthClass="max-w-md"
+            hideCloseButton
+            footer={
+              <div className="space-y-2.5 w-full">
                 {showResumeNow ? (
-                  <div
-                    className={cn(
-                      'gap-2.5',
-                      hasScheduledResume ? 'grid grid-cols-2' : 'flex',
-                    )}
-                  >
-                    {hasScheduledResume ? (
-                      <button
-                        type="button"
-                        onClick={() => {
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={() => {
+                        if (hasScheduledResume) {
                           onCancelScheduledQuitResume(habit);
                           setQuitActionModalOpen(false);
-                        }}
-                        className="h-10 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] hover:bg-[var(--bg-surface-elevated)] hover:border-[var(--border-strong)] px-3 text-xs font-semibold text-[var(--text-primary)] flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-                      >
-                        <X className="w-3.5 h-3.5 shrink-0" />
-                        <span className="truncate">{t('quitCancelScheduleBtn')}</span>
-                      </button>
-                    ) : null}
-                    <button
+                        } else {
+                          const nowDt = new Date();
+                          setQuitActionDateKey(formatDateKey(nowDt));
+                          setQuitActionHour(nowDt.getHours());
+                          setQuitActionMinute(nowDt.getMinutes());
+                          setQuitActionError(null);
+                        }
+                      }}
+                      className="h-10 text-xs font-semibold text-[var(--text-primary)] px-3"
+                    >
+                      <X className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+                      <span className="truncate">{t('quitCancelScheduleBtn')}</span>
+                    </Button>
+                    <Button
                       type="button"
+                      variant="secondary"
                       onClick={() => {
                         onQuitResumeAt(habit, new Date().toISOString(), quitActionNote);
                         setQuitActionModalOpen(false);
                       }}
-                      className="flex-1 h-10 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] hover:bg-[var(--bg-surface-elevated)] hover:border-[var(--border-strong)] px-3 text-xs font-semibold text-[var(--text-primary)] flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                      className="h-10 text-xs font-semibold text-[var(--text-primary)] px-3"
                     >
-                      <Play className="w-3.5 h-3.5 shrink-0" />
+                      <Play className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
                       <span className="truncate">{t('quitResumeNowBtn')}</span>
-                    </button>
+                    </Button>
                   </div>
                 ) : null}
 
-                <div className="grid grid-cols-2 gap-2.5 pt-1">
+                <div className="grid grid-cols-2 gap-2.5">
                   <Button
                     type="button"
                     variant="secondary"
-                    className="h-11"
+                    size="lg"
                     onClick={() => setQuitActionModalOpen(false)}
                   >
-                    <X className="w-4 h-4" />
+                    <X className="w-4 h-4" strokeWidth={1.75} />
                     <span>{t('cancel')}</span>
                   </Button>
                   <Button
                     type="button"
                     variant="primary"
-                    className="h-11"
+                    size="lg"
                     onClick={() => {
                       const dt = parseDateKey(quitActionDateKey);
                       dt.setHours(quitActionHour, quitActionMinute, 0, 0);
@@ -3595,11 +3392,11 @@ export function HabitDetailSheet({
                     }}
                   >
                     {quitActionMode === 'reset' ? (
-                      <RotateCw className="w-4 h-4" />
+                      <RotateCw className="w-4 h-4" strokeWidth={1.75} />
                     ) : quitActionMode === 'pause' ? (
-                      <Pause className="w-4 h-4" />
+                      <Pause className="w-4 h-4" strokeWidth={1.75} />
                     ) : (
-                      <Play className="w-4 h-4" />
+                      <Play className="w-4 h-4" strokeWidth={1.75} />
                     )}
                     <span>
                       {quitActionMode === 'reset'
@@ -3612,72 +3409,121 @@ export function HabitDetailSheet({
                     </span>
                   </Button>
                 </div>
-              </>
-            );
-          })()}
-        </div>
-      </ModalSheet>
+              </div>
+            }
+          >
+            <div className="space-y-3">
+              {quitActionError ? (
+                <div className="rounded-2xl border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-3.5 py-2.5 flex items-center gap-2 text-xs font-medium text-[var(--status-danger-text)]">
+                  <AlertCircle className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+                  <span>{quitActionError}</span>
+                </div>
+              ) : null}
+
+              <div className="space-y-2.5" role="radiogroup">
+                <RadioCard
+                  selected={quitActionMode === 'reset'}
+                  onSelect={() => {
+                    setQuitActionMode('reset');
+                    setQuitActionError(null);
+                  }}
+                  title={t('quitResetStartTitle')}
+                  description={t('quitResetStartDesc')}
+                />
+                <RadioCard
+                  selected={quitActionMode === 'pause' || quitActionMode === 'resume'}
+                  onSelect={() => {
+                    setQuitActionMode(isQuitPaused ? 'resume' : 'pause');
+                    setQuitActionError(null);
+                  }}
+                  title={isQuitPaused ? t('quitResumeTrackingTitle') : t('quitPauseTrackingTitle')}
+                  description={isQuitPaused ? t('quitResumeTrackingDesc') : t('quitPauseTrackingDesc')}
+                />
+              </div>
+
+              <WheelPickerFrame className="px-2 py-2">
+                <DateTimeWheelPicker
+                  dateKey={quitActionDateKey}
+                  todayKey={todayKey}
+                  includeTime={true}
+                  hour={quitActionHour}
+                  minute={quitActionMinute}
+                  visibleRows={5}
+                  showWeekday={true}
+                  futureDays={quitActionMode === 'resume' ? 90 : 7}
+                  onChangeDateKey={(dk) => {
+                    setQuitActionDateKey(dk);
+                    setQuitActionError(null);
+                  }}
+                  onChangeHour={(h) => {
+                    setQuitActionHour(h);
+                    setQuitActionError(null);
+                  }}
+                  onChangeMinute={(m) => {
+                    setQuitActionMinute(m);
+                    setQuitActionError(null);
+                  }}
+                />
+              </WheelPickerFrame>
+
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => setQuitActionNoteOpen((v) => !v)}
+                  className="flex-1 h-11 text-xs font-medium"
+                >
+                  {t('skipAttachJournalNote')}
+                </Button>
+                <Button
+                  type="button"
+                  variant={quitActionNoteOpen ? 'primary' : 'secondary'}
+                  size="icon"
+                  onClick={() => setQuitActionNoteOpen((v) => !v)}
+                  aria-label={t('skipAttachJournalNote')}
+                  className="w-11 h-11 shrink-0"
+                >
+                  <SquarePen className="w-4 h-4" strokeWidth={1.75} />
+                </Button>
+              </div>
+
+              {quitActionNoteOpen ? (
+                <Input
+                  autoFocus
+                  value={quitActionNote}
+                  onChange={(e) => setQuitActionNote(e.target.value)}
+                  placeholder={t('addQuickNotePlaceholder')}
+                />
+              ) : null}
+            </div>
+          </BottomSheet>
+        );
+      })()}
 
       {/* Modal: Sửa Mục hoạt động (Edit / Delete Quit Start) */}
-      <ModalSheet
+      <BottomSheet
         open={quitEditModalOpen}
         onClose={() => setQuitEditModalOpen(false)}
         title={t('quitEditActivityTitle')}
         maxWidthClass="max-w-md"
-      >
-        <div className="space-y-3">
-          {quitEditError ? (
-            <div className="rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface-2)] px-3.5 py-2.5 flex items-center gap-2 text-xs font-medium text-[var(--text-primary)]">
-              <AlertCircle className="w-4 h-4 shrink-0 text-[var(--text-primary)]" />
-              <span>{quitEditError}</span>
-            </div>
-          ) : null}
-
-          <div className="text-xs font-medium text-[var(--text-secondary)] text-center">
-            {t('quitResetEntryLabel')}
-          </div>
-
-          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-inset)] px-2 py-2">
-            <DateTimeWheelPicker
-              dateKey={quitEditDateKey}
-              todayKey={todayKey}
-              includeTime={true}
-              hour={quitEditHour}
-              minute={quitEditMinute}
-              visibleRows={5}
-              showWeekday={true}
-              onChangeDateKey={(dk) => {
-                setQuitEditDateKey(dk);
-                setQuitEditError(null);
-              }}
-              onChangeHour={(h) => {
-                setQuitEditHour(h);
-                setQuitEditError(null);
-              }}
-              onChangeMinute={(m) => {
-                setQuitEditMinute(m);
-                setQuitEditError(null);
-              }}
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-2.5 pt-1">
+        footer={
+          <div className="grid grid-cols-2 gap-2.5 w-full">
             <Button
               type="button"
               variant="secondary"
-              className="h-11"
+              size="lg"
               onClick={() => {
                 onDeleteQuitStart(habit);
                 setQuitEditModalOpen(false);
               }}
             >
-              <Trash2 className="w-4 h-4" />
+              <Trash2 className="w-4 h-4" strokeWidth={1.75} />
               <span>{t('delete')}</span>
             </Button>
             <Button
               type="button"
               variant="primary"
-              className="h-11"
+              size="lg"
               onClick={() => {
                 const dt = parseDateKey(quitEditDateKey);
                 dt.setHours(quitEditHour, quitEditMinute, 0, 0);
@@ -3719,20 +3565,90 @@ export function HabitDetailSheet({
                 setQuitEditModalOpen(false);
               }}
             >
-              <Save className="w-4 h-4" />
+              <Save className="w-4 h-4" strokeWidth={1.75} />
               <span>{t('save')}</span>
             </Button>
           </div>
+        }
+      >
+        <div className="space-y-3">
+          {quitEditError ? (
+            <div className="rounded-2xl border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-3.5 py-2.5 flex items-center gap-2 text-xs font-medium text-[var(--status-danger-text)]">
+              <AlertCircle className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+              <span>{quitEditError}</span>
+            </div>
+          ) : null}
+
+          <div className="text-xs font-medium text-[var(--text-secondary)] text-center">
+            {t('quitResetEntryLabel')}
+          </div>
+
+          <WheelPickerFrame className="px-2 py-2">
+            <DateTimeWheelPicker
+              dateKey={quitEditDateKey}
+              todayKey={todayKey}
+              includeTime={true}
+              hour={quitEditHour}
+              minute={quitEditMinute}
+              visibleRows={5}
+              showWeekday={true}
+              onChangeDateKey={(dk) => {
+                setQuitEditDateKey(dk);
+                setQuitEditError(null);
+              }}
+              onChangeHour={(h) => {
+                setQuitEditHour(h);
+                setQuitEditError(null);
+              }}
+              onChangeMinute={(m) => {
+                setQuitEditMinute(m);
+                setQuitEditError(null);
+              }}
+            />
+          </WheelPickerFrame>
         </div>
-      </ModalSheet>
+      </BottomSheet>
 
       {/* Modal: Xác nhận xử lý các mục từ bỏ sau ngày bắt đầu mới */}
-      <ModalSheet
+      <BottomSheet
         open={quitStartConflictOpen}
         onClose={() => setQuitStartConflictOpen(false)}
         title={t('quitEditActivityTitle')}
         maxWidthClass="max-w-md"
         hideCloseButton
+        footer={
+          <div className="grid grid-cols-2 gap-2.5 w-full">
+            <Button
+              type="button"
+              variant="secondary"
+              size="lg"
+              onClick={() => setQuitStartConflictOpen(false)}
+            >
+              <X className="w-4 h-4" strokeWidth={1.75} />
+              <span>{t('cancel')}</span>
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              size="lg"
+              onClick={() => {
+                if (quitEditPendingIso) {
+                  onUpdateQuitStart(habit, quitEditPendingIso, quitEditAfterPolicy);
+                }
+                setQuitStartConflictOpen(false);
+                setQuitEditPendingIso(null);
+                setQuitEditConflictEntries([]);
+              }}
+            >
+              <Save className="w-4 h-4" strokeWidth={1.75} />
+              <span>
+                {quitEditAfterPolicy === 'delete'
+                  ? t('quitDeleteAndSaveBtn')
+                  : t('quitKeepAndSaveBtn')}
+              </span>
+            </Button>
+          </div>
+        }
       >
         <div className="space-y-3.5">
           <div className="text-center space-y-1">
@@ -3760,9 +3676,9 @@ export function HabitDetailSheet({
                   key={entry.id}
                   className="flex items-center gap-2.5 text-xs"
                 >
-                  <span className="inline-flex items-center rounded-md bg-[var(--bg-surface-elevated)] px-2 py-1 font-medium text-[var(--text-primary)] shrink-0">
+                  <ChipBadge variant="muted" size="xs" className="rounded-md bg-[var(--bg-surface-elevated)] text-[var(--text-primary)]">
                     {badgeLabel}
-                  </span>
+                  </ChipBadge>
                   <span className="font-semibold tabular-nums text-[var(--text-primary)]">
                     {formatDateTimeDMY(entry.occurredAt)}
                   </span>
@@ -3771,95 +3687,24 @@ export function HabitDetailSheet({
             })}
           </div>
 
-          <div className="space-y-2">
-            <button
-              type="button"
-              onClick={() => setQuitEditAfterPolicy('delete')}
-              className="w-full flex items-start gap-3 rounded-2xl p-2.5 text-left hover:bg-[var(--bg-surface-2)]/50 transition-colors cursor-pointer"
-            >
-              <span
-                className={cn(
-                  'mt-0.5 w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors',
-                  quitEditAfterPolicy === 'delete'
-                    ? 'border-[var(--text-primary)]'
-                    : 'border-[var(--text-muted)]',
-                )}
-              >
-                {quitEditAfterPolicy === 'delete' ? (
-                  <span className="w-2 h-2 rounded-full bg-[var(--text-primary)]" />
-                ) : null}
-              </span>
-              <div className="min-w-0">
-                <div className="text-sm font-semibold text-[var(--text-primary)]">
-                  {t('quitDeleteAfterTitle')}
-                </div>
-                <div className="text-xs text-[var(--text-muted)] mt-0.5">
-                  {t('quitDeleteAfterDesc')}
-                </div>
-              </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setQuitEditAfterPolicy('keep')}
-              className="w-full flex items-start gap-3 rounded-2xl p-2.5 text-left hover:bg-[var(--bg-surface-2)]/50 transition-colors cursor-pointer"
-            >
-              <span
-                className={cn(
-                  'mt-0.5 w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors',
-                  quitEditAfterPolicy === 'keep'
-                    ? 'border-[var(--text-primary)]'
-                    : 'border-[var(--text-muted)]',
-                )}
-              >
-                {quitEditAfterPolicy === 'keep' ? (
-                  <span className="w-2 h-2 rounded-full bg-[var(--text-primary)]" />
-                ) : null}
-              </span>
-              <div className="min-w-0">
-                <div className="text-sm font-semibold text-[var(--text-primary)]">
-                  {t('quitKeepAfterTitle')}
-                </div>
-                <div className="text-xs text-[var(--text-muted)] mt-0.5">
-                  {t('quitKeepAfterDesc')}
-                </div>
-              </div>
-            </button>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2.5 pt-1">
-            <Button
-              type="button"
-              variant="secondary"
-              className="h-11"
-              onClick={() => setQuitStartConflictOpen(false)}
-            >
-              <X className="w-4 h-4" />
-              <span>{t('cancel')}</span>
-            </Button>
-            <Button
-              type="button"
-              variant="primary"
-              className="h-11"
-              onClick={() => {
-                if (quitEditPendingIso) {
-                  onUpdateQuitStart(habit, quitEditPendingIso, quitEditAfterPolicy);
-                }
-                setQuitStartConflictOpen(false);
-                setQuitEditPendingIso(null);
-                setQuitEditConflictEntries([]);
-              }}
-            >
-              <Save className="w-4 h-4" />
-              <span>
-                {quitEditAfterPolicy === 'delete'
-                  ? t('quitDeleteAndSaveBtn')
-                  : t('quitKeepAndSaveBtn')}
-              </span>
-            </Button>
+          <div className="space-y-2" role="radiogroup">
+            <RadioCard
+              compact
+              selected={quitEditAfterPolicy === 'delete'}
+              onSelect={() => setQuitEditAfterPolicy('delete')}
+              title={t('quitDeleteAfterTitle')}
+              description={t('quitDeleteAfterDesc')}
+            />
+            <RadioCard
+              compact
+              selected={quitEditAfterPolicy === 'keep'}
+              onSelect={() => setQuitEditAfterPolicy('keep')}
+              title={t('quitKeepAfterTitle')}
+              description={t('quitKeepAfterDesc')}
+            />
           </div>
         </div>
-      </ModalSheet>
+      </BottomSheet>
     </div>
   );
 }

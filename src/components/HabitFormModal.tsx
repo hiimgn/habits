@@ -8,7 +8,6 @@ import {
   CalendarClock,
   Check,
   ChevronDown,
-  ChevronLeft,
   ChevronRight,
   ChevronUp,
   CircleCheck,
@@ -23,14 +22,33 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import {
-  DateTimeWheelPicker,
-  NumericUnitEditor,
-  WheelColumn,
-  type WheelOption,
-} from '@/components/DateTimeWheelPicker';
+import { DateTimeWheelPicker } from '@/components/DateTimeWheelPicker';
 import { TrackingTypePicker } from '@/components/TrackingTypePicker';
-import { Button, HelpBubble, Input, ModalSheet, Switch } from '@/components/ui';
+import {
+  BottomSheet,
+  Chip,
+  ChipScroller,
+  EmptyState,
+  HelpBubble,
+  IconButton,
+  NumericUnitEditor,
+  RadioCard,
+  SegmentedControl,
+  SubPageHeader,
+  WheelColumn,
+  WheelPickerFrame,
+  type WheelOption,
+} from '@/components/app';
+import {
+  Button,
+  Input,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Switch,
+} from '@/components/ui';
 import {
   DEFAULT_QUIT_MILESTONE_IDS,
   QUIT_MILESTONES,
@@ -183,9 +201,7 @@ export function HabitFormModal({
   // Accordion & Dropdown open states
   const [remindersOpen, setRemindersOpen] = useState(true);
   const [additionalOpen, setAdditionalOpen] = useState(true);
-  const [openMenu, setOpenMenu] = useState<
-    null | 'goalType' | 'unit' | 'period' | 'list' | 'priority' | 'timerMode'
-  >(null);
+  const [openMenu, setOpenMenu] = useState<null | 'unit' | 'period' | 'list'>(null);
 
   // Sub-modals
   const [trackingPickerOpen, setTrackingPickerOpen] = useState(false);
@@ -384,7 +400,8 @@ export function HabitFormModal({
         addReminderOpen ||
         createListOpen ||
         incrementOpen ||
-        timerSettingsOpen
+        timerSettingsOpen ||
+        confirmDeleteOpen
       ) {
         setTrackingPickerOpen(false);
         setCustomUnitOpen(false);
@@ -394,6 +411,7 @@ export function HabitFormModal({
         setCreateListOpen(false);
         setIncrementOpen(false);
         setTimerSettingsOpen(false);
+        setConfirmDeleteOpen(false);
       } else {
         onClose();
       }
@@ -411,6 +429,7 @@ export function HabitFormModal({
     createListOpen,
     incrementOpen,
     timerSettingsOpen,
+    confirmDeleteOpen,
     onClose,
   ]);
 
@@ -684,13 +703,6 @@ export function HabitFormModal({
     onClose();
   };
 
-  const goalTypeLabel =
-    goalType === 'positive'
-      ? t('goalPositive')
-      : goalType === 'negative'
-        ? t('goalNegative')
-        : t('goalNone');
-
   const periodLabel =
     goalPeriod === 'week'
       ? t('goalPeriodWeek')
@@ -708,15 +720,6 @@ export function HabitFormModal({
     listId === 'default'
       ? t('listDefault')
       : customLists.find((l) => l.id === listId)?.name || t('listDefault');
-
-  const priorityLabel =
-    priority === 'low'
-      ? t('priorityLow')
-      : priority === 'medium'
-        ? t('priorityMedium')
-        : priority === 'high'
-          ? t('priorityHigh')
-          : t('priorityNone');
 
   const effectiveCountdownSeconds =
     type === 'timer' && !editingHabit && !timerSettingsCustomized
@@ -741,7 +744,7 @@ export function HabitFormModal({
   );
 
   return (
-    <div className="fixed inset-0 z-50 bg-[var(--bg-app)] lg:bg-black/70 lg:backdrop-blur-xs flex items-stretch lg:items-center lg:justify-center lg:p-6">
+    <div className="fixed inset-0 z-50 bg-[var(--bg-app)] lg:bg-[var(--backdrop-scrim)] lg:backdrop-blur-xs flex items-stretch lg:items-center lg:justify-center lg:p-6">
       <div className="fixed inset-0 hidden lg:block" onClick={onClose} />
 
       <form
@@ -749,34 +752,26 @@ export function HabitFormModal({
         className="relative z-10 w-full h-full lg:h-auto lg:max-h-[92vh] lg:max-w-2xl lg:rounded-2xl lg:border lg:border-[var(--border-subtle)] bg-[var(--bg-app)] lg:bg-[var(--bg-surface)] lg:shadow-2xl flex flex-col overflow-hidden"
       >
         {/* Top Header */}
-        <header className="flex items-center justify-between gap-3 px-4 py-3 shrink-0 bg-[var(--bg-surface)] border-b border-[var(--border-subtle)]">
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t('back')}
-            className="h-10 w-10 rounded-full flex items-center justify-center cursor-pointer transition-colors shrink-0 bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] text-[var(--text-primary)] hover:border-[var(--border-strong)]"
-          >
-            <ChevronLeft className="w-5 h-5" />
-          </button>
-
-          <h2 className="text-[17px] font-semibold tracking-tight truncate">
-            {editingHabit ? t('habitEditTitle') : t('habitCreateTitle')}
-          </h2>
-
-          {editingHabit && onDelete ? (
-            <button
-              type="button"
-              onClick={() => setConfirmDeleteOpen(true)}
-              aria-label={t('detailDeleteHabit')}
-              title={t('detailDeleteHabit')}
-              className="h-10 w-10 rounded-full flex items-center justify-center cursor-pointer transition-colors shrink-0 bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-            >
-              <Trash2 className="w-4 h-4" />
-            </button>
-          ) : (
-            <div className="w-10 shrink-0" />
-          )}
-        </header>
+        <SubPageHeader
+          surface="surface"
+          className="px-4 py-3"
+          title={editingHabit ? t('habitEditTitle') : t('habitCreateTitle')}
+          onBack={onClose}
+          backLabel={t('back')}
+          actions={
+            editingHabit && onDelete ? (
+              <IconButton
+                variant="surface-elevated"
+                size="md"
+                onClick={() => setConfirmDeleteOpen(true)}
+                aria-label={t('detailDeleteHabit')}
+                title={t('detailDeleteHabit')}
+              >
+                <Trash2 className="w-4 h-4" strokeWidth={1.75} />
+              </IconButton>
+            ) : undefined
+          }
+        />
 
         {/* Scrollable Form Body */}
         <div
@@ -797,18 +792,20 @@ export function HabitFormModal({
                 autoFocus={!editingHabit}
                 className={cn(
                   'h-11 rounded-full pr-10 text-sm',
-                  duplicateHabit && 'border-amber-500/70 focus-visible:border-amber-400',
+                  duplicateHabit &&
+                    'border-[var(--status-warning-border)] focus-visible:border-[var(--status-warning-border)]',
                 )}
               />
               {name ? (
-                <button
-                  type="button"
+                <IconButton
+                  variant="ghost"
+                  size="xs"
                   onClick={() => setName('')}
                   aria-label={t('clearSearch')}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)] cursor-pointer transition-colors"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--text-muted)]"
                 >
-                  <X className="w-4 h-4" />
-                </button>
+                  <X className="w-4 h-4" strokeWidth={1.75} />
+                </IconButton>
               ) : null}
             </div>
 
@@ -820,13 +817,15 @@ export function HabitFormModal({
                     : t('duplicateHabitWarning', { name: duplicateHabit.name })}
                 </span>
                 {onOpenExistingHabit ? (
-                  <button
+                  <Button
                     type="button"
+                    variant="primary"
+                    size="sm"
                     onClick={() => onOpenExistingHabit(duplicateHabit)}
-                    className="shrink-0 h-7 px-3 rounded-full bg-[var(--pill-bg)] text-[var(--pill-fg)] text-[11px] font-semibold cursor-pointer hover:opacity-90 transition-opacity"
+                    className="shrink-0 h-7 px-3 text-[11px]"
                   >
                     {t('duplicateHabitOpenExisting')}
-                  </button>
+                  </Button>
                 ) : null}
               </div>
             ) : null}
@@ -876,71 +875,35 @@ export function HabitFormModal({
           {isTargetBased ? (
             <div className="space-y-4 pt-1 border-t border-[var(--border-subtle)]">
               {/* Loại mục tiêu ? */}
-              <div className="flex items-center justify-between gap-3 pt-3 relative">
+              <div className="flex items-center justify-between gap-3 pt-3">
                 <HelpLabel label={t('goalTypeLabel')} helpText={t('helpGoalType')} />
 
-                <div className="relative shrink-0" onClick={(e) => e.stopPropagation()}>
-                  <div className="inline-flex items-center w-40 h-9 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] overflow-hidden">
-                    <button
-                      type="button"
-                      onClick={() => setOpenMenu((m) => (m === 'goalType' ? null : 'goalType'))}
-                      className="flex-1 min-w-0 h-full px-2.5 text-center truncate text-xs sm:text-[13px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-surface-elevated)]/60 cursor-pointer transition-colors"
-                    >
-                      {goalTypeLabel}
-                    </button>
-                    <div className="w-px h-5 bg-[var(--border-subtle)] shrink-0" />
-                    <button
-                      type="button"
-                      onClick={() => setOpenMenu((m) => (m === 'goalType' ? null : 'goalType'))}
-                      aria-label={t('goalTypeLabel')}
-                      className="h-full w-8 shrink-0 flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
-                    >
-                      <ChevronDown
-                        className={cn(
-                          'w-4 h-4 transition-transform',
-                          openMenu === 'goalType' && 'rotate-180',
-                        )}
-                      />
-                    </button>
-                  </div>
-
-                  {openMenu === 'goalType' ? (
-                    <div className="absolute right-0 top-10 z-30 w-48 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] shadow-2xl p-1.5 space-y-0.5">
-                      {(
-                        [
-                          { id: 'positive', label: t('goalPositive') },
-                          { id: 'negative', label: t('goalNegative') },
-                          { id: 'none', label: t('goalNone') },
-                        ] as const
-                      ).map((opt) => (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() => {
-                            setGoalType(opt.id);
-                            if (opt.id === 'positive') {
-                              if (isHoursSelected && parsedTarget === 0 && parsedMinutes === 0) {
-                                setTargetMinutes('1');
-                              } else if (!isHoursSelected && (Number(target) || 0) < 1) {
-                                setTarget('1');
-                              }
-                            }
-                            setOpenMenu(null);
-                          }}
-                          className={cn(
-                            'w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs sm:text-[13px] cursor-pointer transition-colors',
-                            goalType === opt.id
-                              ? 'bg-[var(--bg-surface-2)] text-[var(--text-primary)] font-semibold'
-                              : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-2)]/70 hover:text-[var(--text-primary)]',
-                          )}
-                        >
-                          <span>{opt.label}</span>
-                          {goalType === opt.id ? <Check className="w-3.5 h-3.5" /> : null}
-                        </button>
-                      ))}
-                    </div>
-                  ) : null}
-                </div>
+                <Select
+                  value={goalType}
+                  onValueChange={(next) => {
+                    const nextGoalType = next as HabitGoalType;
+                    setGoalType(nextGoalType);
+                    if (nextGoalType === 'positive') {
+                      if (isHoursSelected && parsedTarget === 0 && parsedMinutes === 0) {
+                        setTargetMinutes('1');
+                      } else if (!isHoursSelected && (Number(target) || 0) < 1) {
+                        setTarget('1');
+                      }
+                    }
+                  }}
+                >
+                  <SelectTrigger
+                    className="w-40 bg-[var(--bg-surface-2)] shrink-0"
+                    aria-label={t('goalTypeLabel')}
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="positive">{t('goalPositive')}</SelectItem>
+                    <SelectItem value="negative">{t('goalNegative')}</SelectItem>
+                    <SelectItem value="none">{t('goalNone')}</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
 
               {/* Target Value + Unit + Period */}
@@ -1246,88 +1209,47 @@ export function HabitFormModal({
                     </div>
 
                     {goalPeriod === 'day' ? (
-                      <div className="w-full pt-3 mt-1 border-t border-[var(--border-subtle)]/80 space-y-2.5">
+                      <div className="w-full pt-3 mt-1 border-t border-[var(--border-subtle)]/80 space-y-2" role="radiogroup">
                         {/* Option 1: Mọi ngày trong tuần */}
-                        <button
-                          type="button"
-                          onClick={() => {
+                        <RadioCard
+                          compact
+                          selected={dayScheduleMode === 'everyDay'}
+                          onSelect={() => {
                             setDayScheduleMode('everyDay');
                             setWeeklyDays([0, 1, 2, 3, 4, 5, 6]);
                           }}
-                          className="w-full flex items-center gap-2.5 py-1 text-left cursor-pointer group"
-                        >
-                          <span
-                            aria-hidden="true"
-                            className={cn(
-                              'w-4 h-4 rounded-full shrink-0 transition-all',
-                              dayScheduleMode === 'everyDay'
-                                ? 'border-[4px] border-[var(--pill-bg)] bg-[var(--bg-app)]'
-                                : 'border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)]/70 group-hover:border-[var(--border-strong)]',
-                            )}
-                          />
-                          <span
-                            className={cn(
-                              'text-[13px]',
-                              dayScheduleMode === 'everyDay'
-                                ? 'font-semibold text-[var(--text-primary)]'
-                                : 'font-medium text-[var(--text-secondary)]',
-                            )}
-                          >
-                            {t('dayScheduleEveryDay')}
-                          </span>
-                        </button>
+                          title={<span className="text-[13px]">{t('dayScheduleEveryDay')}</span>}
+                        />
 
                         {/* Option 2: Các ngày cụ thể trong tuần */}
-                        <div className="space-y-2.5">
-                          <button
-                            type="button"
-                            onClick={() => {
+                        <div className="space-y-2">
+                          <RadioCard
+                            compact
+                            selected={dayScheduleMode === 'specificDays'}
+                            onSelect={() => {
                               setDayScheduleMode('specificDays');
                               if (weeklyDays.length === 7) {
                                 setWeeklyDays([1, 2, 3, 4, 5]);
                               }
                             }}
-                            className="w-full flex items-center gap-2.5 py-1 text-left cursor-pointer group"
-                          >
-                            <span
-                              aria-hidden="true"
-                              className={cn(
-                                'w-4 h-4 rounded-full shrink-0 transition-all',
-                                dayScheduleMode === 'specificDays'
-                                  ? 'border-[4px] border-[var(--pill-bg)] bg-[var(--bg-app)]'
-                                  : 'border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)]/70 group-hover:border-[var(--border-strong)]',
-                              )}
-                            />
-                            <span
-                              className={cn(
-                                'text-[13px]',
-                                dayScheduleMode === 'specificDays'
-                                  ? 'font-semibold text-[var(--text-primary)]'
-                                  : 'font-medium text-[var(--text-secondary)]',
-                              )}
-                            >
-                              {t('dayScheduleSpecificDays')}
-                            </span>
-                          </button>
+                            title={<span className="text-[13px]">{t('dayScheduleSpecificDays')}</span>}
+                          />
 
                           {dayScheduleMode === 'specificDays' ? (
                             <div className="flex items-center justify-center gap-1.5 flex-wrap pt-0.5">
                               {weekdays.map((d) => {
                                 const active = weeklyDays.includes(d.jsDay);
                                 return (
-                                  <button
+                                  <Chip
                                     key={d.jsDay}
-                                    type="button"
+                                    size="sm"
+                                    variant={active ? 'selected' : 'default'}
                                     onClick={() => toggleDay(d.jsDay)}
-                                    className={cn(
-                                      'w-9 h-9 rounded-full border text-xs font-semibold cursor-pointer transition-colors',
-                                      active
-                                        ? 'bg-[var(--pill-bg)] text-[var(--pill-fg)] border-[var(--pill-bg)]'
-                                        : 'bg-[var(--bg-surface)] text-[var(--text-muted)] border-[var(--border-subtle)] hover:text-[var(--text-primary)]',
-                                    )}
+                                    aria-pressed={active}
+                                    className="w-9 h-9 px-0 font-semibold"
                                   >
                                     {d.label}
-                                  </button>
+                                  </Chip>
                                 );
                               })}
                             </div>
@@ -1335,32 +1257,13 @@ export function HabitFormModal({
                         </div>
 
                         {/* Option 3: Số ngày mỗi tuần */}
-                        <div className="space-y-2.5">
-                          <button
-                            type="button"
-                            onClick={() => setDayScheduleMode('daysPerWeek')}
-                            className="w-full flex items-center gap-2.5 py-1 text-left cursor-pointer group"
-                          >
-                            <span
-                              aria-hidden="true"
-                              className={cn(
-                                'w-4 h-4 rounded-full shrink-0 transition-all',
-                                dayScheduleMode === 'daysPerWeek'
-                                  ? 'border-[4px] border-[var(--pill-bg)] bg-[var(--bg-app)]'
-                                  : 'border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)]/70 group-hover:border-[var(--border-strong)]',
-                              )}
-                            />
-                            <span
-                              className={cn(
-                                'text-[13px]',
-                                dayScheduleMode === 'daysPerWeek'
-                                  ? 'font-semibold text-[var(--text-primary)]'
-                                  : 'font-medium text-[var(--text-secondary)]',
-                              )}
-                            >
-                              {t('dayScheduleDaysPerWeek')}
-                            </span>
-                          </button>
+                        <div className="space-y-2">
+                          <RadioCard
+                            compact
+                            selected={dayScheduleMode === 'daysPerWeek'}
+                            onSelect={() => setDayScheduleMode('daysPerWeek')}
+                            title={<span className="text-[13px]">{t('dayScheduleDaysPerWeek')}</span>}
+                          />
 
                           {dayScheduleMode === 'daysPerWeek' ? (
                             <div className="flex items-center justify-center gap-3 pt-0.5">
@@ -1371,7 +1274,7 @@ export function HabitFormModal({
                                   aria-label="-1"
                                   className="w-9 h-9 rounded-full flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)] cursor-pointer transition-colors"
                                 >
-                                  <ChevronDown className="w-4 h-4" />
+                                  <ChevronDown className="w-4 h-4" strokeWidth={1.75} />
                                 </button>
                                 <span className="w-10 text-center text-base font-bold tabular-nums text-[var(--text-primary)]">
                                   {daysPerWeek}
@@ -1382,7 +1285,7 @@ export function HabitFormModal({
                                   aria-label="+1"
                                   className="w-9 h-9 rounded-full flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)] cursor-pointer transition-colors"
                                 >
-                                  <ChevronUp className="w-4 h-4" />
+                                  <ChevronUp className="w-4 h-4" strokeWidth={1.75} />
                                 </button>
                               </div>
                               <span className="text-xs sm:text-[13px] font-medium text-[var(--text-secondary)]">
@@ -1406,7 +1309,7 @@ export function HabitFormModal({
               <div className="space-y-2.5">
                 <HelpLabel label={t('quitStartDateLabel')} helpText={t('helpQuitStartDate')} />
 
-                <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)]/60 p-3 space-y-2.5">
+                <WheelPickerFrame className="bg-[var(--bg-surface-2)]/60 p-3 space-y-2.5">
                   <DateTimeWheelPicker
                     dateKey={quitStartDateKey}
                     todayKey={realTodayKey}
@@ -1430,19 +1333,19 @@ export function HabitFormModal({
                   />
 
                   {isQuitStartFuture ? (
-                    <div className="rounded-full border border-red-500/45 bg-red-500/12 px-3.5 py-2 flex items-center justify-center gap-2 text-xs font-medium text-red-300">
-                      <AlertCircle className="w-4 h-4 shrink-0 text-red-400" />
+                    <div className="rounded-full border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-3.5 py-2 flex items-center justify-center gap-2 text-xs font-medium text-[var(--status-danger-text)]">
+                      <AlertCircle className="w-4 h-4 shrink-0 text-[var(--status-danger-text)]" strokeWidth={1.75} />
                       <span>{t('quitStartFutureError')}</span>
                     </div>
                   ) : null}
-                </div>
+                </WheelPickerFrame>
               </div>
 
               {/* Thông báo cột mốc */}
               <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)]/60 p-3.5 space-y-3">
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-start gap-2.5 min-w-0">
-                    <Award className="w-4 h-4 text-[var(--text-secondary)] shrink-0 mt-0.5" />
+                    <Award className="w-4 h-4 text-[var(--text-secondary)] shrink-0 mt-0.5" strokeWidth={1.75} />
                     <div className="min-w-0 space-y-0.5">
                       <div className="text-[13px] font-semibold text-[var(--text-primary)] leading-snug">
                         {t('quitMilestoneTitle')}
@@ -1460,24 +1363,24 @@ export function HabitFormModal({
                 </div>
 
                 {quitMilestonesEnabled ? (
-                  <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5">
+                  <ChipScroller fadeSizePx={14} className="gap-1.5 pt-0.5">
                     {QUIT_MILESTONES.map((ms, idx) => {
                       const active = quitMilestones.includes(ms.id);
                       return (
                         <div key={ms.id} className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
+                          <Chip
+                            size="md"
+                            variant={active ? 'default' : 'muted'}
                             onClick={() => toggleMilestone(ms.id)}
                             aria-pressed={active}
                             className={cn(
-                              'h-8 px-3 rounded-full border text-xs font-medium cursor-pointer transition-colors whitespace-nowrap',
                               active
                                 ? 'bg-[var(--bg-surface)] border-[var(--border-strong)]/80 text-[var(--text-primary)]'
-                                : 'bg-transparent border-[var(--border-subtle)] text-[var(--text-muted)] opacity-45 hover:opacity-75',
+                                : 'bg-transparent opacity-50 hover:opacity-80',
                             )}
                           >
                             {lang === 'vi' ? ms.vi : ms.en}
-                          </button>
+                          </Chip>
                           {idx < QUIT_MILESTONES.length - 1 ? (
                             <ArrowRight
                               aria-hidden="true"
@@ -1487,7 +1390,7 @@ export function HabitFormModal({
                         </div>
                       );
                     })}
-                  </div>
+                  </ChipScroller>
                 ) : null}
               </div>
             </div>
@@ -1551,16 +1454,17 @@ export function HabitFormModal({
                             }
                             label={t('remindersSectionTitle')}
                           />
-                          <button
-                            type="button"
+                          <IconButton
+                            variant="ghost"
+                            size="sm"
                             onClick={() =>
                               setReminders((prev) => prev.filter((r) => r.id !== rem.id))
                             }
                             aria-label={t('delete')}
-                            className="w-8 h-8 rounded-full flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface)] cursor-pointer transition-colors"
+                            className="text-[var(--text-muted)] hover:bg-[var(--bg-surface)]"
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                            <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+                          </IconButton>
                         </div>
                       </div>
                     ))}
@@ -1568,17 +1472,19 @@ export function HabitFormModal({
                 ) : null}
 
                 <div className="grid grid-cols-2 gap-2.5">
-                  <button
+                  <Button
                     type="button"
+                    variant="secondary"
                     onClick={() => setScheduleOpen(true)}
-                    className="h-10 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] hover:border-[var(--border-strong)] px-3 text-xs sm:text-[13px] font-medium text-[var(--text-primary)] flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                    className="h-10 text-xs sm:text-[13px]"
                   >
-                    <CalendarClock className="w-4 h-4 text-[var(--text-secondary)]" />
+                    <CalendarClock className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.75} />
                     <span>{t('viewScheduleBtn')}</span>
-                  </button>
+                  </Button>
 
-                  <button
+                  <Button
                     type="button"
+                    variant="secondary"
                     onClick={() => {
                       setDraftRemHour(8);
                       setDraftRemMinute(0);
@@ -1587,11 +1493,11 @@ export function HabitFormModal({
                       setRemEditingCol(null);
                       setAddReminderOpen(true);
                     }}
-                    className="h-10 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] hover:border-[var(--border-strong)] px-3 text-xs sm:text-[13px] font-medium text-[var(--text-primary)] flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                    className="h-10 text-xs sm:text-[13px]"
                   >
-                    <Plus className="w-4 h-4 text-[var(--text-secondary)]" />
+                    <Plus className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.75} />
                     <span>{t('addReminderBtn')}</span>
-                  </button>
+                  </Button>
                 </div>
               </div>
             ) : null}
@@ -1725,62 +1631,23 @@ export function HabitFormModal({
                 <div className="flex items-center justify-between gap-3">
                   <HelpLabel label={t('priorityLabel')} helpText={t('helpPriority')} />
 
-                  <div className="relative shrink-0" onClick={(e) => e.stopPropagation()}>
-                    <div className="inline-flex items-center w-40 h-9 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] overflow-hidden">
-                      <button
-                        type="button"
-                        onClick={() => setOpenMenu((m) => (m === 'priority' ? null : 'priority'))}
-                        className="flex-1 min-w-0 h-full px-2.5 text-center truncate text-xs sm:text-[13px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-surface-elevated)]/60 cursor-pointer transition-colors"
-                      >
-                        {priorityLabel}
-                      </button>
-                      <div className="w-px h-5 bg-[var(--border-subtle)] shrink-0" />
-                      <button
-                        type="button"
-                        onClick={() => setOpenMenu((m) => (m === 'priority' ? null : 'priority'))}
-                        aria-label={t('priorityLabel')}
-                        className="h-full w-8 shrink-0 flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
-                      >
-                        <ChevronDown
-                          className={cn(
-                            'w-4 h-4 transition-transform',
-                            openMenu === 'priority' && 'rotate-180',
-                          )}
-                        />
-                      </button>
-                    </div>
-
-                    {openMenu === 'priority' ? (
-                      <div className="absolute right-0 bottom-11 z-30 w-48 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] shadow-2xl p-1.5 space-y-0.5">
-                        {(
-                          [
-                            { id: 'none', label: t('priorityNone') },
-                            { id: 'low', label: t('priorityLow') },
-                            { id: 'medium', label: t('priorityMedium') },
-                            { id: 'high', label: t('priorityHigh') },
-                          ] as const
-                        ).map((opt) => (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            onClick={() => {
-                              setPriority(opt.id);
-                              setOpenMenu(null);
-                            }}
-                            className={cn(
-                              'w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs sm:text-[13px] cursor-pointer transition-colors',
-                              priority === opt.id
-                                ? 'bg-[var(--bg-surface-2)] text-[var(--text-primary)] font-semibold'
-                                : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-2)]/70',
-                            )}
-                          >
-                            <span>{opt.label}</span>
-                            {priority === opt.id ? <Check className="w-3.5 h-3.5" /> : null}
-                          </button>
-                        ))}
-                      </div>
-                    ) : null}
-                  </div>
+                  <Select
+                    value={priority}
+                    onValueChange={(v) => setPriority(v as HabitPriority)}
+                  >
+                    <SelectTrigger
+                      className="w-40 bg-[var(--bg-surface-2)] shrink-0"
+                      aria-label={t('priorityLabel')}
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">{t('priorityNone')}</SelectItem>
+                      <SelectItem value="low">{t('priorityLow')}</SelectItem>
+                      <SelectItem value="medium">{t('priorityMedium')}</SelectItem>
+                      <SelectItem value="high">{t('priorityHigh')}</SelectItem>
+                    </SelectContent>
+                  </Select>
                 </div>
 
                 {/* Lượng tăng ? */}
@@ -1853,28 +1720,14 @@ export function HabitFormModal({
                   <div className="text-xs font-medium text-[var(--text-secondary)]">
                     {t('groupLabel')}
                   </div>
-                  <div className="grid grid-cols-2 gap-0.5 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] p-[3px]">
-                    {(
-                      [
-                        { id: 'daily', label: t('dailySection') },
-                        { id: 'other', label: t('otherSection') },
-                      ] as const
-                    ).map((sec) => (
-                      <button
-                        key={sec.id}
-                        type="button"
-                        onClick={() => setSection(sec.id)}
-                        className={cn(
-                          'h-[30px] px-2 rounded-full text-[13px] cursor-pointer transition-colors truncate',
-                          section === sec.id
-                            ? 'bg-[var(--seg-active-bg)] text-[var(--text-primary)] font-semibold shadow-2xs'
-                            : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)] font-medium',
-                        )}
-                      >
-                        {sec.label}
-                      </button>
-                    ))}
-                  </div>
+                  <SegmentedControl
+                    value={section}
+                    onValueChange={setSection}
+                    options={[
+                      { value: 'daily', label: t('dailySection') },
+                      { value: 'other', label: t('otherSection') },
+                    ]}
+                  />
                 </div>
               </div>
             ) : null}
@@ -1884,18 +1737,20 @@ export function HabitFormModal({
         {/* Sticky Bottom Action Bar: [ X Hủy ] | [ 💾 Tạo thói quen ] */}
         <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3 grid grid-cols-2 gap-3 shrink-0">
           <Button type="button" variant="secondary" size="lg" className="h-11" onClick={onClose}>
-            <X className="w-4 h-4" />
+            <X className="w-4 h-4" strokeWidth={1.75} />
             <span>{t('cancel')}</span>
           </Button>
 
-          <button
+          <Button
             type="submit"
+            variant="primary"
+            size="lg"
             disabled={!name.trim() || Boolean(duplicateHabit) || isQuitStartFuture}
-            className="h-11 rounded-full text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.99] disabled:opacity-45 disabled:pointer-events-none hover:opacity-90 bg-[var(--pill-bg)] text-[var(--pill-fg)]"
+            className="h-11"
           >
-            <Save className="w-4 h-4" />
+            <Save className="w-4 h-4" strokeWidth={1.75} />
             <span>{editingHabit ? t('saveHabitBtn') : t('createHabitBtn')}</span>
-          </button>
+          </Button>
         </div>
       </form>
 
@@ -1910,12 +1765,33 @@ export function HabitFormModal({
       />
 
       {/* Sub-Modal: Đơn vị tùy chỉnh */}
-      <ModalSheet
+      <BottomSheet
         open={customUnitOpen}
         onClose={() => setCustomUnitOpen(false)}
         title={t('customUnitTitle')}
         maxWidthClass="max-w-sm"
         hideCloseButton
+        footer={
+          <div className="grid grid-cols-2 gap-2.5 w-full">
+            <Button variant="secondary" size="lg" onClick={() => setCustomUnitOpen(false)}>
+              {t('cancel')}
+            </Button>
+            <Button
+              variant="primary"
+              size="lg"
+              disabled={!draftSingular.trim()}
+              onClick={() => {
+                const s = draftSingular.trim();
+                const p = draftPlural.trim();
+                if (!s) return;
+                handleSelectUnit(s, p && p !== s ? p : '');
+                setCustomUnitOpen(false);
+              }}
+            >
+              {t('save')}
+            </Button>
+          </div>
+        }
       >
         <div className="space-y-4">
           <div className="flex items-end gap-2">
@@ -1932,14 +1808,16 @@ export function HabitFormModal({
               />
             </div>
 
-            <button
-              type="button"
+            <IconButton
+              variant="surface-elevated"
+              size="md"
               onClick={() => setDraftPlural(draftSingular)}
               title={t('customUnitPlural')}
-              className="h-9 w-9 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer shrink-0"
+              aria-label={t('customUnitPlural')}
+              className="h-9 w-9 text-[var(--text-secondary)]"
             >
-              <RefreshCw className="w-3.5 h-3.5" />
-            </button>
+              <RefreshCw className="w-3.5 h-3.5" strokeWidth={1.75} />
+            </IconButton>
 
             <div className="flex-1 space-y-1.5">
               <label className="text-xs font-medium text-[var(--text-secondary)]">
@@ -1960,78 +1838,24 @@ export function HabitFormModal({
               plural: draftPlural.trim() || draftSingular.trim() || 'ounces',
             })}
           </p>
-
-          <div className="grid grid-cols-2 gap-2.5">
-            <Button variant="secondary" onClick={() => setCustomUnitOpen(false)}>
-              {t('cancel')}
-            </Button>
-            <Button
-              variant="primary"
-              disabled={!draftSingular.trim()}
-              onClick={() => {
-                const s = draftSingular.trim();
-                const p = draftPlural.trim();
-                if (!s) return;
-                handleSelectUnit(s, p && p !== s ? p : '');
-                setCustomUnitOpen(false);
-              }}
-            >
-              {t('save')}
-            </Button>
-          </div>
         </div>
-      </ModalSheet>
+      </BottomSheet>
 
       {/* Sub-Modal: Chu kỳ tùy chỉnh & Các ngày trong tuần */}
-      <ModalSheet
+      <BottomSheet
         open={customPeriodOpen}
         onClose={() => setCustomPeriodOpen(false)}
         title={t('customPeriodTitle')}
         maxWidthClass="max-w-sm"
         hideCloseButton
-      >
-        <div className="space-y-4">
-          <div className="space-y-2">
-            <label className="text-xs font-medium text-[var(--text-secondary)]">
-              {t('customPeriodInterval')}
-            </label>
-            <div className="flex items-center justify-center gap-2">
-              <button
-                type="button"
-                onClick={() =>
-                  setDraftPeriodDays(String(Math.max(2, (Number(draftPeriodDays) || 2) - 1)))
-                }
-                className="w-10 h-10 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] flex items-center justify-center cursor-pointer"
-              >
-                <ChevronDown className="w-4 h-4" />
-              </button>
-              <input
-                type="number"
-                inputMode="numeric"
-                min={2}
-                max={365}
-                value={draftPeriodDays}
-                onChange={(e) => setDraftPeriodDays(e.target.value)}
-                className="no-spinner w-20 h-10 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-inset)] text-center text-base font-bold tabular-nums focus:outline-none"
-              />
-              <button
-                type="button"
-                onClick={() =>
-                  setDraftPeriodDays(String(Math.min(365, (Number(draftPeriodDays) || 2) + 1)))
-                }
-                className="w-10 h-10 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] flex items-center justify-center cursor-pointer"
-              >
-                <ChevronUp className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2.5 pt-1">
-            <Button variant="secondary" onClick={() => setCustomPeriodOpen(false)}>
+        footer={
+          <div className="grid grid-cols-2 gap-2.5 w-full">
+            <Button variant="secondary" size="lg" onClick={() => setCustomPeriodOpen(false)}>
               {t('cancel')}
             </Button>
             <Button
               variant="primary"
+              size="lg"
               onClick={() => {
                 const safeDays = Math.max(2, Math.min(365, Math.round(Number(draftPeriodDays) || 2)));
                 setCustomPeriodDays(safeDays);
@@ -2042,20 +1866,55 @@ export function HabitFormModal({
               {t('applyBtn')}
             </Button>
           </div>
+        }
+      >
+        <div className="space-y-2">
+          <label className="text-xs font-medium text-[var(--text-secondary)]">
+            {t('customPeriodInterval')}
+          </label>
+          <div className="flex items-center justify-center gap-2">
+            <IconButton
+              variant="surface-elevated"
+              size="md"
+              onClick={() =>
+                setDraftPeriodDays(String(Math.max(2, (Number(draftPeriodDays) || 2) - 1)))
+              }
+              aria-label="-1"
+            >
+              <ChevronDown className="w-4 h-4" strokeWidth={1.75} />
+            </IconButton>
+            <input
+              type="number"
+              inputMode="numeric"
+              min={2}
+              max={365}
+              value={draftPeriodDays}
+              onChange={(e) => setDraftPeriodDays(e.target.value)}
+              className="no-spinner w-20 h-10 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-inset)] text-center text-base font-bold tabular-nums focus:outline-none"
+            />
+            <IconButton
+              variant="surface-elevated"
+              size="md"
+              onClick={() =>
+                setDraftPeriodDays(String(Math.min(365, (Number(draftPeriodDays) || 2) + 1)))
+              }
+              aria-label="+1"
+            >
+              <ChevronUp className="w-4 h-4" strokeWidth={1.75} />
+            </IconButton>
+          </div>
         </div>
-      </ModalSheet>
+      </BottomSheet>
 
       {/* Sub-Modal: Xem lịch lời nhắc */}
-      <ModalSheet
+      <BottomSheet
         open={scheduleOpen}
         onClose={() => setScheduleOpen(false)}
         title={t('reminderScheduleTitle')}
         maxWidthClass="max-w-sm"
       >
         {sortedReminders.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-[var(--border-subtle)] p-6 text-center text-xs text-[var(--text-muted)]">
-            {t('reminderScheduleEmpty')}
-          </div>
+          <EmptyState compact description={t('reminderScheduleEmpty')} />
         ) : (
           <div className="space-y-2">
             {sortedReminders.map((rem) => (
@@ -2084,22 +1943,49 @@ export function HabitFormModal({
             ))}
           </div>
         )}
-      </ModalSheet>
+      </BottomSheet>
 
       {/* Sub-Modal: Thêm lời nhắc */}
-      <ModalSheet
+      <BottomSheet
         open={addReminderOpen}
         onClose={() => setAddReminderOpen(false)}
         title={t('addReminderBtn')}
         maxWidthClass="max-w-sm"
         hideCloseButton
+        footer={
+          <div className="grid grid-cols-2 gap-2.5 w-full">
+            <Button variant="secondary" size="lg" onClick={() => setAddReminderOpen(false)}>
+              {t('cancel')}
+            </Button>
+            <Button
+              variant="primary"
+              size="lg"
+              onClick={() => {
+                setReminders((prev) => [
+                  ...prev,
+                  {
+                    id: createId(),
+                    hour: draftRemHour,
+                    minute: draftRemMinute,
+                    days: [...draftRemDays],
+                    enabled: true,
+                    label: draftRemLabel.trim() || undefined,
+                  },
+                ]);
+                setAddReminderOpen(false);
+              }}
+            >
+              {t('save')}
+            </Button>
+          </div>
+        }
       >
         <div className="space-y-4">
           <div className="space-y-1.5">
             <div className="text-xs font-medium text-[var(--text-secondary)] text-center">
               {t('reminderTimeLabel')}
             </div>
-            <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] p-3 flex items-center justify-center gap-3">
+            <WheelPickerFrame className="bg-[var(--bg-surface-2)] p-3 flex items-center justify-center gap-3">
               <WheelColumn
                 items={HOUR_OPTIONS}
                 value={draftRemHour}
@@ -2143,7 +2029,7 @@ export function HabitFormModal({
                   />
                 )}
               />
-            </div>
+            </WheelPickerFrame>
           </div>
 
           <div className="space-y-1.5">
@@ -2154,19 +2040,16 @@ export function HabitFormModal({
               {weekdays.map((d) => {
                 const active = draftRemDays.includes(d.jsDay);
                 return (
-                  <button
+                  <Chip
                     key={d.jsDay}
-                    type="button"
+                    size="sm"
+                    variant={active ? 'selected' : 'default'}
                     onClick={() => toggleReminderDay(d.jsDay)}
-                    className={cn(
-                      'h-9 rounded-full border text-xs font-semibold cursor-pointer transition-colors',
-                      active
-                        ? 'bg-[var(--pill-bg)] text-[var(--pill-fg)] border-[var(--pill-bg)]'
-                        : 'bg-[var(--bg-surface-2)] text-[var(--text-muted)] border-[var(--border-subtle)]',
-                    )}
+                    aria-pressed={active}
+                    className="w-full h-9 px-0 font-semibold"
                   >
                     {d.label}
-                  </button>
+                  </Chip>
                 );
               })}
             </div>
@@ -2178,56 +2061,24 @@ export function HabitFormModal({
             placeholder={t('reminderLabelOptional')}
             className="rounded-full"
           />
-
-          <div className="grid grid-cols-2 gap-2.5">
-            <Button variant="secondary" onClick={() => setAddReminderOpen(false)}>
-              {t('cancel')}
-            </Button>
-            <Button
-              variant="primary"
-              onClick={() => {
-                setReminders((prev) => [
-                  ...prev,
-                  {
-                    id: createId(),
-                    hour: draftRemHour,
-                    minute: draftRemMinute,
-                    days: [...draftRemDays],
-                    enabled: true,
-                    label: draftRemLabel.trim() || undefined,
-                  },
-                ]);
-                setAddReminderOpen(false);
-              }}
-            >
-              {t('save')}
-            </Button>
-          </div>
         </div>
-      </ModalSheet>
+      </BottomSheet>
 
       {/* Sub-Modal: Tạo danh sách */}
-      <ModalSheet
+      <BottomSheet
         open={createListOpen}
         onClose={() => setCreateListOpen(false)}
         title={t('createListTitle')}
         maxWidthClass="max-w-sm"
         hideCloseButton
-      >
-        <div className="space-y-4">
-          <Input
-            value={draftListName}
-            onChange={(e) => setDraftListName(e.target.value)}
-            placeholder={t('listNamePlaceholder')}
-            autoFocus
-            className="rounded-full"
-          />
-          <div className="grid grid-cols-2 gap-2.5">
-            <Button variant="secondary" onClick={() => setCreateListOpen(false)}>
+        footer={
+          <div className="grid grid-cols-2 gap-2.5 w-full">
+            <Button variant="secondary" size="lg" onClick={() => setCreateListOpen(false)}>
               {t('cancel')}
             </Button>
             <Button
               variant="primary"
+              size="lg"
               disabled={!draftListName.trim()}
               onClick={async () => {
                 const clean = draftListName.trim();
@@ -2240,16 +2091,42 @@ export function HabitFormModal({
               {t('save')}
             </Button>
           </div>
-        </div>
-      </ModalSheet>
+        }
+      >
+        <Input
+          value={draftListName}
+          onChange={(e) => setDraftListName(e.target.value)}
+          placeholder={t('listNamePlaceholder')}
+          autoFocus
+          className="rounded-full"
+        />
+      </BottomSheet>
 
       {/* Sub-Modal: Lượng tăng tùy chỉnh */}
-      <ModalSheet
+      <BottomSheet
         open={incrementOpen}
         onClose={() => setIncrementOpen(false)}
         title={t('customIncrementTitle')}
         maxWidthClass="max-w-sm"
         hideCloseButton
+        footer={
+          <div className="grid grid-cols-2 gap-2.5 w-full">
+            <Button variant="secondary" size="lg" onClick={() => setIncrementOpen(false)}>
+              {t('cancel')}
+            </Button>
+            <Button
+              variant="primary"
+              size="lg"
+              onClick={() => {
+                const next = Math.max(1, Math.min(9999, Math.round(Number(draftStep) || 1)));
+                setStepAmount(next);
+                setIncrementOpen(false);
+              }}
+            >
+              {t('applyBtn')}
+            </Button>
+          </div>
+        }
       >
         <div className="space-y-4">
           <div className="flex items-center justify-center gap-3">
@@ -2260,7 +2137,7 @@ export function HabitFormModal({
                 aria-label="-1"
                 className="w-10 h-10 rounded-full flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface)] cursor-pointer transition-colors"
               >
-                <ChevronDown className="w-4 h-4" />
+                <ChevronDown className="w-4 h-4" strokeWidth={1.75} />
               </button>
               <input
                 type="number"
@@ -2281,7 +2158,7 @@ export function HabitFormModal({
                 aria-label="+1"
                 className="w-10 h-10 rounded-full flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface)] cursor-pointer transition-colors"
               >
-                <ChevronUp className="w-4 h-4" />
+                <ChevronUp className="w-4 h-4" strokeWidth={1.75} />
               </button>
             </div>
             <span className="text-sm font-medium text-[var(--text-secondary)]">
@@ -2292,91 +2169,56 @@ export function HabitFormModal({
           <p className="text-xs text-[var(--text-secondary)] text-center leading-relaxed">
             {t('customIncrementHint')}
           </p>
-
-          <div className="grid grid-cols-2 gap-2.5">
-            <Button variant="secondary" onClick={() => setIncrementOpen(false)}>
-              {t('cancel')}
-            </Button>
-            <Button
-              variant="primary"
-              onClick={() => {
-                const next = Math.max(1, Math.min(9999, Math.round(Number(draftStep) || 1)));
-                setStepAmount(next);
-                setIncrementOpen(false);
-              }}
-            >
-              {t('applyBtn')}
-            </Button>
-          </div>
         </div>
-      </ModalSheet>
+      </BottomSheet>
 
       {/* Sub-Modal: Cài đặt bộ hẹn giờ */}
-      <ModalSheet
+      <BottomSheet
         open={timerSettingsOpen}
         onClose={() => setTimerSettingsOpen(false)}
         title={t('timerSettingsLabel')}
         maxWidthClass="max-w-sm"
         hideCloseButton
+        footer={
+          <div className="grid grid-cols-2 gap-2.5 w-full">
+            <Button variant="secondary" size="lg" onClick={() => setTimerSettingsOpen(false)}>
+              {t('cancel')}
+            </Button>
+            <Button
+              variant="primary"
+              size="lg"
+              onClick={() => {
+                const totalSec = Math.max(60, draftCdHour * 3600 + draftCdMinute * 60);
+                setTimerDefaultMode(draftTimerMode);
+                setTimerDefaultCountdownSeconds(totalSec);
+                setTimerSettingsCustomized(true);
+                setTimerSettingsOpen(false);
+              }}
+            >
+              {t('applyBtn')}
+            </Button>
+          </div>
+        }
       >
         <div className="space-y-4">
           <div className="flex items-center justify-between gap-2">
             <HelpLabel label={t('defaultTimerLabel')} helpText={t('helpTimerSettings')} />
 
-            <div className="relative">
-              <div className="inline-flex items-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] overflow-hidden">
-                <button
-                  type="button"
-                  onClick={() => setOpenMenu((m) => (m === 'timerMode' ? null : 'timerMode'))}
-                  className="h-9 pl-3.5 pr-3 text-xs sm:text-[13px] font-medium text-[var(--text-primary)] cursor-pointer"
-                >
-                  {draftTimerMode === 'countdown' ? t('timerCountdownTab') : t('timerStopwatchTab')}
-                </button>
-                <div className="w-px h-5 bg-[var(--border-subtle)]" />
-                <button
-                  type="button"
-                  onClick={() => setOpenMenu((m) => (m === 'timerMode' ? null : 'timerMode'))}
-                  aria-label={t('defaultTimerLabel')}
-                  className="h-9 w-8 flex items-center justify-center text-[var(--text-secondary)] cursor-pointer"
-                >
-                  <ChevronDown
-                    className={cn(
-                      'w-4 h-4 transition-transform',
-                      openMenu === 'timerMode' && 'rotate-180',
-                    )}
-                  />
-                </button>
-              </div>
-
-              {openMenu === 'timerMode' ? (
-                <div className="absolute right-0 top-10 z-30 w-44 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] shadow-2xl p-1.5 space-y-0.5">
-                  {(
-                    [
-                      { id: 'stopwatch', label: t('timerStopwatchTab') },
-                      { id: 'countdown', label: t('timerCountdownTab') },
-                    ] as const
-                  ).map((mOpt) => (
-                    <button
-                      key={mOpt.id}
-                      type="button"
-                      onClick={() => {
-                        setDraftTimerMode(mOpt.id);
-                        setOpenMenu(null);
-                      }}
-                      className={cn(
-                        'w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs sm:text-[13px] cursor-pointer',
-                        draftTimerMode === mOpt.id
-                          ? 'bg-[var(--bg-surface-2)] text-[var(--text-primary)] font-semibold'
-                          : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-2)]/70',
-                      )}
-                    >
-                      <span>{mOpt.label}</span>
-                      {draftTimerMode === mOpt.id ? <Check className="w-3.5 h-3.5" /> : null}
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-            </div>
+            <Select
+              value={draftTimerMode}
+              onValueChange={(v) => setDraftTimerMode(v as 'stopwatch' | 'countdown')}
+            >
+              <SelectTrigger
+                className="w-36 bg-[var(--bg-surface-2)] shrink-0"
+                aria-label={t('defaultTimerLabel')}
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="stopwatch">{t('timerStopwatchTab')}</SelectItem>
+                <SelectItem value="countdown">{t('timerCountdownTab')}</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
 
           <div className="space-y-2 pt-2 border-t border-[var(--border-subtle)]">
@@ -2384,7 +2226,7 @@ export function HabitFormModal({
               {t('defaultCountdownLabel')}
             </div>
 
-            <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] p-3 flex items-center justify-center gap-3">
+            <WheelPickerFrame className="bg-[var(--bg-surface-2)] p-3 flex items-center justify-center gap-3">
               <div className="flex items-center gap-1.5">
                 <WheelColumn
                   items={TIMER_HOURS_OPTIONS}
@@ -2438,48 +2280,27 @@ export function HabitFormModal({
                   {t('timerUnitMin')}
                 </span>
               </div>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2.5">
-            <Button variant="secondary" onClick={() => setTimerSettingsOpen(false)}>
-              {t('cancel')}
-            </Button>
-            <Button
-              variant="primary"
-              onClick={() => {
-                const totalSec = Math.max(60, draftCdHour * 3600 + draftCdMinute * 60);
-                setTimerDefaultMode(draftTimerMode);
-                setTimerDefaultCountdownSeconds(totalSec);
-                setTimerSettingsCustomized(true);
-                setTimerSettingsOpen(false);
-              }}
-            >
-              {t('applyBtn')}
-            </Button>
+            </WheelPickerFrame>
           </div>
         </div>
-      </ModalSheet>
+      </BottomSheet>
 
       {/* Sub-Modal: Delete Confirmation */}
-      <ModalSheet
+      <BottomSheet
         open={confirmDeleteOpen}
         onClose={() => setConfirmDeleteOpen(false)}
         title={t('detailDeleteHabit')}
         maxWidthClass="max-w-sm"
         hideCloseButton
-      >
-        {editingHabit && onDelete ? (
-          <div className="space-y-4">
-            <p className="text-sm text-[var(--text-secondary)]">
-              {t('detailDeleteConfirm', { name: editingHabit.name })}
-            </p>
-            <div className="grid grid-cols-2 gap-2.5">
-              <Button variant="secondary" onClick={() => setConfirmDeleteOpen(false)}>
+        footer={
+          editingHabit && onDelete ? (
+            <div className="grid grid-cols-2 gap-2.5 w-full">
+              <Button variant="secondary" size="lg" onClick={() => setConfirmDeleteOpen(false)}>
                 {t('cancel')}
               </Button>
               <Button
                 variant="destructive"
+                size="lg"
                 onClick={() => {
                   onDelete(editingHabit);
                   setConfirmDeleteOpen(false);
@@ -2489,9 +2310,15 @@ export function HabitFormModal({
                 {t('delete')}
               </Button>
             </div>
-          </div>
+          ) : undefined
+        }
+      >
+        {editingHabit && onDelete ? (
+          <p className="text-sm text-[var(--text-secondary)]">
+            {t('detailDeleteConfirm', { name: editingHabit.name })}
+          </p>
         ) : null}
-      </ModalSheet>
+      </BottomSheet>
     </div>
   );
 }

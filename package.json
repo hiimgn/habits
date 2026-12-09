@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "dev": "npm run build && PORT=3000 HOST=0.0.0.0 node server/index.mjs",
+    "dev": "DEV_VITE=1 PORT=3000 HOST=0.0.0.0 node server/index.mjs",
     "start": "PORT=3000 HOST=0.0.0.0 node server/index.mjs",
     "build": "tsc -b && vite build",
     "lint": "tsc --noEmit",
@@ -16,12 +16,14 @@
   "dependencies": {
     "@capacitor/android": "^7.2.0",
     "@capacitor/core": "^7.2.0",
+    "@radix-ui/react-select": "^2.4.4",
     "clsx": "^2.1.1",
     "dexie": "^4.0.11",
     "lucide-react": "^0.511.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
-    "tailwind-merge": "^3.3.0"
+    "tailwind-merge": "^3.3.0",
+    "vaul": "^1.1.2"
   },
   "devDependencies": {
     "@capacitor/cli": "^7.2.0",

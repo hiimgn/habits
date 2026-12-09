@@ -3,7 +3,6 @@ import {
   AlertCircle,
   Check,
   ChevronDown,
-  ChevronLeft,
   Disc,
   Minus,
   Pause,
@@ -18,7 +17,25 @@ import {
 } from 'lucide-react';
 import { DateTimeWheelPicker } from '@/components/DateTimeWheelPicker';
 import { DurationWheelPicker } from '@/components/DurationWheelPicker';
-import { Button, HelpBubble, Input, ModalSheet } from '@/components/ui';
+import {
+  BottomSheet,
+  EmptyState,
+  HelpBubble,
+  IconButton,
+  SegmentedControl,
+  SubPageHeader,
+} from '@/components/app';
+import {
+  Button,
+  Card,
+  Input,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Switch,
+} from '@/components/ui';
 import { isHoursUnit, isTargetHabit } from '@/lib/date';
 import { displayUnit, useI18n, type Lang } from '@/lib/i18n';
 import { cn, createId } from '@/lib/utils';
@@ -483,73 +500,44 @@ export function TimerDrawer({
   const ringOffset = ringCircumference * (1 - countdownProgressRatio);
 
   return (
-    <div className="fixed inset-0 z-40 bg-[var(--bg-app)] lg:bg-black/65 lg:backdrop-blur-xs flex items-stretch lg:items-center lg:justify-center lg:p-6">
+    <div className="fixed inset-0 z-40 bg-[var(--bg-app)] lg:bg-[var(--backdrop-scrim)] lg:backdrop-blur-xs flex items-stretch lg:items-center lg:justify-center lg:p-6">
       <div
         className="fixed inset-0 hidden lg:block"
         onClick={onClose}
       />
 
       <div className="relative z-10 w-full h-full lg:h-auto lg:max-h-[88vh] lg:max-w-lg lg:rounded-2xl lg:border lg:border-[var(--border-subtle)] bg-[var(--bg-app)] lg:bg-[var(--bg-surface)] lg:shadow-2xl flex flex-col overflow-hidden">
-        {/* Top Header */}
-        <header className="flex items-center justify-between gap-3 px-4 sm:px-5 pt-3 pb-3 border-b border-[var(--border-subtle)] shrink-0">
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t('back')}
-            className="h-10 w-10 lg:h-9 lg:w-9 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer transition-colors shrink-0"
-          >
-            <ChevronLeft className="w-5 h-5 lg:w-4 lg:h-4" />
-          </button>
-
-          <h2 className="text-[17px] lg:text-lg font-semibold tracking-tight truncate">
-            {t('timerDrawerTitle')}
-          </h2>
-
-          {elapsedMs > 0 && !isRunning ? (
-            <button
-              type="button"
-              onClick={handleResetTimer}
-              title={t('timerResetBtn')}
-              aria-label={t('timerResetBtn')}
-              className="h-10 w-10 lg:h-9 lg:w-9 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer transition-colors shrink-0"
-            >
-              <RotateCcw className="w-4 h-4" />
-            </button>
-          ) : (
-            <div className="w-10 lg:w-9 shrink-0" />
-          )}
-        </header>
+        {/* Top Header (strictly no border-b divider) */}
+        <SubPageHeader
+          title={t('timerDrawerTitle')}
+          onBack={onClose}
+          backLabel={t('back')}
+          className="px-4 sm:px-5 pt-3 pb-2"
+          actions={
+            elapsedMs > 0 && !isRunning ? (
+              <IconButton
+                variant="surface-elevated"
+                size="md"
+                onClick={handleResetTimer}
+                title={t('timerResetBtn')}
+                aria-label={t('timerResetBtn')}
+              >
+                <RotateCcw className="w-4 h-4" strokeWidth={1.75} />
+              </IconButton>
+            ) : undefined
+          }
+        />
 
         {/* Top 2-Mode Segmented Pill Switcher (Bấm giờ | Đếm ngược) */}
-        <div className="px-4 sm:px-5 pt-3.5 shrink-0">
-          <div className="grid grid-cols-2 gap-0.5 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] p-[3px]">
-            <button
-              type="button"
-              disabled={isRunning}
-              onClick={() => handleSwitchMode('stopwatch')}
-              className={cn(
-                'h-[30px] rounded-full text-[13.5px] transition-colors cursor-pointer disabled:cursor-not-allowed',
-                activeMode === 'stopwatch'
-                  ? 'bg-[var(--seg-active-bg)] text-[var(--text-primary)] font-semibold shadow-2xs'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)] font-medium',
-              )}
-            >
-              {t('timerStopwatchTab')}
-            </button>
-            <button
-              type="button"
-              disabled={isRunning}
-              onClick={() => handleSwitchMode('countdown')}
-              className={cn(
-                'h-[30px] rounded-full text-[13.5px] transition-colors cursor-pointer disabled:cursor-not-allowed',
-                activeMode === 'countdown'
-                  ? 'bg-[var(--seg-active-bg)] text-[var(--text-primary)] font-semibold shadow-2xs'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)] font-medium',
-              )}
-            >
-              {t('timerCountdownTab')}
-            </button>
-          </div>
+        <div className="px-4 sm:px-5 pt-1.5 shrink-0">
+          <SegmentedControl
+            value={activeMode}
+            onValueChange={handleSwitchMode}
+            options={[
+              { value: 'stopwatch', label: t('timerStopwatchTab'), disabled: isRunning },
+              { value: 'countdown', label: t('timerCountdownTab'), disabled: isRunning },
+            ]}
+          />
         </div>
 
         {/* Body */}
@@ -658,11 +646,11 @@ export function TimerDrawer({
             <>
 
               {/* Centisecond Digital Clock Display */}
-              <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] py-7 px-4 text-center">
+              <Card className="bg-[var(--bg-surface-2)] py-7 px-4 text-center shadow-none">
                 <div className="font-mono text-5xl sm:text-[54px] font-bold tracking-tight tabular-nums leading-none">
                   {formatStopwatchClock(elapsedMs)}
                 </div>
-              </div>
+              </Card>
 
               {/* 2 Dynamic Pill Action Buttons ([Lap / Stop] | [Start / Pause / Resume]) */}
               <div className="grid grid-cols-2 gap-2.5">
@@ -715,41 +703,26 @@ export function TimerDrawer({
               {/* Sub-tabs: Vòng | Sự kiện */}
               {showSubTabs ? (
                 <div className="flex-1 flex flex-col min-h-[160px] pt-1">
-                  <div className="grid grid-cols-2 gap-0.5 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] p-[3px] mb-3 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => setSubTab('laps')}
-                      className={cn(
-                        'h-[30px] rounded-full text-[13px] transition-colors cursor-pointer',
-                        subTab === 'laps'
-                          ? 'bg-[var(--seg-active-bg)] text-[var(--text-primary)] font-semibold shadow-2xs'
-                          : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)] font-medium',
-                      )}
-                    >
-                      {t('timerLapsTab')}
-                      {laps.length > 0 ? ` (${laps.length + 1})` : ''}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSubTab('events')}
-                      className={cn(
-                        'h-[30px] rounded-full text-[13px] transition-colors cursor-pointer',
-                        subTab === 'events'
-                          ? 'bg-[var(--seg-active-bg)] text-[var(--text-primary)] font-semibold shadow-2xs'
-                          : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)] font-medium',
-                      )}
-                    >
-                      {t('timerEventsTab')}
-                      {events.length > 0 ? ` (${events.length})` : ''}
-                    </button>
-                  </div>
+                  <SegmentedControl
+                    value={subTab}
+                    onValueChange={setSubTab}
+                    className="mb-3 shrink-0"
+                    options={[
+                      {
+                        value: 'laps',
+                        label: `${t('timerLapsTab')}${laps.length > 0 ? ` (${laps.length + 1})` : ''}`,
+                      },
+                      {
+                        value: 'events',
+                        label: `${t('timerEventsTab')}${events.length > 0 ? ` (${events.length})` : ''}`,
+                      },
+                    ]}
+                  />
 
                   {subTab === 'laps' ? (
                     <div className="flex-1 overflow-y-auto space-y-1.5 pr-0.5">
                       {laps.length === 0 ? (
-                        <div className="rounded-2xl border border-dashed border-[var(--border-subtle)] py-6 px-4 text-center text-xs text-[var(--text-muted)]">
-                          {t('timerNoLapsYet')}
-                        </div>
+                        <EmptyState compact description={t('timerNoLapsYet')} />
                       ) : (
                         <>
                           {laps.map((lap) => (
@@ -940,184 +913,21 @@ export function TimerDrawer({
       </div>
 
       {/* Modal: "Mục hoạt động mới" (triggered when pressing ■ Stop on paused stopwatch) */}
-      <ModalSheet
+      <BottomSheet
         open={saveModalOpen}
         onClose={() => setSaveModalOpen(false)}
         title={t('timerNewActivityTitle')}
         subtitle={saveHabit ? saveHabit.name : undefined}
         maxWidthClass="max-w-md"
         hideCloseButton
-      >
-        <div className="space-y-4">
-          {isFutureDate ? (
-            <div className="rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] px-3.5 py-2.5 text-xs font-medium text-[var(--text-primary)] flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0" />
-              <span>{t('timerFutureDateError')}</span>
-            </div>
-          ) : null}
-
-          {!activeHabitId ? (
-            <div>
-              <label className="text-xs font-medium text-[var(--text-secondary)] block mb-1.5">
-                {t('timerAttachLabel')}
-              </label>
-              {eligibleHabits.length === 0 ? (
-                <div className="text-xs text-[var(--text-muted)] py-2">
-                  {t('timerNoEligible')}
-                </div>
-              ) : (
-                <select
-                  value={saveHabitId}
-                  onChange={(e) => {
-                    const nextId = e.target.value;
-                    setSaveHabitId(nextId);
-                    const nextHabit = eligibleHabits.find((h) => h.id === nextId);
-                    if (nextHabit) {
-                      setSaveValue(
-                        String(
-                          nextHabit.type === 'count'
-                            ? 1
-                            : Math.max(1, Math.round(elapsedMs / 60000)),
-                        ),
-                      );
-                    }
-                  }}
-                  className="w-full h-10 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-4 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--border-strong)]"
-                >
-                  {eligibleHabits.map((h) => (
-                    <option key={h.id} value={h.id}>
-                      {h.name}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </div>
-          ) : null}
-
-          {/* Value Stepper Row */}
-          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-4 py-3.5 flex items-center justify-center gap-3">
-            <button
-              type="button"
-              onClick={() => setSaveValue(String(Math.max(1, parsedSaveValue - 1)))}
-              aria-label="-1"
-              className="w-9 h-9 rounded-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] flex items-center justify-center cursor-pointer transition-colors"
-            >
-              <Minus className="w-4 h-4" />
-            </button>
-
-            <input
-              type="number"
-              inputMode="numeric"
-              min={1}
-              max={9999}
-              value={saveValue}
-              onChange={(e) => setSaveValue(e.target.value)}
-              onBlur={() => {
-                const n = Math.round(Number(saveValue) || 0);
-                setSaveValue(String(Math.max(1, Math.min(9999, n))));
-              }}
-              className="no-spinner w-20 h-10 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 text-center text-lg font-bold tabular-nums text-[var(--text-primary)] focus:outline-none focus:border-[var(--border-strong)]"
-            />
-
-            <button
-              type="button"
-              onClick={() => setSaveValue(String(parsedSaveValue + 1))}
-              aria-label="+1"
-              className="w-9 h-9 rounded-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] flex items-center justify-center cursor-pointer transition-colors"
-            >
-              <Plus className="w-4 h-4" />
-            </button>
-
-            <span className="text-sm font-medium text-[var(--text-secondary)]">
-              {saveHabit
-                ? isHoursUnit(saveHabit.unit)
-                  ? t('timerUnitMin')
-                  : displayUnit(saveHabit.unit, lang)
-                : lang === 'vi'
-                  ? 'phút'
-                  : 'min'}
-            </span>
-          </div>
-
-          {/* Date & Time Picker Card */}
-          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] p-3.5 space-y-3">
-            <div className="text-center text-xs font-medium text-[var(--text-muted)]">
-              {includeTime ? t('timerAtPreposition') : t('timerOnPreposition')}
-            </div>
-
-            {/* Hevy-style Swipeable + Tap-to-Type Date & Time Wheel */}
-            <DateTimeWheelPicker
-              dateKey={entryDateKey}
-              todayKey={todayKey}
-              includeTime={includeTime}
-              hour={entryHour}
-              minute={entryMinute}
-              onChangeDateKey={setEntryDateKey}
-              onChangeHour={setEntryHour}
-              onChangeMinute={setEntryMinute}
-            />
-
-            {/* Toggle: Thêm giờ? */}
-            <div className="flex items-center justify-center gap-2.5 pt-1">
-              <span className="text-xs font-medium text-[var(--text-secondary)]">
-                {t('timerIncludeTimeLabel')}
-              </span>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={includeTime}
-                onClick={() => setIncludeTime((v) => !v)}
-                className={cn(
-                  'relative w-11 h-6 rounded-full border transition-colors cursor-pointer p-0.5',
-                  includeTime
-                    ? 'bg-[var(--pill-bg)] border-[var(--pill-bg)]'
-                    : 'bg-[var(--bg-surface)] border-[var(--border-subtle)]',
-                )}
-              >
-                <span
-                  className={cn(
-                    'block w-4.5 h-4.5 rounded-full transition-transform',
-                    includeTime
-                      ? 'translate-x-5 bg-[var(--pill-fg)]'
-                      : 'translate-x-0 bg-[var(--text-muted)]',
-                  )}
-                />
-              </button>
-            </div>
-          </div>
-
-          {/* Journal Note Toggle */}
-          <button
-            type="button"
-            onClick={() => setAttachNoteOpen((v) => !v)}
-            className={cn(
-              'w-full h-11 rounded-full border px-4 flex items-center justify-between text-xs sm:text-[13px] font-medium transition-colors cursor-pointer',
-              attachNoteOpen
-                ? 'bg-[var(--bg-surface-elevated)] border-[var(--border-strong)] text-[var(--text-primary)]'
-                : 'bg-[var(--bg-surface-2)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]',
-            )}
-          >
-            <span>{t('timerAttachNoteBtn')}</span>
-            <SquarePen className="w-4 h-4 shrink-0" />
-          </button>
-
-          {attachNoteOpen ? (
-            <Input
-              value={entryNote}
-              onChange={(e) => setEntryNote(e.target.value)}
-              placeholder={t('quickNotePlaceholder')}
-              autoFocus
-            />
-          ) : null}
-
-          {/* Cancel & Save Pill Buttons */}
-          <div className="grid grid-cols-2 gap-2.5 pt-1">
+        footer={
+          <div className="grid grid-cols-2 gap-2.5 w-full">
             <Button
               variant="secondary"
               size="lg"
               onClick={() => setSaveModalOpen(false)}
             >
-              <X className="w-4 h-4" />
+              <X className="w-4 h-4" strokeWidth={1.75} />
               <span>{t('cancel')}</span>
             </Button>
 
@@ -1145,12 +955,164 @@ export function TimerDrawer({
                 onClose();
               }}
             >
-              <Save className="w-4 h-4" />
+              <Save className="w-4 h-4" strokeWidth={1.75} />
               <span>{t('save')}</span>
             </Button>
           </div>
+        }
+      >
+        <div className="space-y-4">
+          {isFutureDate ? (
+            <div className="rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] px-3.5 py-2.5 text-xs font-medium text-[var(--text-primary)] flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+              <span>{t('timerFutureDateError')}</span>
+            </div>
+          ) : null}
+
+          {!activeHabitId ? (
+            <div>
+              <label className="text-xs font-medium text-[var(--text-secondary)] block mb-1.5">
+                {t('timerAttachLabel')}
+              </label>
+              {eligibleHabits.length === 0 ? (
+                <div className="text-xs text-[var(--text-muted)] py-2">
+                  {t('timerNoEligible')}
+                </div>
+              ) : (
+                <Select
+                  value={saveHabitId || undefined}
+                  onValueChange={(nextId) => {
+                    setSaveHabitId(nextId);
+                    const nextHabit = eligibleHabits.find((h) => h.id === nextId);
+                    if (nextHabit) {
+                      setSaveValue(
+                        String(
+                          nextHabit.type === 'count'
+                            ? 1
+                            : Math.max(1, Math.round(elapsedMs / 60000)),
+                        ),
+                      );
+                    }
+                  }}
+                >
+                  <SelectTrigger className="h-10 bg-[var(--bg-surface-2)]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {eligibleHabits.map((h) => (
+                      <SelectItem key={h.id} value={h.id}>
+                        {h.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            </div>
+          ) : null}
+
+          {/* Value Stepper Row */}
+          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-4 py-3.5 flex items-center justify-center gap-3">
+            <IconButton
+              variant="surface"
+              size="sm"
+              className="w-9 h-9"
+              onClick={() => setSaveValue(String(Math.max(1, parsedSaveValue - 1)))}
+              aria-label="-1"
+            >
+              <Minus className="w-4 h-4" strokeWidth={1.75} />
+            </IconButton>
+
+            <input
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={9999}
+              value={saveValue}
+              onChange={(e) => setSaveValue(e.target.value)}
+              onBlur={() => {
+                const n = Math.round(Number(saveValue) || 0);
+                setSaveValue(String(Math.max(1, Math.min(9999, n))));
+              }}
+              className="no-spinner w-20 h-10 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 text-center text-lg font-bold tabular-nums text-[var(--text-primary)] focus:outline-none focus:border-[var(--border-strong)]"
+            />
+
+            <IconButton
+              variant="surface"
+              size="sm"
+              className="w-9 h-9"
+              onClick={() => setSaveValue(String(parsedSaveValue + 1))}
+              aria-label="+1"
+            >
+              <Plus className="w-4 h-4" strokeWidth={1.75} />
+            </IconButton>
+
+            <span className="text-sm font-medium text-[var(--text-secondary)]">
+              {saveHabit
+                ? isHoursUnit(saveHabit.unit)
+                  ? t('timerUnitMin')
+                  : displayUnit(saveHabit.unit, lang)
+                : lang === 'vi'
+                  ? 'phút'
+                  : 'min'}
+            </span>
+          </div>
+
+          {/* Date & Time Picker Card */}
+          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] p-3.5 space-y-3">
+            <div className="text-center text-xs font-medium text-[var(--text-muted)]">
+              {includeTime ? t('timerAtPreposition') : t('timerOnPreposition')}
+            </div>
+
+            {/* Swipeable + Tap-to-Type Date & Time Wheel */}
+            <DateTimeWheelPicker
+              dateKey={entryDateKey}
+              todayKey={todayKey}
+              includeTime={includeTime}
+              hour={entryHour}
+              minute={entryMinute}
+              onChangeDateKey={setEntryDateKey}
+              onChangeHour={setEntryHour}
+              onChangeMinute={setEntryMinute}
+            />
+
+            {/* Toggle: Thêm giờ? */}
+            <div className="flex items-center justify-center gap-2.5 pt-1">
+              <span className="text-xs font-medium text-[var(--text-secondary)]">
+                {t('timerIncludeTimeLabel')}
+              </span>
+              <Switch
+                checked={includeTime}
+                onCheckedChange={setIncludeTime}
+                label={t('timerIncludeTimeLabel')}
+              />
+            </div>
+          </div>
+
+          {/* Journal Note Toggle */}
+          <button
+            type="button"
+            onClick={() => setAttachNoteOpen((v) => !v)}
+            className={cn(
+              'w-full h-11 rounded-full border px-4 flex items-center justify-between text-xs sm:text-[13px] font-medium transition-colors cursor-pointer',
+              attachNoteOpen
+                ? 'bg-[var(--bg-surface-elevated)] border-[var(--border-strong)] text-[var(--text-primary)]'
+                : 'bg-[var(--bg-surface-2)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]',
+            )}
+          >
+            <span>{t('timerAttachNoteBtn')}</span>
+            <SquarePen className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+          </button>
+
+          {attachNoteOpen ? (
+            <Input
+              value={entryNote}
+              onChange={(e) => setEntryNote(e.target.value)}
+              placeholder={t('quickNotePlaceholder')}
+              autoFocus
+            />
+          ) : null}
         </div>
-      </ModalSheet>
+      </BottomSheet>
     </div>
   );
 }
