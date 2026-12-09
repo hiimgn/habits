@@ -26,7 +26,7 @@ export const db = new HabitsDatabase();
 
 export const DEFAULT_SETTINGS: AppSettings = {
   language: 'vi',
-  theme: 'oled',
+  theme: 'dark',
   viewMode: 'weekly',
   completedBehavior: 'keep',
   dayRolloverHour: 0,
@@ -44,7 +44,12 @@ export async function loadSettings(): Promise<AppSettings> {
   const row = await db.meta.get(SETTINGS_META_KEY);
   if (!row) return { ...DEFAULT_SETTINGS };
   try {
-    return { ...DEFAULT_SETTINGS, ...JSON.parse(row.value) };
+    const parsed = JSON.parse(row.value) as Partial<AppSettings>;
+    return {
+      ...DEFAULT_SETTINGS,
+      ...parsed,
+      theme: parsed.theme === 'light' ? 'light' : 'dark',
+    };
   } catch {
     return { ...DEFAULT_SETTINGS };
   }

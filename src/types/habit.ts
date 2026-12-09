@@ -2,15 +2,14 @@ import type { Lang } from '@/lib/i18n';
 
 export type HabitType = 'count' | 'timer' | 'quit' | 'mood' | 'weight' | 'journal' | 'task';
 export type HabitSection = 'daily' | 'other';
-export type ThemeMode = 'oled' | 'dark' | 'light';
+export type ThemeMode = 'dark' | 'light';
 export type ViewMode = 'compact' | 'weekly' | 'monthly' | 'yearly';
 export type CompletedBehavior = 'keep' | 'bottom' | 'hide';
-export type NavTab = 'habits' | 'journal' | 'calendar' | 'stats' | 'settings';
+export type NavTab = 'habits' | 'journal' | 'calendar';
 
 export type HabitGoalType = 'positive' | 'negative' | 'none';
 export type HabitGoalPeriod = 'day' | 'week' | 'month' | 'year' | 'custom';
 export type HabitDayScheduleMode = 'everyDay' | 'specificDays' | 'daysPerWeek';
-export type HabitPriority = 'none' | 'low' | 'medium' | 'high';
 
 export interface HabitReminder {
   id: string;
@@ -37,13 +36,11 @@ export interface HabitDraft {
   weeklyDays: number[];
   dayScheduleMode?: HabitDayScheduleMode;
   daysPerWeek?: number;
-  color?: string | null;
   goalType?: HabitGoalType;
   goalPeriod?: HabitGoalPeriod;
   customPeriodDays?: number;
   description?: string;
   listId?: string;
-  priority?: HabitPriority;
   stepAmount?: number;
   timerDefaultMode?: 'stopwatch' | 'countdown';
   timerDefaultCountdownSeconds?: number;
@@ -70,8 +67,6 @@ export interface Habit {
   dayScheduleMode?: HabitDayScheduleMode;
   /** Target active days per week (1..7) when dayScheduleMode === 'daysPerWeek'. */
   daysPerWeek?: number;
-  /** Optional custom accent color hex; null/undefined uses monochrome theme. */
-  color?: string | null;
   /** Goal direction: positive ("at least"), negative ("at most"), or none. */
   goalType?: HabitGoalType;
   /** Goal evaluation window. */
@@ -82,8 +77,6 @@ export interface Habit {
   description?: string;
   /** Optional custom list ID ('default' or custom list ID). */
   listId?: string;
-  /** Optional priority flag. */
-  priority?: HabitPriority;
   /** Increment added when tapping quick-action (+). Defaults to 1. */
   stepAmount?: number;
   /** Default timer tab when launching timer from this habit. */

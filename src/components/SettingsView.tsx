@@ -14,7 +14,7 @@ import {
   Wifi,
 } from 'lucide-react';
 import {
-  PageHeader,
+  AppSheet,
   Section,
   SegmentedControl,
   SlidingPillTrack,
@@ -26,6 +26,8 @@ import { cn } from '@/lib/utils';
 import type { AppSettings, SyncStatusInfo, ThemeMode } from '@/types/habit';
 
 interface SettingsViewProps {
+  open: boolean;
+  onClose: () => void;
   settings: AppSettings;
   syncStatus: SyncStatusInfo;
   habitCount: number;
@@ -39,6 +41,8 @@ interface SettingsViewProps {
 }
 
 export function SettingsView({
+  open,
+  onClose,
   settings,
   syncStatus,
   habitCount,
@@ -68,12 +72,14 @@ export function SettingsView({
   };
 
   return (
-    <div className="space-y-4 pb-24 lg:pb-8">
-      <PageHeader
-        title={t('settingsTitle')}
-        subtitle={t('settingsOfflineStats', { habits: habitCount, entries: entryCount })}
-      />
-
+    <AppSheet
+      open={open}
+      onClose={onClose}
+      size="form"
+      title={t('settingsTitle')}
+      subtitle={t('settingsOfflineStats', { habits: habitCount, entries: entryCount })}
+      maxWidthClass="max-w-3xl"
+    >
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
         <div className="space-y-4">
           <Section
@@ -104,7 +110,6 @@ export function SettingsView({
                 value={settings.theme}
                 onValueChange={(theme) => onUpdateSettings({ theme })}
                 options={[
-                  { value: 'oled', label: t('themeOledFull') },
                   { value: 'dark', label: t('themeDarkFull') },
                   { value: 'light', label: t('themeLightFull') },
                 ]}
@@ -132,7 +137,7 @@ export function SettingsView({
                       data-pill-active={active ? 'true' : undefined}
                       onClick={() => onUpdateSettings({ dayRolloverHour: h })}
                       className={cn(
-                        'relative h-9 rounded-full border text-xs font-semibold tabular-nums cursor-pointer transition-colors',
+                        'relative h-10 rounded-full border text-xs font-semibold tabular-nums cursor-pointer transition-colors after:content-[""] after:absolute after:inset-0 after:min-h-[44px]',
                         active
                           ? 'bg-transparent text-[var(--pill-fg)] border-transparent'
                           : 'bg-[var(--bg-surface-2)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)]',
@@ -267,6 +272,6 @@ export function SettingsView({
           </Section>
         </div>
       </div>
-    </div>
+    </AppSheet>
   );
 }

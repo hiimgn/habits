@@ -1,105 +1,102 @@
 # DESIGN.md — Habits Mono Design System
 
-> **Quy tắc bất di bất dịch:**  
-> **Không tự viết lại UI đã có component; cần biến thể mới thì thêm `variant` / `size` vào component đó.**  
-> Mọi component UI không được phép dùng màu cứng (`#hex`, `bg-zinc-*`, `text-red-*`, `border-amber-*`, v.v.) — mọi màu sắc phải đi qua biến CSS / design token để hoạt động đồng nhất trên cả **3 theme**.
+> **Quy tắc cứng cho mọi lần chỉnh sửa giao diện:**
+> 1. **Home (`Thói quen`) là màn hình chuẩn:** Khi có mâu thuẫn giữa các màn hình, quy chuẩn theo Home.
+> 2. **Không tự viết lại UI đã có component:** Cần biến thể mới thì thêm `variant` / `size` vào component dùng chung.
+> 3. **Cấm hard-code màu trong component:** Mọi màu phải đi qua CSS variables trong `src/index.css`; ngoại lệ duy nhất ngoài token đơn sắc là đỏ destructive cho thao tác xóa. Mọi component phải kiểm tra ở **cả 2 theme (Tối và Sáng)**.
 
 ---
 
-## 1. Phong cách & Nguyên tắc cốt lõi
+## 1. Phong cách & Hệ 2 Theme
 
-- **Hệ thẩm mỹ:** `shadcn/ui`, tối giản, đơn sắc, tương phản rõ ràng, tập trung nội dung & thói quen.
-- **Số liệu & Nhịp điệu:** Mọi bộ đếm, phần trăm, đồng hồ, thống kê bắt buộc dùng `tabular-nums`.
-- **Icon:** Dùng thống nhất `lucide-react` với **`strokeWidth={1.75}`** (trừ icon trạng thái đặc biệt cần fill như ngôi sao/ngọn lửa/cờ ưu tiên).
-- **Chuyển động:** Pill trượt mượt (`SlidingPillTrack`) dùng chung cho mọi `SegmentedControl`, bộ điều khiển dạng tab liền kề, và `BottomNav`.
-
----
-
-## 2. Hệ thống 3 Theme & Token màu (`src/index.css`)
-
-Tất cả token được khai báo cho `html[data-theme="oled"]`, `html[data-theme="dark"]`, và `html[data-theme="light"]`:
-
-| Vai trò | Token shadcn | Token app tương ứng | OLED (`#000`) | Dark (Zinc) | Light |
-|---|---|---|---|---|---|
-| Nền chính app | `--background` | `--bg-app` | `#000000` | `#09090b` | `#ffffff` |
-| Chữ chính | `--foreground` | `--text-primary` | `#fafafa` | `#fafafa` | `#09090b` |
-| Bề mặt Card / Sheet | `--card` | `--bg-surface` | `#0b0b0d` | `#111113` | `#ffffff` |
-| Nền phụ / Chip / Track | `--secondary` / `--muted` | `--bg-surface-2` | `#141417` | `#18181b` | `#f4f4f5` |
-| Nền nổi / Popover | `--popover` | `--bg-surface-elevated` | `#202024` | `#27272a` | `#e4e4e7` |
-| Nền ô nhập | `--bg-inset` | `--bg-inset` | `#050506` | `#09090b` | `#fafafa` |
-| Pill trượt active | `--seg-active-bg` | `--seg-active-bg` | `#232329` | `#27272a` | `#ffffff` |
-| Chữ phụ | `--text-secondary` | `--text-secondary` | `#a1a1aa` | `#a1a1aa` | `#52525b` |
-| Chữ mờ / Caption | `--muted-foreground` | `--text-muted` | `#71717a` | `#71717a` | `#71717a` |
-| Nút chính / Pill | `--primary` | `--pill-bg` | `#fafafa` | `#fafafa` | `#09090b` |
-| Chữ trên nút chính | `--primary-foreground` | `--pill-fg` | `#09090b` | `#09090b` | `#fafafa` |
-| Viền mảnh | `--border` | `--border-subtle` | `#232327` | `#27272a` | `#e4e4e7` |
-| Viền nhấn / Focus ring | `--ring` | `--border-strong` | `#52525b` | `#52525b` | `#71717a` |
-| Cảnh báo / Lỗi / Ưu tiên | `--status-*` / `--priority-*` | `--status-warning-*`, `--status-danger-*` | Token hóa theo theme | Token hóa theo theme | Token hóa theo theme |
-| Cường độ biểu đồ | `--bar-0` .. `--bar-4` | `--bar-0` .. `--bar-4` | Thang xám đơn sắc | Thang xám đơn sắc | Thang xám đảo ngược |
-| Chip gợi ý | `--chip-1` .. `--chip-3` | `--chip-1` .. `--chip-3`, `--chip-fg` | Trắng -> Xám sáng | Trắng -> Xám sáng | Đen -> Xám đậm |
+- **Phong cách:** `shadcn/ui`, tối giản, đơn sắc, tương phản cao.
+- **Chỉ 2 Theme (`html[data-theme="dark"]` và `html[data-theme="light"]`):**
+  - **Tối (Zinc — mặc định):** Nền chính `#09090b`, bề mặt `#111113`, phụ `#18181b`, nổi `#27272a`, chữ `#fafafa`.
+  - **Sáng:** Nền chính `#ffffff`, bề mặt `#ffffff`, phụ `#f4f4f5`, nổi `#e4e4e7`, chữ `#09090b`.
+  - **Không có theme OLED.** Không tồn tại `data-theme="oled"` hay chuỗi "OLED" trong UI/i18n/types.
+- **Số liệu & Biểu đồ Canvas:** Mọi số đếm, phần trăm, đồng hồ dùng `tabular-nums`. Khi vẽ Canvas (xuất ảnh thống kê), đọc màu thực từ `getComputedStyle(document.documentElement)` — không hard-code hex theo theme.
+- **Icon:** Dùng thống nhất `lucide-react` với **`strokeWidth={1.75}`**.
+- **Không chọn màu cho thói quen:** Không có màu tùy chỉnh cho `Habit` (`color`), không có bảng chọn màu, không dùng `src/lib/colors.ts`. Phần chọn icon giữ nguyên (ngoại lệ popover chọn icon trong form thói quen).
+- **Mức ưu tiên (`priority`):** Không dùng cho `Habit` (ẩn khỏi form, thẻ, menu và xóa khỏi kiểu `Habit`). Nếu dùng cho `Task` (công việc) thì chỉ phân biệt bằng **icon / nhãn / độ đậm chữ**, tuyệt đối **không phân biệt bằng màu**.
 
 ---
 
-## 3. Thang kích thước (Scales)
+## 2. Token màu (`src/index.css`)
 
-### Spacing
-- Container ngang màn hình: `px-4 sm:px-5 lg:px-8`
-- Khoảng cách giữa các section chính: `space-y-4 lg:space-y-5`
-- Padding trong Card / Section: `p-4` (compact rows: `px-4 py-3`)
-- Khoảng cách nhóm nút action: `gap-2` (`8px`) hoặc `gap-2.5` (`10px`)
-
-### Border Radius
-- **Card / Section / RadioCard / EmptyState / Select Content:** `16px` (`rounded-2xl`)
-- **Nested item / Popover item / Small tile:** `12px` (`rounded-xl`)
-- **Button / IconButton / Input / Chip / SegmentedControl / Switch:** `9999px` (`rounded-full`)
-- **BottomSheet (Drawer):** `24px` đỉnh trên mobile (`rounded-t-3xl`), `16px` các góc trên desktop (`sm:rounded-2xl`)
-
-### Typography
-- **Page Title (4 tab chính):** `text-lg lg:text-xl font-semibold tracking-[-0.015em] text-[var(--text-primary)]`
-- **SubPage Title (trang con):** `text-[17px] lg:text-lg font-semibold tracking-[-0.015em] text-[var(--text-primary)]`
-- **Section Title:** `text-[15px] font-semibold tracking-[-0.01em] text-[var(--text-primary)]`
-- **Body:** `text-[13px] sm:text-sm text-[var(--text-primary)] leading-snug`
-- **Caption / Helper / Subtitle:** `text-xs text-[var(--text-muted)] leading-snug`
+| Vai trò | Token shadcn | Token app | Tối (Zinc) | Sáng |
+|---|---|---|---|---|
+| Nền chính app | `--background` | `--bg-app` | `#09090b` | `#ffffff` |
+| Chữ chính | `--foreground` | `--text-primary` | `#fafafa` | `#09090b` |
+| Bề mặt Card / Sheet | `--card` | `--bg-surface` | `#111113` | `#ffffff` |
+| Nền phụ / Chip / Track | `--secondary` / `--muted` | `--bg-surface-2` | `#18181b` | `#f4f4f5` |
+| Nền nổi / Popover / Select | `--popover` | `--bg-surface-elevated` | `#27272a` | `#e4e4e7` |
+| Nền ô nhập | `--bg-inset` | `--bg-inset` | `#09090b` | `#fafafa` |
+| Pill trượt active | `--seg-active-bg` | `--seg-active-bg` | `#27272a` | `#ffffff` |
+| Chữ phụ | `--text-secondary` | `--text-secondary` | `#a1a1aa` | `#52525b` |
+| Chữ mờ / Caption | `--muted-foreground` | `--text-muted` | `#71717a` | `#71717a` |
+| Pill / Nút chính | `--primary` | `--pill-bg` | `#fafafa` | `#09090b` |
+| Chữ trên nút chính | `--primary-foreground` | `--pill-fg` | `#09090b` | `#fafafa` |
+| Viền mảnh | `--border` | `--border-subtle` | `#27272a` | `#e4e4e7` |
+| Viền nhấn / Focus ring | `--ring` | `--border-strong` | `#52525b` | `#71717a` |
+| Destructive (xóa) | `--destructive` | `--status-danger-*` | Đỏ xóa theo theme | Đỏ xóa theo theme |
 
 ---
 
-## 4. Hợp đồng Header (Header Contracts)
+## 3. Phân loại giao diện: TRANG vs SHEET
 
-### `<PageHeader>` — Dùng cho 4 tab chính (`Thói quen`, `Nhật ký`, `Lịch`, `Cài đặt`)
-- **Bố cục thống nhất 1 kiểu:** Tiêu đề căn trái (`left-aligned`) + phụ đề tùy chọn bên dưới + khe `actions` bên phải (`flex items-center gap-2 shrink-0`).
-- **Không** dùng hai giao diện header khác hướng căn (trái vs giữa) giữa các tab chính.
-- Không có đường gạch ngang thô trên mobile (`pb-3` thoáng sạch); hỗ trợ tùy chọn slot `below` cho thanh lọc/thanh ngày khi cần.
+### A. TRANG (chỉ 3 trang cấp cao, có `BottomNav` ở mobile & Sidebar ở desktop)
+1. **Thói quen** (`habits`)
+2. **Nhật ký** (`journal`)
+3. **Lịch** (`calendar`)
 
-### `<SubPageHeader>` — Dùng cho mọi trang con có nút quay lại
-- Trái: Nút quay lại tròn `<IconButton variant="surface">` (`ChevronLeft`, `strokeWidth={1.75}`).
-- Giữa: Tiêu đề căn giữa (`truncate`) + phụ đề tùy chọn bên dưới.
-- Phải: Khe `actions` (tự chèn spacer cân xứng `w-9`/`w-10` nếu không có nút phải để giữ tiêu đề chính giữa tuyệt đối).
-- **TUYỆT ĐỐI KHÔNG CÓ ĐƯỜNG GẠCH DƯỚI (`border-b`)** ở dưới header (đồng bộ với *Bộ hẹn giờ*, *Thói quen mới*, *Mục hoạt động mới*, *Chi tiết thói quen*, *Loại theo dõi*, *Thống kê tổng*, *Form thói quen*).
+- **Hợp đồng `<PageHeader>`:**
+  - **Tiêu đề CĂN GIỮA** (`text-center`), phụ đề tùy chọn ngay dưới.
+  - Hỗ trợ slot trái (`leftActions`) và phải (`actions`) cân xứng, **không có đường kẻ ngăn cách (`border-b`)**.
+
+### B. SHEET (`AppSheet` — mọi màn hình còn lại)
+- Mọi thứ ngoài 3 trang chính (**tạo/sửa thói quen, chọn loại theo dõi, chi tiết thói quen, cài đặt, thống kê, bộ hẹn giờ, chọn giờ, log nhanh, xác nhận...**) đều là **sheet nổi từ đáy lên** dựa trên `vaul` (`Drawer`). **Không** còn trang con toàn màn hình có nút quay lại.
+- **Hai kiểu chiều cao:**
+  - `size="form"`: `~90dvh` cố định giữa các bước để không bị giật khi chuyển bước.
+  - `size="compact"`: co vừa nội dung (tối đa `90dvh`).
+- **Backdrop:** Làm mờ tối màn hình bên dưới (`--backdrop-scrim` + `backdrop-blur-xs`) nhưng vẫn thấy mờ nội dung phía sau.
+- **Hợp đồng Header của `AppSheet`:**
+  - **Tiêu đề CĂN TRÁI**, phụ đề tùy chọn ngay dưới; **KHÔNG gạch ngăn (`border-b`)**.
+  - **Bước 1 (hoặc sheet 1 bước):** nút **`✕`** ở góc trên bên phải.
+  - **Bước 2 trở đi của sheet nhiều bước:** nút **`←` THAY CHỖ nút `✕`** ở đúng góc phải đó (không còn `✕`, không thêm nút bên trái, tiêu đề giữ nguyên vị trí).
+- **Chuyển bước & Hoạt ảnh:**
+  - Dùng API `<AppSheet steps={[...]} step={n} onStepChange={...}>` hoặc context `useAppSheet()`.
+  - Tiến bước (`next > prev`): nội dung trượt sang trái; lùi bước (`next < prev`): nội dung trượt về phải (chỉ animate `transform`/`opacity`, tôn trọng `prefers-reduced-motion`).
+- **Footer ghim đáy:**
+  - Dành cho **MỘT pill hành động chính full-width** (trắng chữ đen ở theme Tối, đen chữ trắng ở theme Sáng qua `--pill-bg`/`--pill-fg`), **không khung bao**, **không gạch trên (`border-t`)**.
+  - Phía sau có lớp gradient mờ dần (`from-[var(--bg-surface)] via-[var(--bg-surface)]/92 to-transparent`).
+- **Ẩn/hiện `BottomNav` (và nút `＋`):** Khi có bất kỳ sheet nào mở, bottom nav & nút `＋` trượt xuống đáy ẩn đi cùng nhịp thời gian sheet trượt lên; khi đóng trượt lên lại.
+- **Tối đa 2 tầng sheet:** Tối đa 1 sheet mẹ + 1 sheet con (như chọn giờ/nhắc nhở/xác nhận). Popover/menu nổi không tính là tầng.
+- **4 đường đóng đi qua MỘT hàm duy nhất:** Nút Back Android (hoặc `Esc` trên máy tính), chạm vùng tối bên ngoài, nút `✕`/`←`, vuốt xuống. Nếu bước/sheet đang **dirty**, hiện hộp **"Bỏ thay đổi?"** (`Tiếp tục chỉnh sửa` / `Bỏ`) trước khi đóng hoặc lùi bước; ở bước ≥ 2, bấm `←` hoặc Back chỉ lùi 1 bước (không đóng toàn sheet).
 
 ---
 
-## 5. Danh sách Component dùng chung
+## 4. Nguyên tắc chi tiết & Điều khiển chuẩn
 
-### `src/components/ui/` (Shadcn primitives)
-1. `button.tsx` — `Button` với `variant`: `'primary' | 'secondary' | 'outline' | 'ghost' | 'destructive'`, `size`: `'sm' | 'md' | 'lg' | 'icon'`.
-2. `card.tsx` — `Card` (`rounded-2xl`, token `--bg-surface`, `--border-subtle`).
-3. `input.tsx` — `Input` (`rounded-full`, token `--bg-inset`, `--border-subtle`) và `Textarea` (`rounded-2xl`).
-4. `switch.tsx` — `Switch` đơn sắc chuẩn shadcn.
-5. `select.tsx` — `Select`, `SelectTrigger`, `SelectValue`, `SelectContent`, `SelectItem` dựa trên `@radix-ui/react-select`.
-6. `drawer.tsx` — `Drawer`, `DrawerContent`, `DrawerHeader`, `DrawerTitle`, `DrawerDescription`, `DrawerFooter`, `DrawerClose` dựa trên `vaul`.
+- **Một thông tin — một nơi:** Không lặp lại cùng một nhãn/trạng thái ở 2 chỗ trên cùng màn hình.
+- **Khung lồng:** Tối đa **MỘT cấp khung**; khung lồng chỉ dùng cho nội dung chỉ-đọc.
+- **Không đường kẻ ngăn cách** ở header và footer trên mọi màn hình và mọi sheet.
+- **Vùng chạm tối thiểu `44px × 44px`:** Mọi nút, tab, biểu tượng tương tác đều phải đạt vùng chạm tối thiểu `44px` (dùng kích thước thực hoặc padding vô hình) để thao tác chuẩn trên cả iPhone và Android.
+- **Padding đáy vùng cuộn:** Mọi vùng cuộn phải có `padding-bottom` đủ lớn (tính cả `env(safe-area-inset-bottom)`) để nội dung không bị `BottomNav` hoặc pill footer che khuất.
+- **Biểu tượng trợ giúp (`HelpBubble`):** Dùng chữ **"i" trong vòng tròn** (`Info` của `lucide-react`, `strokeWidth={1.75}`), **KHÔNG** dùng dấu `?` (`HelpCircle`/`CircleHelp`). Giữ nguyên kích thước hiển thị và màu muted, đảm bảo vùng chạm `44px` bằng padding vô hình, và portal vào container của `AppSheet` khi đặt bên trong sheet.
+- **Ô chọn pill có dropdown (`Select`):**
+  - Trigger dạng pill bo tròn hết cỡ (`rounded-full`), nền đặc (`--bg-surface-2` / `--bg-inset`), chữ + chevron bên phải, **KHÔNG có vạch dọc `|` bên trong**.
+  - Danh sách mở ra bo lớn (`rounded-2xl`), nền card (`--bg-surface` / `--popover`), mục đang chọn có dấu **`✓`** bên phải.
+  - **`SelectPrimitive.Portal` phải gắn vào container của `AppSheet`** (qua `useAppSheetContainer()`) khi nằm trong sheet `vaul` để không bị cắt hoặc mất tương tác.
+- **Ngoại lệ có chủ đích duy nhất:** Popover chọn icon trong form thói quen giữ nguyên thiết kế hiện tại.
 
-### `src/components/app/` (Component dùng chung của app)
-1. `PageHeader.tsx` — Header chuẩn cho 4 tab chính.
-2. `SubPageHeader.tsx` — Header trang con (nút back tròn, tiêu đề giữa, không `border-b`).
-3. `Section.tsx` — Khung section đồng nhất: tiêu đề + mô tả tùy chọn + icon đầu mục chuẩn `strokeWidth={1.75}` + nội dung trong `Card` hoặc layout thoáng.
-4. `SlidingPillTrack.tsx` — Hiệu ứng pill xám trượt mượt giữa các item cùng cấp.
-5. `SegmentedControl.tsx` — Dựng trên `SlidingPillTrack`, dùng cho mọi cụm chọn liền nhau (`Bấm giờ|Đếm ngược`, `Theo dõi|Thống kê|Hoạt động`, `Tiếng Việt|English`, `OLED|Tối|Sáng`, `Tuần|Tháng|Năm`, bộ lọc trạng thái, v.v.).
-6. `Chip.tsx` — Pill chip với `variant`: `'default' | 'selected' | 'muted' | 'locked'` và `size`: `'sm' | 'md' | 'lg'`.
-7. `ChipScroller.tsx` — Hàng chip cuộn ngang chuẩn: ẩn thanh cuộn (`.no-scrollbar`) và làm mờ mượt ở hai mép cuộn (`scroll-fade`) tùy theo vị trí cuộn.
-8. `IconButton.tsx` — Nút tròn chứa icon (`size`: `'sm' | 'md' | 'lg'`, `variant`: `'surface' | 'primary' | 'ghost' | 'outline'`), chuẩn kích thước & `strokeWidth={1.75}`.
-9. `BottomSheet.tsx` — Dựng trên `vaul` (`Drawer`), hỗ trợ `title`, `subtitle`, `footer` (danh sách hành động), `centered` hoặc responsive bottom-sheet / dialog.
-10. `RadioCard.tsx` — Thẻ lựa chọn kiểu radio chuẩn hóa (viền, bo góc `rounded-2xl`, chỉ báo radio tròn thống nhất).
-11. `WheelPicker.tsx` — Con lăn chọn số / giờ / phút / ngày chuẩn hóa (`WheelColumn`, `WheelPickerFrame`).
-12. `EmptyState.tsx` — Khối trạng thái trống thống nhất (`rounded-2xl border-dashed`, icon tùy chọn, text `--text-muted`).
-13. `BottomNav.tsx` — Thanh điều hướng đáy mobile nổi bo tròn với `SlidingPillTrack` & `strokeWidth={1.75}`.
-14. `HelpBubble.tsx` & `ProgressRings.tsx` — Bong bóng giải thích `?` và vòng/thanh tiến trình SVG (`SegmentedProgressBorder`, `QuitOrbitBorder`, `getIntensityBarStyle`).
+---
+
+## 5. Back Stack (`src/lib/backStack.ts` & `useBackStack`)
+
+- **Ngăn xếp tập trung duy nhất:** Đăng ký các lớp đang mở (`popover`, `subsheet`, `sheet`, `sidebar`).
+- **Thứ tự xử lý 1 lần nhấn Back (Android `App.addListener('backButton')` và phím `Esc` trên preview):**
+  1. Nếu có popover đang mở -> đóng popover. Nếu có sheet nhiều bước ở bước ≥ 2 -> lùi 1 bước (có hỏi nếu dirty). Hết bước -> đóng sheet trên cùng (sheet con trước, rồi sheet mẹ; có hỏi nếu dirty).
+  2. Nếu không còn sheet/popover và sidebar đang mở -> đóng sidebar.
+  3. Nếu đang ở `Nhật ký` hoặc `Lịch` -> chuyển về `Thói quen`.
+  4. Nếu đang ở `Thói quen` -> lần 1 hiện toast `"Nhấn Back lần nữa để thoát"`; lần 2 trong vòng 2 giây gọi `App.exitApp()`.
+- **iOS:** Do iPhone không có nút Back phần cứng, mọi sheet luôn giữ hiển thị rõ nút thoát (`✕` / `←`), vuốt xuống và chạm vùng tối ngoài.

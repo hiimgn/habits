@@ -1,29 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
-  Check,
-  ChevronDown,
   Disc,
   Minus,
   Pause,
   Play,
   Plus,
   RotateCcw,
-  Save,
   Square,
   SquarePen,
   Timer,
-  X,
 } from 'lucide-react';
 import { DateTimeWheelPicker } from '@/components/DateTimeWheelPicker';
 import { DurationWheelPicker } from '@/components/DurationWheelPicker';
 import {
-  BottomSheet,
+  AppSheet,
   EmptyState,
   HelpBubble,
   IconButton,
   SegmentedControl,
-  SubPageHeader,
 } from '@/components/app';
 import {
   Button,
@@ -175,7 +170,6 @@ export function TimerDrawer({
   const { lang, t } = useI18n();
   const [tickMs, setTickMs] = useState(() => Date.now());
   const [selectedHabitId, setSelectedHabitId] = useState('');
-  const [habitMenuOpen, setHabitMenuOpen] = useState(false);
   const [subTab, setSubTab] = useState<'laps' | 'events'>('events');
 
   // New Activity Modal state (opened on ■ Stop)
@@ -200,7 +194,7 @@ export function TimerDrawer({
 
   useEffect(() => {
     if (!open) {
-      setHabitMenuOpen(false);
+      setSaveModalOpen(false);
       return;
     }
     setTickMs(Date.now());
@@ -214,23 +208,6 @@ export function TimerDrawer({
     const id = window.setInterval(() => setTickMs(Date.now()), intervalMs);
     return () => window.clearInterval(id);
   }, [open, timer?.startedAtMs, timer?.mode]);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (saveModalOpen) {
-          setSaveModalOpen(false);
-        } else if (habitMenuOpen) {
-          setHabitMenuOpen(false);
-        } else {
-          onClose();
-        }
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, saveModalOpen, habitMenuOpen, onClose]);
 
   const activeMode = timer?.mode || 'stopwatch';
   const activeHabitId = timer ? timer.habitId : selectedHabitId;
@@ -293,11 +270,8 @@ export function TimerDrawer({
     }
   }, [timer, elapsedMs, open, onUpdateTimer, openStopSaveModalForMs]);
 
-  if (!open) return null;
-
   const handleSelectHabit = (nextId: string) => {
     setSelectedHabitId(nextId);
-    setHabitMenuOpen(false);
     const nextHabit = eligibleHabits.find((h) => h.id === nextId);
     const isIdle = !isRunning && elapsedMs === 0;
     if (isIdle && nextHabit) {
@@ -499,148 +473,87 @@ export function TimerDrawer({
   const ringCircumference = 2 * Math.PI * ringRadius;
   const ringOffset = ringCircumference * (1 - countdownProgressRatio);
 
+  const handleCommitSaveModal = () => {
+    if (isFutureDate || !saveHabitId || parsedSaveValue <= 0) return;
+    const commitVal =
+      saveHabit && isHoursUnit(saveHabit.unit) ? parsedSaveValue / 60 : parsedSaveValue;
+    onCommitActivity({
+      habitId: saveHabitId,
+      value: commitVal,
+      dateKey: entryDateKey,
+      includeTime,
+      hour: entryHour,
+      minute: entryMinute,
+      note: entryNote.trim(),
+    });
+    setSaveModalOpen(false);
+    onUpdateTimer(null);
+    onClose();
+  };
+
   return (
-    <div className="fixed inset-0 z-40 bg-[var(--bg-app)] lg:bg-[var(--backdrop-scrim)] lg:backdrop-blur-xs flex items-stretch lg:items-center lg:justify-center lg:p-6">
-      <div
-        className="fixed inset-0 hidden lg:block"
-        onClick={onClose}
+    <AppSheet
+      open={open}
+      onClose={onClose}
+      size="form"
+      title={t('timerDrawerTitle')}
+      maxWidthClass="max-w-lg"
+      headerActions={
+        elapsedMs > 0 && !isRunning ? (
+          <IconButton
+            variant="surface-elevated"
+            size="sm"
+            onClick={handleResetTimer}
+            title={t('timerResetBtn')}
+            aria-label={t('timerResetBtn')}
+          >
+            <RotateCcw className="w-4 h-4" strokeWidth={1.75} />
+          </IconButton>
+        ) : undefined
+      }
+    >
+      {/* Top 2-Mode Segmented Pill Switcher (Bấm giờ | Đếm ngược) */}
+      <SegmentedControl
+        value={activeMode}
+        onValueChange={handleSwitchMode}
+        options={[
+          { value: 'stopwatch', label: t('timerStopwatchTab'), disabled: isRunning },
+          { value: 'countdown', label: t('timerCountdownTab'), disabled: isRunning },
+        ]}
       />
 
-      <div className="relative z-10 w-full h-full lg:h-auto lg:max-h-[88vh] lg:max-w-lg lg:rounded-2xl lg:border lg:border-[var(--border-subtle)] bg-[var(--bg-app)] lg:bg-[var(--bg-surface)] lg:shadow-2xl flex flex-col overflow-hidden">
-        {/* Top Header (strictly no border-b divider) */}
-        <SubPageHeader
-          title={t('timerDrawerTitle')}
-          onBack={onClose}
-          backLabel={t('back')}
-          className="px-4 sm:px-5 pt-3 pb-2"
-          actions={
-            elapsedMs > 0 && !isRunning ? (
-              <IconButton
-                variant="surface-elevated"
-                size="md"
-                onClick={handleResetTimer}
-                title={t('timerResetBtn')}
-                aria-label={t('timerResetBtn')}
-              >
-                <RotateCcw className="w-4 h-4" strokeWidth={1.75} />
-              </IconButton>
-            ) : undefined
-          }
-        />
-
-        {/* Top 2-Mode Segmented Pill Switcher (Bấm giờ | Đếm ngược) */}
-        <div className="px-4 sm:px-5 pt-1.5 shrink-0">
-          <SegmentedControl
-            value={activeMode}
-            onValueChange={handleSwitchMode}
-            options={[
-              { value: 'stopwatch', label: t('timerStopwatchTab'), disabled: isRunning },
-              { value: 'countdown', label: t('timerCountdownTab'), disabled: isRunning },
-            ]}
-          />
+      {/* Shared Focus Habit Selector ("Tập trung") */}
+      <div className="flex flex-col items-center gap-2.5 pt-1">
+        <div className="flex items-center gap-1.5">
+          <span className="text-xs font-medium text-[var(--text-secondary)]">
+            {t('timerFocusLabel')}
+          </span>
+          <HelpBubble helpText={t('timerFocusHelp')} ariaLabel={t('timerFocusHelp')} />
         </div>
 
-        {/* Body */}
-        <div className="flex-1 overflow-y-auto px-4 sm:px-5 py-4 flex flex-col gap-4">
-          {/* Shared Focus Habit Selector ("Tập trung ?") */}
-          <div className="flex flex-col items-center gap-2.5 shrink-0">
-            <div className="flex items-center gap-1.5">
-              <span className="text-xs font-medium text-[var(--text-secondary)]">
-                {t('timerFocusLabel')}
-              </span>
-              <HelpBubble helpText={t('timerFocusHelp')} ariaLabel={t('timerFocusHelp')} />
-            </div>
-
-            <div className="relative">
-              {/* shadcn ButtonGroup Split Trigger */}
-              <div
-                className={cn(
-                  'inline-flex items-center rounded-full border bg-[var(--bg-surface-2)] shadow-2xs overflow-hidden transition-colors',
-                  selectedHabit && (isRunning || elapsedMs > 0)
-                    ? 'border-[var(--border-strong)]'
-                    : 'border-[var(--border-subtle)] hover:border-[var(--border-strong)]/80',
-                )}
-              >
-                <button
-                  type="button"
-                  onClick={() => setHabitMenuOpen((v) => !v)}
-                  className="h-9 pl-4 pr-3.5 text-[13px] font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-surface-elevated)]/60 transition-colors cursor-pointer max-w-[210px] truncate"
-                >
-                  {selectedHabit ? selectedHabit.name : t('timerSelectHabitPlaceholder')}
-                </button>
-                <div className="w-px h-5 bg-[var(--border-subtle)] shrink-0" aria-hidden="true" />
-                <button
-                  type="button"
-                  onClick={() => setHabitMenuOpen((v) => !v)}
-                  aria-label={t('timerSelectHabitPlaceholder')}
-                  aria-expanded={habitMenuOpen}
-                  className="h-9 w-9 flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-elevated)]/60 transition-colors cursor-pointer shrink-0"
-                >
-                  <ChevronDown
-                    className={cn(
-                      'w-4 h-4 transition-transform duration-150',
-                      habitMenuOpen && 'rotate-180',
-                    )}
-                  />
-                </button>
-              </div>
-
-              {habitMenuOpen ? (
-                <>
-                  <div
-                    className="fixed inset-0 z-20"
-                    onClick={() => setHabitMenuOpen(false)}
-                  />
-                  {/* shadcn DropdownMenu Card */}
-                  <div className="absolute left-1/2 -translate-x-1/2 top-11 z-30 w-64 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] shadow-2xl py-1.5 overflow-hidden">
-                    <div className="px-3.5 py-1.5 text-[11px] font-medium text-[var(--text-muted)]">
-                      {t('timerFocusLabel')}
-                    </div>
-
-                    <div className="max-h-56 overflow-y-auto px-1.5 space-y-0.5">
-                      {eligibleHabits.map((h) => {
-                        const active = h.id === activeHabitId;
-                        return (
-                          <button
-                            key={h.id}
-                            type="button"
-                            onClick={() => handleSelectHabit(h.id)}
-                            className={cn(
-                              'w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-[13px] cursor-pointer transition-colors',
-                              active
-                                ? 'bg-[var(--bg-surface-2)] text-[var(--text-primary)] font-semibold'
-                                : 'text-[var(--text-primary)] font-medium hover:bg-[var(--bg-surface-2)]/70',
-                            )}
-                          >
-                            <span className="truncate">{h.name}</span>
-                            {active ? <Check className="w-3.5 h-3.5 shrink-0" /> : null}
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    <div className="my-1.5 border-t border-[var(--border-subtle)]" />
-
-                    <div className="px-1.5">
-                      <button
-                        type="button"
-                        onClick={() => handleSelectHabit('')}
-                        className={cn(
-                          'w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-[13px] cursor-pointer transition-colors',
-                          !selectedHabit
-                            ? 'bg-[var(--bg-surface-2)] text-[var(--text-primary)] font-semibold'
-                            : 'text-[var(--text-secondary)] font-medium hover:bg-[var(--bg-surface-2)]/70 hover:text-[var(--text-primary)]',
-                        )}
-                      >
-                        <span className="truncate">{t('timerNoHabitOption')}</span>
-                        {!selectedHabit ? <Check className="w-3.5 h-3.5 shrink-0" /> : null}
-                      </button>
-                    </div>
-                  </div>
-                </>
-              ) : null}
-            </div>
-          </div>
+        <Select
+          value={activeHabitId || '__none__'}
+          onValueChange={(next) => handleSelectHabit(next === '__none__' ? '' : next)}
+        >
+          <SelectTrigger
+            aria-label={t('timerFocusLabel')}
+            className={cn(
+              'w-64 h-10 bg-[var(--bg-surface-2)]',
+              selectedHabit && (isRunning || elapsedMs > 0) && 'border-[var(--border-strong)]',
+            )}
+          >
+            <SelectValue placeholder={t('timerSelectHabitPlaceholder')} />
+          </SelectTrigger>
+          <SelectContent align="center">
+            {eligibleHabits.map((h) => (
+              <SelectItem key={h.id} value={h.id}>
+                {h.name}
+              </SelectItem>
+            ))}
+            <SelectItem value="__none__">{t('timerNoHabitOption')}</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
 
           {activeMode === 'stopwatch' ? (
             <>
@@ -909,61 +822,25 @@ export function TimerDrawer({
               ) : null}
             </div>
           )}
-        </div>
-      </div>
 
       {/* Modal: "Mục hoạt động mới" (triggered when pressing ■ Stop on paused stopwatch) */}
-      <BottomSheet
+      <AppSheet
         open={saveModalOpen}
         onClose={() => setSaveModalOpen(false)}
+        size="compact"
         title={t('timerNewActivityTitle')}
         subtitle={saveHabit ? saveHabit.name : undefined}
         maxWidthClass="max-w-md"
-        hideCloseButton
-        footer={
-          <div className="grid grid-cols-2 gap-2.5 w-full">
-            <Button
-              variant="secondary"
-              size="lg"
-              onClick={() => setSaveModalOpen(false)}
-            >
-              <X className="w-4 h-4" strokeWidth={1.75} />
-              <span>{t('cancel')}</span>
-            </Button>
-
-            <Button
-              variant="primary"
-              size="lg"
-              disabled={isFutureDate || !saveHabitId || parsedSaveValue <= 0}
-              onClick={() => {
-                if (isFutureDate || !saveHabitId || parsedSaveValue <= 0) return;
-                const commitVal =
-                  saveHabit && isHoursUnit(saveHabit.unit)
-                    ? parsedSaveValue / 60
-                    : parsedSaveValue;
-                onCommitActivity({
-                  habitId: saveHabitId,
-                  value: commitVal,
-                  dateKey: entryDateKey,
-                  includeTime,
-                  hour: entryHour,
-                  minute: entryMinute,
-                  note: entryNote.trim(),
-                });
-                setSaveModalOpen(false);
-                onUpdateTimer(null);
-                onClose();
-              }}
-            >
-              <Save className="w-4 h-4" strokeWidth={1.75} />
-              <span>{t('save')}</span>
-            </Button>
-          </div>
-        }
+        dirty={entryNote.trim().length > 0 || entryDateKey !== todayKey}
+        primaryAction={{
+          label: t('save'),
+          disabled: isFutureDate || !saveHabitId || parsedSaveValue <= 0,
+          onClick: handleCommitSaveModal,
+        }}
       >
         <div className="space-y-4">
           {isFutureDate ? (
-            <div className="rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] px-3.5 py-2.5 text-xs font-medium text-[var(--text-primary)] flex items-center gap-2">
+            <div className="rounded-2xl border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-3.5 py-2.5 text-xs font-medium text-[var(--status-danger-text)] flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" strokeWidth={1.75} />
               <span>{t('timerFutureDateError')}</span>
             </div>
@@ -1112,7 +989,7 @@ export function TimerDrawer({
             />
           ) : null}
         </div>
-      </BottomSheet>
-    </div>
+      </AppSheet>
+    </AppSheet>
   );
 }

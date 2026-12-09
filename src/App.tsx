@@ -8,20 +8,20 @@ import {
   SlidersHorizontal,
   Timer,
 } from 'lucide-react';
+import { CreateHabitSheet } from '@/components/CreateHabitSheet';
 import { HabitDetailSheet } from '@/components/HabitDetailSheet';
 import { HabitFormModal } from '@/components/HabitFormModal';
 import { HabitsView } from '@/components/HabitsView';
 import { JournalView } from '@/components/JournalView';
 import { MoodPickerModal, WeightLogModal } from '@/components/MeasureModals';
 import { MonthlyView } from '@/components/MonthlyView';
-import { NewHabitPage } from '@/components/NewHabitPage';
 import { QuitResetModal } from '@/components/QuitResetModal';
 import { SettingsView } from '@/components/SettingsView';
 import { StatsView } from '@/components/StatsView';
 import { TaskFormModal } from '@/components/TaskFormModal';
 import { TimerDrawer, formatClock, getTimerElapsedMs, getTimerElapsedSeconds } from '@/components/TimerDrawer';
 import { TimerQuickModal } from '@/components/TimerQuickModal';
-import { BottomNav, BottomSheet, IconButton, SlidingPillTrack } from '@/components/app';
+import { AppSheet, BottomNav, IconButton, SlidingPillTrack } from '@/components/app';
 import { Button, Textarea } from '@/components/ui';
 import {
   buildMeasureByDate,
@@ -48,6 +48,12 @@ import {
   saveActiveTimer,
   saveSettings,
 } from '@/lib/db';
+import {
+  exitAndroidApp,
+  initPlatformBackListeners,
+  setRootBackHandler,
+  useHasOpenSheet,
+} from '@/lib/backStack';
 import { I18nContext, displayUnit, translate, type TKey } from '@/lib/i18n';
 import {
   exportBackupPayload,
@@ -64,8 +70,6 @@ import type {
   HabitDraft,
   HabitEntry,
   HabitList,
-  HabitPriority,
-  HabitType,
   NavTab,
   SyncStatusInfo,
 } from '@/types/habit';
@@ -92,6 +96,9 @@ export function App() {
     getEffectiveDateKey(new Date(), DEFAULT_SETTINGS.dayRolloverHour),
   );
   const [detailHabitId, setDetailHabitId] = useState<string | null>(null);
+  const [returnToDetailId, setReturnToDetailId] = useState<string | null>(null);
+  const [statsOpen, setStatsOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [timerQuickHabitId, setTimerQuickHabitId] = useState<string | null>(null);
   const [quitResetHabitId, setQuitResetHabitId] = useState<string | null>(null);
   const [moodHabitId, setMoodHabitId] = useState<string | null>(null);
@@ -103,6 +110,8 @@ export function App() {
   );
   const [timerDrawerOpen, setTimerDrawerOpen] = useState(false);
   const [activeTimer, setActiveTimer] = useState<ActiveTimerState | null>(() => loadActiveTimer());
+  const hasOpenSheet = useHasOpenSheet();
+  const lastRootBackRef = useRef<number>(0);
 
   const [syncStatus, setSyncStatus] = useState<SyncStatusInfo>({
     state: 'idle',
@@ -145,7 +154,26 @@ export function App() {
     document.documentElement.lang = settings.language;
   }, [settings.language, t]);
 
-  // Apply theme attribute cleanly for OLED / Dark / Light modes.
+  useEffect(() => initPlatformBackListeners(), []);
+
+  useEffect(() => {
+    setRootBackHandler(() => {
+      if (activeTab !== 'habits') {
+        setActiveTab('habits');
+        return;
+      }
+      const now = Date.now();
+      if (now - lastRootBackRef.current < 2000) {
+        exitAndroidApp();
+        return;
+      }
+      lastRootBackRef.current = now;
+      showToast(t('pressBackAgainToExit'));
+    });
+    return () => setRootBackHandler(null);
+  }, [activeTab, showToast, t]);
+
+  // Apply theme attribute cleanly for Dark / Light modes.
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', settings.theme);
     const metaTheme = document.querySelector('meta[name="theme-color"]');
@@ -343,7 +371,10 @@ export function App() {
     setFormOpen(false);
     setEditingHabit(null);
     setFormInitial(null);
+    setReturnToDetailId(null);
     setNewHabitOpen(false);
+    setStatsOpen(false);
+    setSettingsOpen(false);
     setActiveTab('habits');
     setDetailHabitId(habit.id);
   }, []);
@@ -391,13 +422,11 @@ export function App() {
         weeklyDays: values.weeklyDays,
         dayScheduleMode: values.dayScheduleMode ?? 'everyDay',
         daysPerWeek: values.daysPerWeek,
-        color: values.color ?? null,
         goalType: values.goalType ?? 'positive',
         goalPeriod: values.goalPeriod ?? 'day',
         customPeriodDays: values.customPeriodDays,
         description: values.description ?? '',
         listId: values.listId ?? 'default',
-        priority: values.priority ?? 'none',
         stepAmount: values.stepAmount ?? 1,
         timerDefaultMode: values.timerDefaultMode ?? 'stopwatch',
         timerDefaultCountdownSeconds: values.timerDefaultCountdownSeconds ?? 900,
@@ -417,17 +446,6 @@ export function App() {
     }
     await reloadFromDb();
     return true;
-  };
-
-  const handleUpdateHabitPriority = async (habit: Habit, priority: HabitPriority) => {
-    if ((habit.priority ?? 'none') === priority) return;
-    const nowIso = new Date().toISOString();
-    await db.habits.put({
-      ...habit,
-      priority,
-      updatedAt: nowIso,
-    });
-    await reloadFromDb();
   };
 
   const handleSaveTask = async (name: string, dueDateKey: string | null, existingId?: string) => {
@@ -1228,35 +1246,30 @@ export function App() {
 
               <nav aria-label="Sidebar">
                 <SlidingPillTrack
-                  activeKey={newHabitOpen || detailHabit ? null : activeTab}
+                  activeKey={activeTab}
                   className="space-y-1"
                   pillClassName="rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)]"
                 >
                   {(
                     [
                       { id: 'habits', label: t('navHabits'), icon: CheckSquare },
-                      { id: 'calendar', label: t('navMonthly'), icon: Calendar },
-                      { id: 'stats', label: t('navStats'), icon: BarChart2 },
                       { id: 'journal', label: t('navJournal'), icon: FileText },
-                      { id: 'settings', label: t('navSettings'), icon: SlidersHorizontal },
+                      { id: 'calendar', label: t('navMonthly'), icon: Calendar },
                     ] as const
                   ).map((item) => {
                     const Icon = item.icon;
                     const active = activeTab === item.id;
-                    const isCurrent = active && !newHabitOpen && !detailHabit;
                     return (
                       <button
                         key={item.id}
                         type="button"
-                        data-pill-active={isCurrent ? 'true' : undefined}
+                        data-pill-active={active ? 'true' : undefined}
                         onClick={() => {
-                          setNewHabitOpen(false);
-                          setDetailHabitId(null);
                           setActiveTab(item.id);
                         }}
                         className={cn(
-                          'relative z-10 w-full flex items-center gap-3 px-3.5 py-2 rounded-full text-[13px] transition-colors cursor-pointer whitespace-nowrap border border-transparent',
-                          isCurrent
+                          'relative z-10 w-full min-h-[44px] flex items-center gap-3 px-3.5 py-2 rounded-full text-[13px] transition-colors cursor-pointer whitespace-nowrap border border-transparent',
+                          active
                             ? 'text-[var(--text-primary)] font-semibold'
                             : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface)]/70 hover:text-[var(--text-primary)] font-medium',
                         )}
@@ -1268,6 +1281,25 @@ export function App() {
                   })}
                 </SlidingPillTrack>
               </nav>
+
+              <div className="pt-2 border-t border-[var(--border-subtle)] space-y-1">
+                <button
+                  type="button"
+                  onClick={() => setStatsOpen(true)}
+                  className="w-full min-h-[44px] flex items-center gap-3 px-3.5 py-2 rounded-full text-[13px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-surface)]/70 hover:text-[var(--text-primary)] transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <BarChart2 className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+                  <span className="truncate">{t('navStats')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSettingsOpen(true)}
+                  className="w-full min-h-[44px] flex items-center gap-3 px-3.5 py-2 rounded-full text-[13px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-surface)]/70 hover:text-[var(--text-primary)] transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <SlidersHorizontal className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+                  <span className="truncate">{t('navSettings')}</span>
+                </button>
+              </div>
             </div>
 
             <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 space-y-2.5">
@@ -1326,244 +1358,64 @@ export function App() {
               </div>
             ) : null}
 
-            {/* Main Content Container */}
+            {/* Main Content Container: strictly the 3 top-level tabs */}
             <main className="flex-1 w-full max-w-md lg:max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 pt-1 lg:py-5">
-            {newHabitOpen ? (
-              <NewHabitPage
-                existingHabits={nonTaskHabits}
-                onBack={() => setNewHabitOpen(false)}
-                onOpenExistingHabit={handleOpenExistingHabit}
-                onPickSuggestion={(draft) => {
-                  setFormInitial(draft);
-                  setEditingHabit(null);
-                  setFormOpen(true);
-                }}
-                onCustomHabit={(prefillName?: string, trackingType?: HabitType) => {
-                  const chosenType = trackingType || 'count';
-                  const defaultDraft: HabitDraft =
-                    chosenType === 'timer'
-                      ? {
-                          name: prefillName || '',
-                          type: 'timer',
-                          section: 'daily',
-                          target: 30,
-                          unit: settings.language === 'vi' ? 'phút' : 'minutes',
-                          weeklyDays: [0, 1, 2, 3, 4, 5, 6],
-                          color: null,
-                          goalType: 'positive',
-                          goalPeriod: 'day',
-                          stepAmount: 1,
-                          priority: 'none',
-                          listId: 'default',
-                          timerDefaultMode: 'stopwatch',
-                          timerDefaultCountdownSeconds: 1800,
-                          reminders: [],
-                        }
-                      : chosenType === 'quit'
-                        ? {
-                            name: prefillName || '',
-                            type: 'quit',
-                            section: 'daily',
-                            target: 0,
-                            unit: settings.language === 'vi' ? 'ngày' : 'days',
-                            weeklyDays: [0, 1, 2, 3, 4, 5, 6],
-                            color: null,
-                            goalType: 'positive',
-                            goalPeriod: 'day',
-                            stepAmount: 1,
-                            priority: 'none',
-                            listId: 'default',
-                            timerDefaultMode: 'stopwatch',
-                            timerDefaultCountdownSeconds: 900,
-                            reminders: [],
-                          }
-                        : chosenType === 'weight'
-                          ? {
-                              name: prefillName || '',
-                              type: 'weight',
-                              section: 'other',
-                              target: 0,
-                              unit: 'kg',
-                              weeklyDays: [0, 1, 2, 3, 4, 5, 6],
-                              color: null,
-                              goalType: 'positive',
-                              goalPeriod: 'day',
-                              stepAmount: 1,
-                              priority: 'none',
-                              listId: 'default',
-                              timerDefaultMode: 'stopwatch',
-                              timerDefaultCountdownSeconds: 900,
-                              reminders: [],
-                            }
-                          : {
-                              name: prefillName || '',
-                              type: chosenType,
-                              section: 'daily',
-                              target: 1,
-                              unit: settings.language === 'vi' ? 'lần' : 'times',
-                              weeklyDays: [0, 1, 2, 3, 4, 5, 6],
-                              color: null,
-                              goalType: 'positive',
-                              goalPeriod: 'day',
-                              stepAmount: 1,
-                              priority: 'none',
-                              listId: 'default',
-                              timerDefaultMode: 'stopwatch',
-                              timerDefaultCountdownSeconds: 900,
-                              reminders: [],
-                            };
-                  setFormInitial(defaultDraft);
-                  setEditingHabit(null);
-                  setFormOpen(true);
-                }}
-              />
-            ) : detailHabit ? (
-              <HabitDetailSheet
-                habit={detailHabit}
-                entries={entries}
-                initialDateKey={selectedDateKey}
-                todayKey={todayKey}
-                nowMs={nowMs}
-                dayRolloverHour={settings.dayRolloverHour}
-                onClose={() => setDetailHabitId(null)}
-                onEditHabit={(h) => {
-                  setEditingHabit(h);
-                  setFormOpen(true);
-                }}
-                onUpdatePriority={handleUpdateHabitPriority}
-                onDeleteHabit={handleDeleteHabit}
-                onAdjustDayProgress={handleAdjustDayProgress}
-                onSetDayTotal={handleSetDayTotal}
-                onUpdateEntry={handleUpdateEntry}
-                onDeleteEntry={handleDeleteEntry}
-                onAddNote={(h, dk, note) => handleAddNote(h.id, dk, note)}
-                onSkipDay={handleSkipDay}
-                onOpenTimer={(h) => {
-                  const hasRunningOrPaused =
-                    Boolean(activeTimer?.startedAtMs) || getTimerElapsedMs(activeTimer, nowMs) > 0;
-                  if (!activeTimer || (!hasRunningOrPaused && activeTimer.habitId !== h.id)) {
-                    handleUpdateTimer({
-                      habitId: h.id,
-                      mode: h.timerDefaultMode || 'stopwatch',
-                      targetSeconds:
-                        h.timerDefaultCountdownSeconds ??
-                        (h.type === 'timer'
-                          ? Math.max(
-                              60,
-                              Math.round(
-                                isHoursUnit(h.unit)
-                                  ? Math.max(1 / 60, h.target || 1) * 3600
-                                  : Math.max(1, h.target) * 60,
-                              ),
-                            )
-                          : 15 * 60),
-                      startedAtMs: null,
-                      accumulatedSeconds: 0,
-                      accumulatedMs: 0,
-                      laps: [],
-                      events: [],
-                    });
-                  }
-                  setTimerDrawerOpen(true);
-                }}
-                onQuitResetAt={handleQuitResetAt}
-                onQuitPauseAt={handleQuitPauseAt}
-                onQuitResumeAt={handleQuitResumeAt}
-                onCancelScheduledQuitResume={handleCancelScheduledQuitResume}
-                onUpdateQuitStart={handleUpdateQuitStart}
-                onDeleteQuitStart={handleDeleteQuitStart}
-                onOpenMeasureModal={(h, dk) => {
-                  setMeasureModalDateKey(dk);
-                  if (h.type === 'mood') setMoodHabitId(h.id);
-                  if (h.type === 'weight') setWeightHabitId(h.id);
-                }}
-              />
-            ) : activeTab === 'habits' ? (
-              <HabitsView
-                habits={habits}
-                entries={entries}
-                settings={settings}
-                selectedDateKey={selectedDateKey}
-                todayKey={todayKey}
-                nowMs={nowMs}
-                activeTimer={activeTimer}
-                syncStatus={syncStatus}
-                onSelectDateKey={setSelectedDateKey}
-                onUpdateSettings={handleUpdateSettings}
-                onOpenStats={() => setActiveTab('stats')}
-                onOpenTimer={() => setTimerDrawerOpen(true)}
-                onCreateTask={() => {
-                  setTaskDefaultDueKey(selectedDateKey);
-                  setEditingTask(null);
-                  setTaskFormOpen(true);
-                }}
-                onOpenNewHabit={() => setNewHabitOpen(true)}
-                onToggleTask={(task) => handleToggleTask(task, selectedDateKey)}
-                onEditTask={(task) => {
-                  setEditingTask(task);
-                  setTaskFormOpen(true);
-                }}
-                onSelectHabit={(h) => setDetailHabitId(h.id)}
-                onQuickAction={handleQuickAction}
-                onManualSync={() => handleManualSync(false)}
-              />
-            ) : activeTab === 'journal' ? (
-              <JournalView
-                habits={habits}
-                entries={entries}
-                todayKey={todayKey}
-                onAddNote={handleAddNote}
-                onDeleteEntry={handleDeleteEntry}
-              />
-            ) : activeTab === 'calendar' ? (
-              <MonthlyView
-                habits={habits}
-                entries={entries}
-                todayKey={todayKey}
-                onEditTask={(task) => {
-                  setEditingTask(task);
-                  setTaskFormOpen(true);
-                }}
-                onToggleTask={(task, dk) => handleToggleTask(task, dk)}
-                onAddTask={(dk) => {
-                  setTaskDefaultDueKey(dk);
-                  setEditingTask(null);
-                  setTaskFormOpen(true);
-                }}
-              />
-            ) : activeTab === 'stats' ? (
-              <StatsView
-                habits={habits}
-                entries={entries}
-                todayKey={todayKey}
-                onBack={() => setActiveTab('habits')}
-                onSelectHabit={(h) => setDetailHabitId(h.id)}
-                onCellQuickToggle={toggleDayProgress}
-                onShowToast={showToast}
-              />
-            ) : (
-              <SettingsView
-                settings={settings}
-                syncStatus={syncStatus}
-                habitCount={habits.filter((h) => !h.deletedAt).length}
-                entryCount={entries.filter((e) => !e.deletedAt).length}
-                onUpdateSettings={handleUpdateSettings}
-                onManualSync={handleManualSync}
-                onExportJson={handleExportJson}
-                onImportJsonFile={handleImportJsonFile}
-                onClearAllData={async () => {
-                  await clearAllLocalData(true);
-                  await reloadFromDb();
-                  showToast(t('toastCleared'));
-                }}
-                onRestoreDemoData={async () => {
-                  await restoreDemoData();
-                  await reloadFromDb();
-                  showToast(t('toastRestored'));
-                }}
-              />
-            )}
-          </main>
+              {activeTab === 'habits' ? (
+                <HabitsView
+                  habits={habits}
+                  entries={entries}
+                  settings={settings}
+                  selectedDateKey={selectedDateKey}
+                  todayKey={todayKey}
+                  nowMs={nowMs}
+                  activeTimer={activeTimer}
+                  syncStatus={syncStatus}
+                  onSelectDateKey={setSelectedDateKey}
+                  onUpdateSettings={handleUpdateSettings}
+                  onOpenStats={() => setStatsOpen(true)}
+                  onOpenSettings={() => setSettingsOpen(true)}
+                  onOpenTimer={() => setTimerDrawerOpen(true)}
+                  onCreateTask={() => {
+                    setTaskDefaultDueKey(selectedDateKey);
+                    setEditingTask(null);
+                    setTaskFormOpen(true);
+                  }}
+                  onOpenNewHabit={() => setNewHabitOpen(true)}
+                  onToggleTask={(task) => handleToggleTask(task, selectedDateKey)}
+                  onEditTask={(task) => {
+                    setEditingTask(task);
+                    setTaskFormOpen(true);
+                  }}
+                  onSelectHabit={(h) => setDetailHabitId(h.id)}
+                  onQuickAction={handleQuickAction}
+                  onManualSync={() => handleManualSync(false)}
+                />
+              ) : activeTab === 'journal' ? (
+                <JournalView
+                  habits={habits}
+                  entries={entries}
+                  todayKey={todayKey}
+                  onAddNote={handleAddNote}
+                  onDeleteEntry={handleDeleteEntry}
+                />
+              ) : (
+                <MonthlyView
+                  habits={habits}
+                  entries={entries}
+                  todayKey={todayKey}
+                  onEditTask={(task) => {
+                    setEditingTask(task);
+                    setTaskFormOpen(true);
+                  }}
+                  onToggleTask={(task, dk) => handleToggleTask(task, dk)}
+                  onAddTask={(dk) => {
+                    setTaskDefaultDueKey(dk);
+                    setEditingTask(null);
+                    setTaskFormOpen(true);
+                  }}
+                />
+              )}
+            </main>
           </div>
 
           {/* Mobile Floating Bottom Navigation Dock */}
@@ -1572,17 +1424,130 @@ export function App() {
               { id: 'habits', label: t('navTabHabits'), icon: CheckSquare },
               { id: 'journal', label: t('navTabJournal'), icon: FileText },
               { id: 'calendar', label: t('navTabCalendar'), icon: Calendar },
-              { id: 'settings', label: t('navTabSettings'), icon: SlidersHorizontal },
             ]}
-            activeId={activeTab === 'stats' ? 'habits' : activeTab}
+            activeId={activeTab}
+            hidden={hasOpenSheet}
             onSelect={(id) => {
-              setNewHabitOpen(false);
-              setDetailHabitId(null);
               setActiveTab(id);
             }}
           />
 
-          {/* Modals & Drawers */}
+          {/* Sheets & Modals */}
+          <StatsView
+            open={statsOpen}
+            habits={habits}
+            entries={entries}
+            todayKey={todayKey}
+            onClose={() => setStatsOpen(false)}
+            onSelectHabit={(h) => {
+              setStatsOpen(false);
+              setDetailHabitId(h.id);
+            }}
+            onCellQuickToggle={toggleDayProgress}
+            onShowToast={showToast}
+          />
+
+          <SettingsView
+            open={settingsOpen}
+            onClose={() => setSettingsOpen(false)}
+            settings={settings}
+            syncStatus={syncStatus}
+            habitCount={habits.filter((h) => !h.deletedAt).length}
+            entryCount={entries.filter((e) => !e.deletedAt).length}
+            onUpdateSettings={handleUpdateSettings}
+            onManualSync={handleManualSync}
+            onExportJson={handleExportJson}
+            onImportJsonFile={handleImportJsonFile}
+            onClearAllData={async () => {
+              await clearAllLocalData(true);
+              await reloadFromDb();
+              showToast(t('toastCleared'));
+            }}
+            onRestoreDemoData={async () => {
+              await restoreDemoData();
+              await reloadFromDb();
+              showToast(t('toastRestored'));
+            }}
+          />
+
+          <HabitDetailSheet
+            habit={detailHabit}
+            entries={entries}
+            initialDateKey={selectedDateKey}
+            todayKey={todayKey}
+            nowMs={nowMs}
+            dayRolloverHour={settings.dayRolloverHour}
+            onClose={() => setDetailHabitId(null)}
+            onEditHabit={(h) => {
+              setReturnToDetailId(h.id);
+              setDetailHabitId(null);
+              setEditingHabit(h);
+              setFormOpen(true);
+            }}
+            onDeleteHabit={handleDeleteHabit}
+            onAdjustDayProgress={handleAdjustDayProgress}
+            onSetDayTotal={handleSetDayTotal}
+            onUpdateEntry={handleUpdateEntry}
+            onDeleteEntry={handleDeleteEntry}
+            onAddNote={(h, dk, note) => handleAddNote(h.id, dk, note)}
+            onSkipDay={handleSkipDay}
+            onOpenTimer={(h) => {
+              const hasRunningOrPaused =
+                Boolean(activeTimer?.startedAtMs) || getTimerElapsedMs(activeTimer, nowMs) > 0;
+              if (!activeTimer || (!hasRunningOrPaused && activeTimer.habitId !== h.id)) {
+                handleUpdateTimer({
+                  habitId: h.id,
+                  mode: h.timerDefaultMode || 'stopwatch',
+                  targetSeconds:
+                    h.timerDefaultCountdownSeconds ??
+                    (h.type === 'timer'
+                      ? Math.max(
+                          60,
+                          Math.round(
+                            isHoursUnit(h.unit)
+                              ? Math.max(1 / 60, h.target || 1) * 3600
+                              : Math.max(1, h.target) * 60,
+                          ),
+                        )
+                      : 15 * 60),
+                  startedAtMs: null,
+                  accumulatedSeconds: 0,
+                  accumulatedMs: 0,
+                  laps: [],
+                  events: [],
+                });
+              }
+              setTimerDrawerOpen(true);
+            }}
+            onQuitResetAt={handleQuitResetAt}
+            onQuitPauseAt={handleQuitPauseAt}
+            onQuitResumeAt={handleQuitResumeAt}
+            onCancelScheduledQuitResume={handleCancelScheduledQuitResume}
+            onUpdateQuitStart={handleUpdateQuitStart}
+            onDeleteQuitStart={handleDeleteQuitStart}
+            onOpenMeasureModal={(h, dk) => {
+              setMeasureModalDateKey(dk);
+              if (h.type === 'mood') setMoodHabitId(h.id);
+              if (h.type === 'weight') setWeightHabitId(h.id);
+            }}
+          />
+
+          <CreateHabitSheet
+            open={newHabitOpen}
+            existingHabits={nonTaskHabits}
+            customLists={settings.customLists || []}
+            onClose={() => setNewHabitOpen(false)}
+            onCreateCustomList={handleCreateCustomList}
+            onOpenExistingHabit={handleOpenExistingHabit}
+            onSave={async (values) => {
+              const saved = await handleSaveHabit(values);
+              if (!saved) return false;
+              setNewHabitOpen(false);
+              setActiveTab('habits');
+              return true;
+            }}
+          />
+
           <HabitFormModal
             open={formOpen}
             editingHabit={editingHabit}
@@ -1594,44 +1559,49 @@ export function App() {
               setFormOpen(false);
               setEditingHabit(null);
               setFormInitial(null);
+              if (returnToDetailId) {
+                const stillExists = habits.some(
+                  (h) => !h.deletedAt && h.id === returnToDetailId,
+                );
+                if (stillExists) {
+                  setDetailHabitId(returnToDetailId);
+                }
+                setReturnToDetailId(null);
+              }
             }}
             onOpenExistingHabit={handleOpenExistingHabit}
-            onSave={async (values, existingId) => {
-              const saved = await handleSaveHabit(values, existingId);
-              if (!saved) return false;
-              if (newHabitOpen) {
-                setNewHabitOpen(false);
-                setActiveTab('habits');
-              }
-              return true;
+            onSave={handleSaveHabit}
+            onDelete={async (h) => {
+              setReturnToDetailId(null);
+              await handleDeleteHabit(h);
             }}
-            onDelete={handleDeleteHabit}
           />
 
-          <BottomSheet
+          <AppSheet
             open={Boolean(journalQuickHabit)}
-            onClose={() => setJournalQuickHabitId(null)}
+            onClose={() => {
+              setJournalQuickHabitId(null);
+              setJournalQuickNote('');
+            }}
+            size="compact"
             title={journalQuickHabit ? journalQuickHabit.name : t('journalQuickLogTitle')}
             subtitle={t('journalQuickLogTitle')}
             maxWidthClass="max-w-md"
-            hideCloseButton
-            footer={
-              journalQuickHabit ? (
-                <div className="flex gap-2">
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="lg"
-                    className="flex-1"
-                    onClick={() => setJournalQuickHabitId(null)}
-                  >
-                    {t('cancel')}
-                  </Button>
-                  <Button type="submit" form="quick-journal-log-form" variant="primary" size="lg" className="flex-1">
-                    {t('saveNote')}
-                  </Button>
-                </div>
-              ) : undefined
+            dirty={journalQuickNote.trim().length > 0}
+            primaryAction={
+              journalQuickHabit
+                ? {
+                    label: t('saveNote'),
+                    disabled: !journalQuickNote.trim(),
+                    onClick: async () => {
+                      const trimmed = journalQuickNote.trim();
+                      if (!trimmed) return;
+                      await handleAddNote(journalQuickHabit.id, selectedDateKey, trimmed);
+                      setJournalQuickHabitId(null);
+                      setJournalQuickNote('');
+                    },
+                  }
+                : undefined
             }
           >
             {journalQuickHabit ? (
@@ -1655,7 +1625,7 @@ export function App() {
                 />
               </form>
             ) : null}
-          </BottomSheet>
+          </AppSheet>
 
           <TaskFormModal
             open={taskFormOpen}

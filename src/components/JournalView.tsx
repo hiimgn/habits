@@ -61,7 +61,7 @@ export function JournalView({
     activeHabits.find((h) => h.id === composeHabitId)?.id || activeHabits[0]?.id || '';
 
   return (
-    <div className="space-y-4 pb-24 lg:pb-8">
+    <div className="space-y-4 pb-[calc(7.5rem+env(safe-area-inset-bottom))] lg:pb-10">
       <PageHeader
         title={t('journalTitle')}
         subtitle={t('journalSubtitle')}
@@ -128,7 +128,7 @@ export function JournalView({
                 data-pill-active={filterHabitId === 'all' ? 'true' : undefined}
                 onClick={() => setFilterHabitId('all')}
                 className={cn(
-                  'relative h-8 px-3.5 rounded-full text-xs font-medium border shrink-0 cursor-pointer transition-colors',
+                  'relative h-9 px-3.5 rounded-full text-xs font-medium border shrink-0 cursor-pointer transition-colors after:content-[""] after:absolute after:inset-x-0 after:top-1/2 after:-translate-y-1/2 after:min-h-[44px]',
                   filterHabitId === 'all'
                     ? 'bg-transparent text-[var(--pill-fg)] border-transparent'
                     : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)]',
@@ -143,7 +143,7 @@ export function JournalView({
                   data-pill-active={filterHabitId === h.id ? 'true' : undefined}
                   onClick={() => setFilterHabitId(h.id)}
                   className={cn(
-                    'relative h-8 px-3.5 rounded-full text-xs font-medium border shrink-0 cursor-pointer transition-colors',
+                    'relative h-9 px-3.5 rounded-full text-xs font-medium border shrink-0 cursor-pointer transition-colors after:content-[""] after:absolute after:inset-x-0 after:top-1/2 after:-translate-y-1/2 after:min-h-[44px]',
                     filterHabitId === h.id
                       ? 'bg-transparent text-[var(--pill-fg)] border-transparent'
                       : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)]',

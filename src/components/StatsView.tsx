@@ -5,20 +5,18 @@ import {
   CircleCheck,
   Columns3,
   Grid3x3,
-  Image as ImageIcon,
   LayoutGrid,
   Share,
-  Sprout,
 } from 'lucide-react';
 import { MonthlyHabitGrids } from '@/components/MonthlyHabitGrids';
 import { YearlyHeatmapGrid } from '@/components/YearlyHeatmapGrid';
 import {
+  AppSheet,
   Chip,
   ChipBadge,
   EmptyState,
   IconButton,
   SegmentedControl,
-  SubPageHeader,
   getIntensityBarStyle,
 } from '@/components/app';
 import { Button } from '@/components/ui';
@@ -50,10 +48,11 @@ import type { Habit, HabitEntry } from '@/types/habit';
 type ReportPeriod = 'week' | 'month' | 'year';
 
 interface StatsViewProps {
+  open: boolean;
   habits: Habit[];
   entries: HabitEntry[];
   todayKey: string;
-  onBack: () => void;
+  onClose: () => void;
   onSelectHabit: (habit: Habit) => void;
   onCellQuickToggle: (habit: Habit, dateKey: string) => void;
   onShowToast: (msg: string) => void;
@@ -64,10 +63,11 @@ interface StatsViewProps {
  * triggered by the BarChart2 icon beside the menu button.
  */
 export function StatsView({
+  open,
   habits,
   entries,
   todayKey,
-  onBack,
+  onClose,
   onSelectHabit,
   onCellQuickToggle,
   onShowToast,
@@ -236,16 +236,18 @@ export function StatsView({
     if (!ctx) return;
 
     const styles = getComputedStyle(document.documentElement);
-    const readVar = (name: string, fallback: string) => styles.getPropertyValue(name).trim() || fallback;
-    const bgApp = readVar('--bg-app', '#09090b');
-    const textPrimary = readVar('--text-primary', '#fafafa');
-    const textSecondary = readVar('--text-secondary', '#a1a1aa');
+    const bodyStyles = getComputedStyle(document.body);
+    const readVar = (name: string, fallback: string) =>
+      styles.getPropertyValue(name).trim() || fallback;
+    const bgApp = readVar('--bg-app', bodyStyles.backgroundColor);
+    const textPrimary = readVar('--text-primary', bodyStyles.color);
+    const textSecondary = readVar('--text-secondary', textPrimary);
     const shades = [
-      readVar('--bar-0', '#27272a'),
-      readVar('--bar-1', '#52525b'),
-      readVar('--bar-2', '#71717a'),
-      readVar('--bar-3', '#a1a1aa'),
-      readVar('--bar-4', '#fafafa'),
+      readVar('--bar-0', textSecondary),
+      readVar('--bar-1', textSecondary),
+      readVar('--bar-2', textSecondary),
+      readVar('--bar-3', textPrimary),
+      readVar('--bar-4', textPrimary),
     ];
 
     ctx.fillStyle = bgApp;
@@ -310,21 +312,28 @@ export function StatsView({
   };
 
   return (
-    <div className="space-y-4 pb-24 lg:pb-8">
-      {/* Top Header */}
-      <SubPageHeader
-        onBack={onBack}
-        backLabel={t('back')}
-        title={t('reportTitle')}
-        className="pb-1"
-        actions={
-          <div className="h-10 w-10 lg:h-9 lg:w-9 rounded-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] flex items-center justify-center shrink-0">
-            <div className="w-6 h-6 rounded-full bg-[var(--pill-bg)] text-[var(--pill-fg)] flex items-center justify-center">
-              <Sprout className="w-3.5 h-3.5" strokeWidth={1.75} />
-            </div>
-          </div>
-        }
-      />
+    <AppSheet
+      open={open}
+      onClose={onClose}
+      size="form"
+      title={t('reportTitle')}
+      maxWidthClass="max-w-4xl"
+      headerActions={
+        <IconButton
+          variant="surface-elevated"
+          size="sm"
+          onClick={handleShareReport}
+          aria-label={t('shareReportBtn')}
+          title={t('shareReportBtn')}
+        >
+          <Share className="w-4 h-4" strokeWidth={1.75} />
+        </IconButton>
+      }
+      primaryAction={{
+        label: t('saveImageBtn'),
+        onClick: handleSaveImage,
+      }}
+    >
 
       {/* Period Switcher + Navigation Toolbar */}
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
@@ -550,28 +559,15 @@ export function StatsView({
         </div>
       )}
 
-      {/* Bottom Action Row: Lưu ảnh & Chia sẻ báo cáo */}
-      <div className="grid grid-cols-2 sm:flex sm:justify-end gap-2.5 pt-2">
-        <Button
-          variant="primary"
-          size="lg"
-          onClick={handleSaveImage}
-          className="h-12 sm:h-10 sm:px-5"
-        >
-          <ImageIcon className="w-4 h-4 shrink-0" strokeWidth={1.75} />
-          <span>{t('saveImageBtn')}</span>
-        </Button>
-
-        <Button
-          variant="secondary"
-          size="lg"
-          onClick={handleShareReport}
-          className="h-12 sm:h-10 sm:px-5 bg-[var(--bg-surface)]"
-        >
-          <Share className="w-4 h-4 shrink-0" strokeWidth={1.75} />
-          <span className="truncate">{t('shareReportBtn')}</span>
-        </Button>
-      </div>
-    </div>
+      <Button
+        variant="outline"
+        size="lg"
+        onClick={handleShareReport}
+        className="w-full"
+      >
+        <Share className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+        <span>{t('shareReportBtn')}</span>
+      </Button>
+    </AppSheet>
   );
 }

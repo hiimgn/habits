@@ -61,7 +61,7 @@ export function MonthlyView({
   };
 
   return (
-    <div className="space-y-4 pb-24 lg:pb-8">
+    <div className="space-y-4 pb-[calc(7.5rem+env(safe-area-inset-bottom))] lg:pb-10">
       <PageHeader
         title={t('calendarTitle')}
         actions={

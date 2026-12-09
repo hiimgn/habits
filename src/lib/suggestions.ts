@@ -54,7 +54,6 @@ export function toHabitDraft(item: Suggestion, lang: Lang): HabitDraft {
     goalType: 'positive',
     goalPeriod: 'day',
     stepAmount: 1,
-    priority: 'none',
     listId: 'default',
     timerDefaultMode: 'stopwatch',
     timerDefaultCountdownSeconds: 15 * 60,

@@ -20,7 +20,6 @@ import {
   getIntensityBarStyle,
 } from '@/components/app';
 import { Card } from '@/components/ui';
-import { getAccentContrastText } from '@/lib/colors';
 import {
   formatDayMonth,
   formatHoursCompact,
@@ -150,13 +149,6 @@ export function HabitCard({
     return getIntensityLevel(val / Math.max(1e-6, target));
   };
 
-  const pillColorStyle = habit.color
-    ? {
-        backgroundColor: habit.color,
-        color: getAccentContrastText(habit.color),
-      }
-    : undefined;
-
   const unitLabel = displayHabitUnit(
     habit.unit,
     habit.unitPlural,
@@ -174,15 +166,6 @@ export function HabitCard({
           : goalPeriod === 'custom'
             ? ` ${t('periodCustomSuffix', { n: habit.customPeriodDays || 2 })}`
             : '';
-
-  const priorityLabel =
-    habit.priority === 'high'
-      ? t('priorityShortHigh')
-      : habit.priority === 'medium'
-        ? t('priorityShortMedium')
-        : habit.priority === 'low'
-          ? t('priorityShortLow')
-          : null;
 
   return (
     <Card
@@ -203,10 +186,8 @@ export function HabitCard({
           className="flex items-center gap-2 min-w-0 text-left cursor-pointer group"
         >
           <span
-            style={pillColorStyle}
             className={cn(
-              'inline-flex items-center rounded-full px-3.5 py-1.5 text-[13px] font-semibold leading-none tracking-[-0.01em] truncate max-w-[148px] sm:max-w-[230px] group-hover:opacity-90 transition-opacity',
-              !pillColorStyle && 'bg-[var(--pill-bg)] text-[var(--pill-fg)]',
+              'inline-flex items-center rounded-full px-3.5 py-1.5 text-[13px] font-semibold leading-none tracking-[-0.01em] truncate max-w-[148px] sm:max-w-[230px] bg-[var(--pill-bg)] text-[var(--pill-fg)] group-hover:opacity-90 transition-opacity',
               isTargetCompleted && 'line-through',
             )}
           >
@@ -271,12 +252,6 @@ export function HabitCard({
               />
             </ChipBadge>
           )}
-
-          {priorityLabel ? (
-            <ChipBadge variant="default" size="xs" className="hidden sm:inline-flex px-2 text-[10px]">
-              {priorityLabel}
-            </ChipBadge>
-          ) : null}
         </button>
 
         <div className="flex items-center gap-2.5 shrink-0">
@@ -406,9 +381,7 @@ export function HabitCard({
                     segments={segments}
                     ratio={progressRatio}
                     trackColor={segments > 1 ? 'var(--border-strong)' : 'var(--border-subtle)'}
-                    progressColor={
-                      habit.color || (showCheckStyle ? 'var(--pill-bg)' : 'var(--text-primary)')
-                    }
+                    progressColor={showCheckStyle ? 'var(--pill-bg)' : 'var(--text-primary)'}
                     trackOpacity={segments > 1 ? 0.65 : 1}
                     hideTrackWhenComplete
                   />

@@ -17,6 +17,7 @@ import {
   Rows3,
   Search,
   Settings,
+  SlidersHorizontal,
   Sprout,
   Timer,
   X,
@@ -24,7 +25,7 @@ import {
 import { HabitCard } from '@/components/HabitCard';
 import { TaskCard } from '@/components/TaskCard';
 import {
-  BottomSheet,
+  AppSheet,
   Chip,
   EmptyState,
   IconButton,
@@ -50,6 +51,7 @@ import {
   isHabitQuitPaused,
   parseDateKey,
 } from '@/lib/date';
+import { useBackStack, useHasOpenSheet } from '@/lib/backStack';
 import { useI18n } from '@/lib/i18n';
 import { cn, createId, matchesSearch } from '@/lib/utils';
 import type {
@@ -77,6 +79,7 @@ interface HabitsViewProps {
   onSelectDateKey: (dateKey: string) => void;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
   onOpenStats: () => void;
+  onOpenSettings: () => void;
   onOpenTimer: () => void;
   onCreateTask: () => void;
   onOpenNewHabit: () => void;
@@ -99,6 +102,7 @@ export function HabitsView({
   onSelectDateKey,
   onUpdateSettings,
   onOpenStats,
+  onOpenSettings,
   onOpenTimer,
   onCreateTask,
   onOpenNewHabit,
@@ -109,6 +113,7 @@ export function HabitsView({
   onManualSync,
 }: HabitsViewProps) {
   const { lang, t } = useI18n();
+  const hasOpenSheet = useHasOpenSheet();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [manageOpen, setManageOpen] = useState(false);
   const [fabOpen, setFabOpen] = useState(false);
@@ -124,18 +129,30 @@ export function HabitsView({
   const [dailyCollapsed, setDailyCollapsed] = useState(false);
   const [otherCollapsed, setOtherCollapsed] = useState(false);
 
+  useBackStack({
+    enabled: drawerOpen,
+    kind: 'sidebar',
+    onBack: () => setDrawerOpen(false),
+  });
+
+  useBackStack({
+    enabled: fabOpen,
+    kind: 'popover',
+    onBack: () => setFabOpen(false),
+  });
+
+  useBackStack({
+    enabled: desktopCreateOpen,
+    kind: 'popover',
+    onBack: () => setDesktopCreateOpen(false),
+  });
+
   useEffect(() => {
-    if (!fabOpen && !drawerOpen && !desktopCreateOpen) return;
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setFabOpen(false);
-        setDrawerOpen(false);
-        setDesktopCreateOpen(false);
-      }
-    };
-    window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
-  }, [fabOpen, drawerOpen, desktopCreateOpen]);
+    if (hasOpenSheet) {
+      setFabOpen(false);
+      setDesktopCreateOpen(false);
+    }
+  }, [hasOpenSheet]);
 
   const weekStripRef = useRef<HTMLDivElement | null>(null);
   const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
@@ -358,8 +375,8 @@ export function HabitsView({
   const totalDisplayedCount = displayedTasks.length + dailyList.length + otherList.length;
 
   return (
-    <div className="relative pb-36 lg:pb-10">
-      {/* Unified Header (Main Tab: left-aligned title + controls, zero divider) */}
+    <div className="relative pb-[calc(8.5rem+env(safe-area-inset-bottom))] lg:pb-10">
+      {/* Unified Header (Main Tab: centered title + balanced left/right controls, zero divider) */}
       <PageHeader
         title={t('habits')}
         subtitle={
@@ -370,40 +387,41 @@ export function HabitsView({
           </span>
         }
         className="mb-3 lg:mb-4"
+        leftActions={
+          <div className="inline-flex lg:hidden items-center gap-0.5 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] p-0.5">
+            <IconButton
+              variant="ghost"
+              size="sm"
+              active={drawerOpen}
+              onClick={() => setDrawerOpen(true)}
+              aria-label={t('displayOptions')}
+            >
+              <Menu className="w-[18px] h-[18px]" strokeWidth={1.75} />
+            </IconButton>
+            <IconButton
+              variant="ghost"
+              size="sm"
+              onClick={onOpenStats}
+              aria-label={t('openStats')}
+            >
+              <BarChart2 className="w-[18px] h-[18px]" strokeWidth={1.75} />
+            </IconButton>
+          </div>
+        }
         actions={
           <>
             {/* Mobile Action Controls */}
-            <div className="flex lg:hidden items-center gap-1.5">
-              <div className="inline-flex items-center gap-0.5 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] p-0.5">
-                <IconButton
-                  variant="ghost"
-                  size="sm"
-                  active={drawerOpen}
-                  onClick={() => setDrawerOpen(true)}
-                  aria-label={t('displayOptions')}
-                >
-                  <Menu className="w-[18px] h-[18px]" strokeWidth={1.75} />
-                </IconButton>
-                <IconButton
-                  variant="ghost"
-                  size="sm"
-                  onClick={onOpenStats}
-                  aria-label={t('openStats')}
-                >
-                  <BarChart2 className="w-[18px] h-[18px]" strokeWidth={1.75} />
-                </IconButton>
-              </div>
-
+            <div className="flex lg:hidden items-center gap-1">
               <IconButton
                 variant="surface-elevated"
-                size="md"
+                size="sm"
                 onClick={onManualSync}
                 title={syncStatus.message || t('syncNasTooltip')}
                 aria-label={t('syncNasAria')}
                 badgeDot={syncStatus.state === 'error'}
               >
                 <RefreshCw
-                  className={cn('w-[18px] h-[18px]', syncStatus.state === 'syncing' && 'animate-spin')}
+                  className={cn('w-[17px] h-[17px]', syncStatus.state === 'syncing' && 'animate-spin')}
                   strokeWidth={1.75}
                 />
               </IconButton>
@@ -411,7 +429,7 @@ export function HabitsView({
               {!isTodaySelected ? (
                 <IconButton
                   variant="surface-elevated"
-                  size="md"
+                  size="sm"
                   onClick={() => onSelectDateKey(todayKey)}
                   aria-label={t('today')}
                   title={t('today')}
@@ -423,7 +441,7 @@ export function HabitsView({
                     strokeWidth="1.75"
                     strokeLinecap="round"
                     strokeLinejoin="round"
-                    className="w-[18px] h-[18px]"
+                    className="w-[17px] h-[17px]"
                     aria-hidden="true"
                   >
                     <circle cx="12" cy="12" r="6.5" />
@@ -437,16 +455,26 @@ export function HabitsView({
               ) : (
                 <IconButton
                   variant="surface-elevated"
-                  size="md"
+                  size="sm"
                   onClick={onOpenTimer}
                   aria-label={t('openTimer')}
                 >
-                  <Timer className="w-[18px] h-[18px]" strokeWidth={1.75} />
+                  <Timer className="w-[17px] h-[17px]" strokeWidth={1.75} />
                   {isTimerActive ? (
                     <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[var(--pill-bg)] animate-ping" />
                   ) : null}
                 </IconButton>
               )}
+
+              <IconButton
+                variant="surface-elevated"
+                size="sm"
+                onClick={onOpenSettings}
+                aria-label={t('openSettings')}
+                title={t('openSettings')}
+              >
+                <SlidersHorizontal className="w-[17px] h-[17px]" strokeWidth={1.75} />
+              </IconButton>
             </div>
 
             {/* Desktop Action Controls */}
@@ -1273,7 +1301,7 @@ export function HabitsView({
             {/* Bottom Search & Manage Button */}
             <div className="pt-4 mt-4 border-t border-[var(--border-subtle)] space-y-2.5">
               <div className="relative">
-                <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" strokeWidth={1.75} />
                 <Input
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
@@ -1290,7 +1318,7 @@ export function HabitsView({
                     onClick={() => setSearchQuery('')}
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
                   >
-                    <X className="w-3.5 h-3.5" />
+                    <X className="w-3.5 h-3.5" strokeWidth={1.75} />
                   </button>
                 ) : null}
               </div>
@@ -1307,15 +1335,29 @@ export function HabitsView({
                 <Settings className="w-4 h-4 shrink-0" strokeWidth={1.75} />
                 <span>{t('drawerManageLists')}</span>
               </Button>
+
+              <Button
+                variant="secondary"
+                size="lg"
+                className="w-full text-xs"
+                onClick={() => {
+                  setDrawerOpen(false);
+                  onOpenSettings();
+                }}
+              >
+                <SlidersHorizontal className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+                <span>{t('openSettings')}</span>
+              </Button>
             </div>
           </aside>
         </>
       ) : null}
 
       {/* Manage Lists / Display Preferences Modal */}
-      <BottomSheet
+      <AppSheet
         open={manageOpen}
         onClose={() => setManageOpen(false)}
+        size="compact"
         title={t('drawerManageLists')}
         maxWidthClass="max-w-md"
       >
@@ -1344,7 +1386,7 @@ export function HabitsView({
                     data-pill-active={active ? 'true' : undefined}
                     onClick={() => onUpdateSettings({ completedBehavior: opt.id })}
                     className={cn(
-                      'relative w-full text-left px-4 py-2.5 rounded-full text-xs font-medium border cursor-pointer transition-colors',
+                      'relative w-full min-h-[44px] text-left px-4 py-2.5 rounded-full text-xs font-medium border cursor-pointer transition-colors',
                       active
                         ? 'bg-transparent text-[var(--pill-fg)] border-transparent font-semibold'
                         : 'bg-[var(--bg-surface-2)] text-[var(--text-secondary)] border-[var(--border-subtle)]',
@@ -1365,7 +1407,6 @@ export function HabitsView({
               value={settings.theme}
               onValueChange={(next: ThemeMode) => onUpdateSettings({ theme: next })}
               options={[
-                { value: 'oled', label: t('themeOled') },
                 { value: 'dark', label: t('themeDark') },
                 { value: 'light', label: t('themeLight') },
               ]}
@@ -1391,9 +1432,9 @@ export function HabitsView({
                 value={newListNameInput}
                 onChange={(e) => setNewListNameInput(e.target.value)}
                 placeholder={t('listNamePlaceholder')}
-                className="h-9 text-xs"
+                className="h-10 text-xs"
               />
-              <Button type="submit" variant="primary" size="md" className="text-xs">
+              <Button type="submit" variant="primary" size="md" className="min-h-[40px] text-xs">
                 {t('createListOption')}
               </Button>
             </form>
@@ -1409,7 +1450,7 @@ export function HabitsView({
                   return (
                     <div
                       key={list.id}
-                      className="flex items-center justify-between gap-2 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] pl-3.5 pr-1.5 py-1"
+                      className="flex items-center justify-between gap-2 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] pl-4 pr-1.5 py-0.5 min-h-[44px]"
                     >
                       <button
                         type="button"
@@ -1419,7 +1460,7 @@ export function HabitsView({
                           setManageOpen(false);
                         }}
                         className={cn(
-                          'flex-1 text-left text-xs truncate cursor-pointer',
+                          'flex-1 min-h-[40px] text-left text-xs truncate cursor-pointer',
                           active ? 'font-bold text-[var(--text-primary)]' : 'font-medium text-[var(--text-secondary)]',
                         )}
                       >
@@ -1427,7 +1468,7 @@ export function HabitsView({
                       </button>
                       <IconButton
                         variant="ghost"
-                        size="xs"
+                        size="sm"
                         aria-label={t('delete')}
                         onClick={() => {
                           if (selectedListId === list.id) setSelectedListId('all');
@@ -1445,7 +1486,7 @@ export function HabitsView({
             )}
           </div>
         </div>
-      </BottomSheet>
+      </AppSheet>
 
       {/* Speed-dial Dim Overlay & Stacked Task / Habit Cards */}
       {fabOpen ? (
@@ -1504,9 +1545,12 @@ export function HabitsView({
         variant={fabOpen ? 'surface-elevated' : 'primary'}
         onClick={() => setFabOpen((v) => !v)}
         aria-label={fabOpen ? t('fabCloseMenu') : t('fabOpenMenu')}
+        aria-hidden={hasOpenSheet && !fabOpen}
+        tabIndex={hasOpenSheet && !fabOpen ? -1 : undefined}
         className={cn(
-          'lg:hidden fixed right-4 bottom-[78px]',
+          'lg:hidden fixed right-4 bottom-[78px] transition-all duration-[350ms] ease-[cubic-bezier(0.32,0.72,0,1)]',
           fabOpen ? 'z-50 border-[var(--border-strong)]/60' : 'z-30',
+          hasOpenSheet && !fabOpen && 'translate-y-24 opacity-0 pointer-events-none',
         )}
       >
         {fabOpen ? (

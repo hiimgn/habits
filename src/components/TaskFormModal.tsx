@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Trash2 } from 'lucide-react';
-import { BottomSheet } from '@/components/app';
-import { Button, Input, Switch } from '@/components/ui';
+import { AppSheet, IconButton } from '@/components/app';
+import { Input, Switch } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import type { Habit } from '@/types/habit';
 
@@ -45,8 +45,15 @@ export function TaskFormModal({
     }
   }, [open, editingTask, defaultDueDateKey]);
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const initialName = editingTask ? editingTask.name : '';
+  const initialNoDeadline = editingTask ? !editingTask.dueDateKey : false;
+  const initialDue = editingTask?.dueDateKey || defaultDueDateKey;
+  const isDirty =
+    name !== initialName ||
+    noDeadline !== initialNoDeadline ||
+    (!noDeadline && dueDateKey !== initialDue);
+
+  const submitTask = () => {
     const trimmed = name.trim();
     if (!trimmed) return;
     onSave(trimmed, noDeadline ? null : dueDateKey || defaultDueDateKey, editingTask?.id);
@@ -54,15 +61,44 @@ export function TaskFormModal({
   };
 
   return (
-    <BottomSheet
+    <AppSheet
       open={open}
       onClose={onClose}
+      size="compact"
       title={editingTask ? t('taskFormEditTitle') : t('taskFormCreateTitle')}
       subtitle={t('taskFormSubtitle')}
       maxWidthClass="max-w-md"
-      hideCloseButton
+      dirty={isDirty}
+      headerActions={
+        editingTask && onDelete ? (
+          <IconButton
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              onDelete(editingTask);
+              onClose();
+            }}
+            aria-label={t('delete')}
+            title={t('delete')}
+            className="text-[var(--status-danger-text)]"
+          >
+            <Trash2 className="w-4 h-4" strokeWidth={1.75} />
+          </IconButton>
+        ) : undefined
+      }
+      primaryAction={{
+        label: editingTask ? t('save') : t('taskCreateBtn'),
+        onClick: submitTask,
+        disabled: !name.trim(),
+      }}
     >
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          submitTask();
+        }}
+        className="space-y-4"
+      >
         <div>
           <label className="text-xs font-medium text-[var(--text-secondary)] block mb-1.5">
             {t('taskNameLabel')}
@@ -81,7 +117,7 @@ export function TaskFormModal({
             <span className="text-xs font-medium text-[var(--text-secondary)]">
               {t('taskDueDateLabel')}
             </span>
-            <label className="flex items-center gap-2 text-xs text-[var(--text-secondary)] cursor-pointer">
+            <label className="flex items-center gap-2 text-xs text-[var(--text-secondary)] cursor-pointer min-h-[44px]">
               <span>{t('taskNoDeadline')}</span>
               <Switch
                 checked={noDeadline}
@@ -98,32 +134,7 @@ export function TaskFormModal({
             className="disabled:opacity-45"
           />
         </div>
-
-        <div className="flex items-center justify-between gap-2 pt-2">
-          {editingTask && onDelete ? (
-            <Button
-              variant="destructive"
-              onClick={() => {
-                onDelete(editingTask);
-                onClose();
-              }}
-            >
-              <Trash2 className="w-4 h-4" strokeWidth={1.75} />
-              {t('delete')}
-            </Button>
-          ) : (
-            <div />
-          )}
-          <div className="flex items-center gap-2">
-            <Button variant="ghost" onClick={onClose}>
-              {t('cancel')}
-            </Button>
-            <Button type="submit" variant="primary">
-              {editingTask ? t('save') : t('taskCreateBtn')}
-            </Button>
-          </div>
-        </div>
       </form>
-    </BottomSheet>
+    </AppSheet>
   );
 }

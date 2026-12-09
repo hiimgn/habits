@@ -1,3 +1,11 @@
+export {
+  AppSheet,
+  useAppSheet,
+  useAppSheetContainer,
+  type AppSheetPrimaryAction,
+  type AppSheetProps,
+  type AppSheetStep,
+} from './AppSheet';
 export { BottomNav, type BottomNavItem } from './BottomNav';
 export { BottomSheet, ModalSheet, type BottomSheetProps } from './BottomSheet';
 export { Chip, ChipBadge, type ChipBadgeProps, type ChipProps, type ChipSize, type ChipVariant } from './Chip';
@@ -11,5 +19,4 @@ export { RadioCard } from './RadioCard';
 export { Section } from './Section';
 export { SegmentedControl, type SegmentedOption } from './SegmentedControl';
 export { SlidingPillTrack } from './SlidingPillTrack';
-export { SubPageHeader } from './SubPageHeader';
 export { NumericUnitEditor, WHEEL_ITEM_HEIGHT, WheelColumn, WheelPickerFrame, type WheelOption } from './WheelPicker';

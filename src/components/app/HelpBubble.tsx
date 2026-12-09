@@ -10,10 +10,12 @@ import {
   type RefObject,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { HelpCircle } from 'lucide-react';
+import { Info } from 'lucide-react';
+import { useAppSheetContainer } from '@/components/app/AppSheet';
+import { useBackStack } from '@/lib/backStack';
 import { cn } from '@/lib/utils';
 
-/** Floating speech-bubble help popover triggered by `?` and dismissed on outside tap. */
+/** Floating help popover triggered by circled `i` (`Info`) with 44px touch hit target. */
 export function HelpBubble({
   helpText,
   ariaLabel,
@@ -36,6 +38,7 @@ export function HelpBubble({
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const bubbleRef = useRef<HTMLDivElement | null>(null);
   const tooltipId = useId();
+  const sheetContainer = useAppSheetContainer();
 
   const [pos, setPos] = useState<{
     top: number;
@@ -49,6 +52,12 @@ export function HelpBubble({
     arrowLeft: 20,
     placement: 'top',
     ready: false,
+  });
+
+  useBackStack({
+    enabled: open,
+    kind: 'popover',
+    onBack: () => setOpen(false),
   });
 
   const updatePosition = useCallback(() => {
@@ -88,16 +97,11 @@ export function HelpBubble({
   useEffect(() => {
     if (!open) return;
     const handleClose = () => setOpen(false);
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
-    };
     window.addEventListener('resize', handleClose);
     window.addEventListener('scroll', handleClose, true);
-    window.addEventListener('keydown', handleKey);
     return () => {
       window.removeEventListener('resize', handleClose);
       window.removeEventListener('scroll', handleClose, true);
-      window.removeEventListener('keydown', handleKey);
     };
   }, [open]);
 
@@ -105,6 +109,8 @@ export function HelpBubble({
     e.stopPropagation();
     setOpen((v) => !v);
   };
+
+  const portalTarget = sheetContainer ?? (typeof document !== 'undefined' ? document.body : null);
 
   return (
     <>
@@ -124,7 +130,8 @@ export function HelpBubble({
           aria-expanded={open}
           aria-describedby={open ? tooltipId : undefined}
           className={cn(
-            'inline-flex items-center justify-center rounded-full cursor-pointer transition-colors shrink-0',
+            'relative inline-flex items-center justify-center rounded-full cursor-pointer transition-colors shrink-0',
+            'after:content-[""] after:absolute after:left-1/2 after:top-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:min-w-[44px] after:min-h-[44px] after:rounded-full',
             variant === 'pill'
               ? 'w-5 h-5 bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
               : 'w-4 h-4 text-[var(--text-muted)] hover:text-[var(--text-primary)]',
@@ -132,11 +139,11 @@ export function HelpBubble({
             className,
           )}
         >
-          <HelpCircle className="w-3.5 h-3.5" strokeWidth={1.75} />
+          <Info className="w-3.5 h-3.5" strokeWidth={1.75} />
         </button>
       )}
 
-      {open && typeof document !== 'undefined'
+      {open && portalTarget
         ? createPortal(
             <>
               <div
@@ -175,7 +182,7 @@ export function HelpBubble({
                 <span className="relative z-10 block">{helpText}</span>
               </div>
             </>,
-            document.body,
+            portalTarget,
           )
         : null}
     </>
