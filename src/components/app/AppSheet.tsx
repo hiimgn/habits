@@ -20,7 +20,7 @@ import {
   DrawerTitle,
 } from '@/components/ui/drawer';
 import { IconButton } from '@/components/app/IconButton';
-import { useBackStack } from '@/lib/backStack';
+import { dispatchBackPress, useBackStack } from '@/lib/backStack';
 import { useI18n } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
@@ -117,6 +117,7 @@ export function AppSheet({
   const parentDepth = useContext(AppSheetDepthContext);
   const [containerEl, setContainerEl] = useState<HTMLDivElement | null>(null);
   const [discardIntent, setDiscardIntent] = useState<'step-back' | 'close-sheet' | null>(null);
+  const backdropDownRef = useRef(false);
 
   const totalSteps = steps?.length ?? 1;
   const isMultiStep = Boolean(steps && steps.length > 1);
@@ -160,7 +161,7 @@ export function AppSheet({
 
   const attemptClose = useCallback(
     (mode: 'back' | 'dismiss') => {
-      if (!open) return;
+      if (!open || discardIntent !== null) return;
       const shouldStepBack =
         mode === 'back' && isMultiStep && clampedStep > 0 && Boolean(onStepChange);
       const intent: 'step-back' | 'close-sheet' = shouldStepBack ? 'step-back' : 'close-sheet';
@@ -171,7 +172,7 @@ export function AppSheet({
       }
       executeIntent(intent);
     },
-    [open, isMultiStep, clampedStep, onStepChange, effectiveDirty, executeIntent],
+    [open, discardIntent, isMultiStep, clampedStep, onStepChange, effectiveDirty, executeIntent],
   );
 
   const handleConfirmDiscard = useCallback(() => {
@@ -237,8 +238,21 @@ export function AppSheet({
         <DrawerOverlay className={resolvedZIndex} />
         <DrawerContent
           onEscapeKeyDown={(e) => {
-            // BackStack handles Escape globally so Vaul does not double-close
+            // Prevent Vaul from closing directly; route Escape through centralized BackStack instead
             e.preventDefault();
+            if (document.querySelector('[role="listbox"][data-state="open"]')) return;
+            dispatchBackPress();
+          }}
+          onPointerDown={(e) => {
+            const listboxOpen = Boolean(document.querySelector('[role="listbox"][data-state="open"]'));
+            backdropDownRef.current = !listboxOpen && e.target === e.currentTarget;
+          }}
+          onClick={(e) => {
+            const shouldDismiss = backdropDownRef.current && e.target === e.currentTarget;
+            backdropDownRef.current = false;
+            if (shouldDismiss) {
+              attemptClose('dismiss');
+            }
           }}
           className={cn(
             resolvedZIndex,
@@ -249,134 +263,141 @@ export function AppSheet({
           <div
             ref={setContainerEl}
             className={cn(
-              'relative pointer-events-auto w-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-2xl flex flex-col overflow-hidden',
+              'relative pointer-events-auto w-full flex flex-col',
               size === 'form'
                 ? 'h-[90dvh] sm:h-[min(88dvh,760px)] max-h-[92dvh]'
                 : 'max-h-[90dvh]',
-              centered ? 'rounded-2xl' : 'rounded-t-3xl sm:rounded-2xl',
               maxWidthClass,
             )}
           >
-            {!centered && !hideHandle ? <DrawerHandle className="sm:hidden" /> : null}
-
-            <DrawerHeader className="relative shrink-0 pt-4 sm:pt-5 pb-2">
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0 flex-1 text-left">
-                  <DrawerTitle className="truncate">{effectiveTitle}</DrawerTitle>
-                  {effectiveSubtitle ? (
-                    <DrawerDescription className="truncate mt-0.5">
-                      {effectiveSubtitle}
-                    </DrawerDescription>
-                  ) : (
-                    <DrawerDescription className="sr-only">{effectiveTitle}</DrawerDescription>
-                  )}
-                </div>
-
-                <div className="flex items-center gap-1 shrink-0 -mt-1 -mr-1.5">
-                  {effectiveHeaderActions}
-                  {!hideCloseButton ? (
-                    <IconButton
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => attemptClose(showStepBackButton ? 'back' : 'dismiss')}
-                      aria-label={showStepBackButton ? t('back') : t('close')}
-                    >
-                      {showStepBackButton ? (
-                        <ArrowLeft className="w-4 h-4" strokeWidth={1.75} />
-                      ) : (
-                        <X className="w-4 h-4" strokeWidth={1.75} />
-                      )}
-                    </IconButton>
-                  ) : null}
-                </div>
-              </div>
-            </DrawerHeader>
-
             <AppSheetContainerContext.Provider value={containerEl}>
               <AppSheetDepthContext.Provider value={parentDepth + 1}>
                 <AppSheetContext.Provider value={contextValue}>
                   <div
                     className={cn(
-                      'flex-1 min-h-0 overflow-y-auto px-5 sm:px-6 pt-2',
-                      hasPinnedPill
-                        ? 'pb-[calc(5.25rem+env(safe-area-inset-bottom))]'
-                        : hasFooter
-                          ? 'pb-3'
-                          : 'pb-[max(1.5rem,env(safe-area-inset-bottom))]',
-                      contentClassName,
+                      'relative w-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-2xl flex flex-col overflow-hidden',
+                      size === 'form' ? 'flex-1 min-h-0' : 'max-h-[90dvh]',
+                      centered ? 'rounded-2xl' : 'rounded-t-3xl sm:rounded-2xl',
                     )}
                   >
-                    <div
-                      key={isMultiStep ? activeStep?.id ?? clampedStep : 'single'}
-                      className={cn('space-y-4', stepAnimClass)}
-                    >
-                      {children}
-                    </div>
-                  </div>
+                    {!centered && !hideHandle ? <DrawerHandle className="sm:hidden" /> : null}
 
-                  {hasPinnedPill && effectivePrimaryAction ? (
-                    <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 px-5 sm:px-6 pt-7 pb-[max(1rem,env(safe-area-inset-bottom))] bg-gradient-to-t from-[var(--bg-surface)] via-[var(--bg-surface)]/92 to-transparent">
-                      <button
-                        type="button"
-                        onClick={effectivePrimaryAction.onClick}
-                        disabled={effectivePrimaryAction.disabled}
-                        className={cn(
-                          'pointer-events-auto w-full min-h-[44px] h-11 rounded-full text-sm font-semibold transition-all active:scale-[0.98] disabled:opacity-40 disabled:pointer-events-none cursor-pointer shadow-lg',
-                          effectivePrimaryAction.variant === 'danger'
-                            ? 'bg-[var(--status-danger-bg)] border border-[var(--status-danger-border)] text-[var(--status-danger-text)] hover:opacity-90'
-                            : 'bg-[var(--pill-bg)] text-[var(--pill-fg)] hover:opacity-90',
-                        )}
-                      >
-                        {effectivePrimaryAction.label}
-                      </button>
-                    </div>
-                  ) : footer ? (
-                    <div className="shrink-0 px-5 sm:px-6 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] flex flex-col gap-2">
-                      {footer}
-                    </div>
-                  ) : null}
-
-                  {discardIntent !== null ? (
-                    <div
-                      role="alertdialog"
-                      aria-modal="true"
-                      aria-labelledby="app-sheet-discard-title"
-                      onClick={(e) => {
-                        if (e.target === e.currentTarget) setDiscardIntent(null);
-                      }}
-                      className="absolute inset-0 z-30 flex items-center justify-center p-5 bg-[var(--backdrop-scrim)] backdrop-blur-xs"
-                    >
-                      <div className="w-full max-w-xs rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 shadow-2xl space-y-4">
-                        <div className="space-y-1.5">
-                          <h3
-                            id="app-sheet-discard-title"
-                            className="text-base font-semibold text-[var(--text-primary)]"
-                          >
-                            {t('discardChangesTitle')}
-                          </h3>
-                          <p className="text-[13px] text-[var(--text-secondary)] leading-relaxed">
-                            {t('discardChangesDesc')}
-                          </p>
+                    <DrawerHeader className="relative shrink-0 pt-4 sm:pt-5 pb-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1 text-left">
+                          <DrawerTitle className="truncate">{effectiveTitle}</DrawerTitle>
+                          {effectiveSubtitle ? (
+                            <DrawerDescription className="truncate mt-0.5">
+                              {effectiveSubtitle}
+                            </DrawerDescription>
+                          ) : (
+                            <DrawerDescription className="sr-only">{effectiveTitle}</DrawerDescription>
+                          )}
                         </div>
-                        <div className="grid grid-cols-2 gap-2.5">
-                          <button
-                            type="button"
-                            onClick={() => setDiscardIntent(null)}
-                            className="min-h-[44px] px-3 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-[13px] font-medium text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer transition-colors"
-                          >
-                            {t('continueEditing')}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={handleConfirmDiscard}
-                            className="min-h-[44px] px-3 rounded-full border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] text-[13px] font-semibold text-[var(--status-danger-text)] hover:opacity-90 cursor-pointer transition-opacity"
-                          >
-                            {t('discardBtn')}
-                          </button>
+
+                        <div className="flex items-center gap-1 shrink-0 -mt-1 -mr-1.5">
+                          {effectiveHeaderActions}
+                          {!hideCloseButton ? (
+                            <IconButton
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => attemptClose(showStepBackButton ? 'back' : 'dismiss')}
+                              aria-label={showStepBackButton ? t('back') : t('close')}
+                            >
+                              {showStepBackButton ? (
+                                <ArrowLeft className="w-4 h-4" strokeWidth={1.75} />
+                              ) : (
+                                <X className="w-4 h-4" strokeWidth={1.75} />
+                              )}
+                            </IconButton>
+                          ) : null}
                         </div>
                       </div>
+                    </DrawerHeader>
+
+                    <div
+                      className={cn(
+                        'flex-1 min-h-0 overflow-y-auto px-5 sm:px-6 pt-2',
+                        hasPinnedPill
+                          ? 'pb-[calc(5.25rem+env(safe-area-inset-bottom))]'
+                          : hasFooter
+                            ? 'pb-3'
+                            : 'pb-[max(1.5rem,env(safe-area-inset-bottom))]',
+                        contentClassName,
+                      )}
+                    >
+                      <div
+                        key={isMultiStep ? activeStep?.id ?? clampedStep : 'single'}
+                        className={cn('space-y-4', stepAnimClass)}
+                      >
+                        {children}
+                      </div>
                     </div>
-                  ) : null}
+
+                    {hasPinnedPill && effectivePrimaryAction ? (
+                      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 px-5 sm:px-6 pt-7 pb-[max(1rem,env(safe-area-inset-bottom))] bg-gradient-to-t from-[var(--bg-surface)] via-[var(--bg-surface)]/92 to-transparent">
+                        <button
+                          type="button"
+                          onClick={effectivePrimaryAction.onClick}
+                          disabled={effectivePrimaryAction.disabled}
+                          className={cn(
+                            'pointer-events-auto w-full min-h-[44px] h-11 rounded-full text-sm font-semibold transition-all active:scale-[0.98] disabled:opacity-40 disabled:pointer-events-none cursor-pointer shadow-lg',
+                            effectivePrimaryAction.variant === 'danger'
+                              ? 'bg-[var(--status-danger-bg)] border border-[var(--status-danger-border)] text-[var(--status-danger-text)] hover:opacity-90'
+                              : 'bg-[var(--pill-bg)] text-[var(--pill-fg)] hover:opacity-90',
+                          )}
+                        >
+                          {effectivePrimaryAction.label}
+                        </button>
+                      </div>
+                    ) : footer ? (
+                      <div className="shrink-0 px-5 sm:px-6 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] flex flex-col gap-2">
+                        {footer}
+                      </div>
+                    ) : null}
+
+                    {discardIntent !== null ? (
+                      <div
+                        role="alertdialog"
+                        aria-modal="true"
+                        aria-labelledby="app-sheet-discard-title"
+                        onClick={(e) => {
+                          if (e.target === e.currentTarget) setDiscardIntent(null);
+                        }}
+                        className="absolute inset-0 z-30 flex items-center justify-center p-5 bg-[var(--backdrop-scrim)] backdrop-blur-xs"
+                      >
+                        <div className="w-full max-w-xs rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 shadow-2xl space-y-4">
+                          <div className="space-y-1.5">
+                            <h3
+                              id="app-sheet-discard-title"
+                              className="text-base font-semibold text-[var(--text-primary)]"
+                            >
+                              {t('discardChangesTitle')}
+                            </h3>
+                            <p className="text-[13px] text-[var(--text-secondary)] leading-relaxed">
+                              {t('discardChangesDesc')}
+                            </p>
+                          </div>
+                          <div className="grid grid-cols-2 gap-2.5">
+                            <button
+                              type="button"
+                              onClick={() => setDiscardIntent(null)}
+                              className="min-h-[44px] px-3 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-[13px] font-medium text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer transition-colors"
+                            >
+                              {t('continueEditing')}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={handleConfirmDiscard}
+                              className="min-h-[44px] px-3 rounded-full border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] text-[13px] font-semibold text-[var(--status-danger-text)] hover:opacity-90 cursor-pointer transition-opacity"
+                            >
+                              {t('discardBtn')}
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ) : null}
+                  </div>
                 </AppSheetContext.Provider>
               </AppSheetDepthContext.Provider>
             </AppSheetContainerContext.Provider>

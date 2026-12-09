@@ -149,7 +149,7 @@ function HelpLabel({
       {optionalHint ? (
         <span className="text-[11px] text-[var(--text-muted)]">{optionalHint}</span>
       ) : null}
-      <HelpBubble helpText={helpText} ariaLabel={label} />
+      <HelpBubble helpText={helpText} ariaLabel={`${label} (?)`} />
     </div>
   );
 }
@@ -967,7 +967,7 @@ export function HabitFormBody({
   const cdMinutes = Math.floor((effectiveCountdownSeconds % 3600) / 60);
   const timerSettingsSummary =
     timerDefaultMode === 'countdown'
-      ? `${t('timerCountdownTab')} · ${cdHours}h ${String(cdMinutes).padStart(2, '0')}ph`
+      ? `${t('timerCountdownTab')} · ${cdHours}h ${String(cdMinutes).padStart(2, '0')}${lang === 'vi' ? 'ph' : 'm'}`
       : t('timerStopwatchTab');
 
   const sortedReminders = [...reminders].sort(
@@ -2113,6 +2113,7 @@ export function HabitFormBody({
                       prev.map((r) => (r.id === rem.id ? { ...r, enabled: checked } : r)),
                     )
                   }
+                  label={t('remindersSectionTitle')}
                 />
               </div>
             ))}

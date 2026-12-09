@@ -95,6 +95,32 @@ function NumericDateEditor({ dateKey, onCommit, onCancel }: NumericDateEditorPro
     onCommit(formatDateKey(new Date(year, month - 1, day, 12, 0, 0, 0)));
   };
 
+  const commitRef = useRef(commitValue);
+  commitRef.current = commitValue;
+  const cancelRef = useRef(onCancel);
+  cancelRef.current = onCancel;
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const handleNativeKeyDown = (e: globalThis.KeyboardEvent) => {
+      if (e.isComposing) return;
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        commitRef.current();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        cancelRef.current();
+      }
+    };
+    el.addEventListener('keydown', handleNativeKeyDown, { capture: true });
+    return () => el.removeEventListener('keydown', handleNativeKeyDown, { capture: true });
+  }, []);
+
   const handleGroupBlur = (e: FocusEvent<HTMLDivElement>) => {
     const nextFocused = e.relatedTarget as Node | null;
     if (nextFocused && containerRef.current?.contains(nextFocused)) return;
@@ -104,9 +130,11 @@ function NumericDateEditor({ dateKey, onCommit, onCancel }: NumericDateEditorPro
   const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
       e.preventDefault();
+      e.stopPropagation();
       commitValue();
     } else if (e.key === 'Escape') {
       e.preventDefault();
+      e.stopPropagation();
       onCancel();
     }
   };

@@ -2081,7 +2081,7 @@ export function HabitDetailSheet({
                     onClick={() => openQuitActionModal('reset')}
                     className="h-12 rounded-2xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] active:scale-[0.98] px-3.5 text-[13px] font-semibold text-[var(--text-primary)] flex items-center justify-center gap-2 transition-all cursor-pointer"
                   >
-                    <RotateCw className="w-4 h-4 shrink-0 text-[var(--text-secondary)]" />
+                    <RotateCw className="w-4 h-4 shrink-0 text-[var(--text-secondary)]" strokeWidth={1.75} />
                     <span className="truncate">{t('quitResetBtn')}</span>
                   </button>
 
@@ -2091,9 +2091,9 @@ export function HabitDetailSheet({
                     className="h-12 rounded-2xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] active:scale-[0.98] px-3.5 text-[13px] font-semibold text-[var(--text-primary)] flex items-center justify-center gap-2 transition-all cursor-pointer"
                   >
                     {isQuitPaused ? (
-                      <Play className="w-4 h-4 shrink-0 text-[var(--text-secondary)]" />
+                      <Play className="w-4 h-4 shrink-0 text-[var(--text-secondary)]" strokeWidth={1.75} />
                     ) : (
-                      <Pause className="w-4 h-4 shrink-0 text-[var(--text-secondary)]" />
+                      <Pause className="w-4 h-4 shrink-0 text-[var(--text-secondary)]" strokeWidth={1.75} />
                     )}
                     <span className="truncate">
                       {isQuitPaused ? t('quitResumeBtn') : t('quitPauseBtn')}
@@ -2110,7 +2110,7 @@ export function HabitDetailSheet({
                         : 'bg-[var(--bg-surface-2)] border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-[var(--text-primary)]',
                     )}
                   >
-                    <SquarePen className="w-4 h-4 shrink-0" />
+                    <SquarePen className="w-4 h-4 shrink-0" strokeWidth={1.75} />
                     <span className="truncate">{t('detailActionNote')}</span>
                   </button>
                 </div>
@@ -2136,7 +2136,7 @@ export function HabitDetailSheet({
 
                       <div className="w-full flex items-center justify-between gap-3">
                         <span className="text-xs font-medium text-[var(--text-muted)] flex items-center gap-1.5 shrink-0">
-                          <Pause className="w-3 h-3" />
+                          <Pause className="w-3 h-3" strokeWidth={1.75} />
                           <span>{t('quitPausedShortLabel')}</span>
                         </span>
                         <span className="text-[13px] font-medium text-[var(--text-secondary)] tabular-nums truncate">
@@ -2154,7 +2154,7 @@ export function HabitDetailSheet({
                           className="w-full flex items-center justify-between gap-3 text-left group cursor-pointer"
                         >
                           <span className="text-xs font-medium text-[var(--text-muted)] group-hover:text-[var(--text-secondary)] flex items-center gap-1.5 transition-colors shrink-0">
-                            <Play className="w-3 h-3" />
+                            <Play className="w-3 h-3" strokeWidth={1.75} />
                             <span>{t('quitAutoResumeShortLabel')}</span>
                           </span>
                           <span className="text-[13px] font-semibold text-[var(--text-primary)] tabular-nums truncate group-hover:opacity-85 transition-opacity">

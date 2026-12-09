@@ -474,6 +474,32 @@ export function NumericUnitEditor({
     onCommit(Math.max(0, Math.min(max, parsed)));
   };
 
+  const commitRef = useRef(commit);
+  commitRef.current = commit;
+  const cancelRef = useRef(onCancel);
+  cancelRef.current = onCancel;
+
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    const handleNativeKeyDown = (e: globalThis.KeyboardEvent) => {
+      if (e.isComposing) return;
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        commitRef.current();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        cancelRef.current();
+      }
+    };
+    el.addEventListener('keydown', handleNativeKeyDown, { capture: true });
+    return () => el.removeEventListener('keydown', handleNativeKeyDown, { capture: true });
+  }, []);
+
   return (
     <input
       ref={inputRef}
@@ -486,15 +512,6 @@ export function NumericUnitEditor({
       onFocus={(e) => e.currentTarget.select()}
       onChange={(e) => setText(e.target.value.replace(/\D/g, '').slice(0, 2))}
       onBlur={commit}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          commit();
-        } else if (e.key === 'Escape') {
-          e.preventDefault();
-          onCancel();
-        }
-      }}
       className="w-full h-8 rounded-md bg-transparent text-center text-base font-semibold tabular-nums text-[var(--text-primary)] focus:outline-none"
     />
   );

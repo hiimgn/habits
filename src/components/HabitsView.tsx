@@ -895,7 +895,7 @@ export function HabitsView({
                 className="w-full flex items-center justify-between py-1.5 mb-2 cursor-pointer"
               >
                 <div className="flex items-center gap-2.5">
-                  <ListChecks className="w-4 h-4 text-[var(--text-secondary)]" />
+                  <ListChecks className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.75} />
                   <span className="text-[15px] font-medium text-[var(--text-primary)]">
                     {t('tasksSection')}
                   </span>
@@ -910,6 +910,7 @@ export function HabitsView({
                         'w-4 h-4 transition-transform',
                         tasksCollapsed && '-rotate-90',
                       )}
+                      strokeWidth={1.75}
                     />
                   </span>
                 </div>
@@ -945,7 +946,7 @@ export function HabitsView({
                 className="w-full flex items-center justify-between py-1.5 mb-2 cursor-pointer group"
               >
                 <div className="flex items-center gap-2.5">
-                  <Rows3 className="w-4 h-4 text-[var(--text-secondary)]" />
+                  <Rows3 className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.75} />
                   <span className="text-[15px] font-medium text-[var(--text-primary)]">
                     {t('dailySection')}
                   </span>
@@ -989,6 +990,7 @@ export function HabitsView({
                         'w-4 h-4 relative z-10 transition-transform',
                         dailyCollapsed && '-rotate-90',
                       )}
+                      strokeWidth={1.75}
                     />
                   </span>
                 </div>
@@ -1045,7 +1047,7 @@ export function HabitsView({
                 className="w-full flex items-center justify-between py-1.5 mb-2 cursor-pointer"
               >
                 <div className="flex items-center gap-2.5">
-                  <CircleDashed className="w-4 h-4 text-[var(--text-secondary)]" />
+                  <CircleDashed className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.75} />
                   <span className="text-[15px] font-medium text-[var(--text-primary)]">
                     {t('otherSection')}
                   </span>
@@ -1060,6 +1062,7 @@ export function HabitsView({
                         'w-4 h-4 transition-transform',
                         otherCollapsed && '-rotate-90',
                       )}
+                      strokeWidth={1.75}
                     />
                   </span>
                 </div>
@@ -1132,6 +1135,7 @@ export function HabitsView({
                         'w-3.5 h-3.5 transition-transform',
                         listsCollapsed && '-rotate-90',
                       )}
+                      strokeWidth={1.75}
                     />
                   </button>
                   <div className="h-px flex-1 bg-[var(--border-subtle)]" />
@@ -1186,7 +1190,7 @@ export function HabitsView({
                         >
                           <div className="flex items-center gap-3 min-w-0">
                             <span className="w-8 h-8 rounded-full bg-[var(--bg-inset)] border border-[var(--border-subtle)] flex items-center justify-center shrink-0">
-                              <Icon className="w-4 h-4" />
+                              <Icon className="w-4 h-4" strokeWidth={1.75} />
                             </span>
                             <span className="truncate">{opt.label}</span>
                           </div>
@@ -1220,7 +1224,7 @@ export function HabitsView({
                         >
                           <div className="flex items-center gap-3 min-w-0">
                             <span className="w-8 h-8 rounded-full bg-[var(--bg-inset)] border border-[var(--border-subtle)] flex items-center justify-center shrink-0">
-                              <Rows3 className="w-4 h-4" />
+                              <Rows3 className="w-4 h-4" strokeWidth={1.75} />
                             </span>
                             <span className="truncate">{list.name}</span>
                           </div>
@@ -1249,6 +1253,7 @@ export function HabitsView({
                         'w-3.5 h-3.5 transition-transform',
                         displayCollapsed && '-rotate-90',
                       )}
+                      strokeWidth={1.75}
                     />
                   </button>
                   <div className="h-px flex-1 bg-[var(--border-subtle)]" />
@@ -1287,7 +1292,7 @@ export function HabitsView({
                           )}
                         >
                           <span className="w-8 h-8 rounded-full bg-[var(--bg-inset)] border border-[var(--border-subtle)] flex items-center justify-center shrink-0">
-                            <Icon className="w-4 h-4" />
+                            <Icon className="w-4 h-4" strokeWidth={1.75} />
                           </span>
                           <span className="truncate">{opt.label}</span>
                         </button>

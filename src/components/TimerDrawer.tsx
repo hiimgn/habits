@@ -585,7 +585,7 @@ export function TimerDrawer({
                     disabled={!isRunning}
                     onClick={handleStopwatchLap}
                   >
-                    <Disc className="w-4 h-4" />
+                    <Disc className="w-4 h-4" strokeWidth={1.75} />
                     <span>{t('timerLapBtn')}</span>
                   </Button>
                 )}
@@ -644,7 +644,7 @@ export function TimerDrawer({
                               className="flex items-center justify-between rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)]/70 px-4 py-2.5 text-xs"
                             >
                               <div className="inline-flex items-center gap-2 font-semibold text-[var(--text-primary)]">
-                                <Disc className="w-3.5 h-3.5 text-[var(--text-secondary)]" />
+                                <Disc className="w-3.5 h-3.5 text-[var(--text-secondary)]" strokeWidth={1.75} />
                                 <span>{t('timerLapItem', { n: lap.lapNumber })}</span>
                               </div>
                               <span className="font-mono font-semibold tabular-nums text-[var(--text-primary)]">
@@ -656,7 +656,7 @@ export function TimerDrawer({
                           {/* Live current lap row */}
                           <div className="flex items-center justify-between rounded-full bg-[var(--bg-surface-elevated)] border border-[var(--border-strong)]/60 px-4 py-2.5 text-xs">
                             <div className="inline-flex items-center gap-2 font-semibold text-[var(--text-primary)]">
-                              <Disc className={cn('w-3.5 h-3.5', isRunning && 'animate-pulse')} />
+                              <Disc className={cn('w-3.5 h-3.5', isRunning && 'animate-pulse')} strokeWidth={1.75} />
                               <span>{t('timerLapItem', { n: laps.length + 1 })}</span>
                             </div>
                             <span className="font-mono font-semibold tabular-nums text-[var(--text-primary)]">
@@ -746,7 +746,7 @@ export function TimerDrawer({
                         {formatCountdownClock(countdownDisplaySeconds)}
                       </div>
                       <div className="mt-2.5 inline-flex items-center gap-1.5 text-sm font-medium text-[var(--text-secondary)] tabular-nums">
-                        <Timer className="w-4 h-4 text-[var(--text-primary)]" />
+                        <Timer className="w-4 h-4 text-[var(--text-primary)]" strokeWidth={1.75} />
                         <span>{formatTargetCompact(targetSeconds, lang)}</span>
                       </div>
                     </div>
