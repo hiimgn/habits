@@ -1,130 +1,299 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Send, Trash2 } from 'lucide-react';
-import {
-  EmptyState,
-  IconButton,
-  PageHeader,
-  Section,
-} from '@/components/app';
-import { Button, Card, Input } from '@/components/ui';
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { Plus, Search, SquarePen, X } from 'lucide-react';
+import { EmptyState, IconButton, PageHeader } from '@/components/app';
+import { Button, Input } from '@/components/ui';
+import { resolveEntryTimestampIso } from '@/lib/date';
 import { useI18n } from '@/lib/i18n';
-import { JOURNAL_FREE_NOTE_HABIT_ID, getFreeNotes } from '@/lib/journalNotes';
+import {
+  countWords,
+  formatJournalHeaderSubtitle,
+  getFreeNotes,
+  groupFreeNotesByDate,
+  matchesJournalSearch,
+} from '@/lib/journalNotes';
+import { cn } from '@/lib/utils';
 import type { Habit, HabitEntry } from '@/types/habit';
 
+const JOURNAL_PAGE_SIZE = 50;
+
 interface JournalViewProps {
-  habits?: Habit[];
+  habits: Habit[];
   entries: HabitEntry[];
   todayKey: string;
-  focusInputSignal?: number;
+  dayRolloverHour: number;
+  nowMs: number;
   onOpenSidebar: () => void;
-  onAddNote: (habitId: string, dateKey: string, note: string) => void;
-  onDeleteEntry: (entryId: string) => void;
+  onOpenCompose: () => void;
+  onOpenEditNote: (entry: HabitEntry) => void;
+  onOpenJournalHabit: (habit: Habit) => void;
+}
+
+function formatEntryTimeHHmm(entry: HabitEntry): string | null {
+  if (entry.hasTime === false) return null;
+  const iso = resolveEntryTimestampIso(entry);
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return null;
+  const hh = String(dt.getHours()).padStart(2, '0');
+  const mm = String(dt.getMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
 }
 
 export function JournalView({
+  habits,
   entries,
   todayKey,
-  focusInputSignal = 0,
+  dayRolloverHour,
+  nowMs,
   onOpenSidebar,
-  onAddNote,
-  onDeleteEntry,
+  onOpenCompose,
+  onOpenEditNote,
+  onOpenJournalHabit,
 }: JournalViewProps) {
-  const { t } = useI18n();
-  const [noteText, setNoteText] = useState('');
-  const noteInputRef = useRef<HTMLInputElement | null>(null);
+  const { lang, t } = useI18n();
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [visibleLimit, setVisibleLimit] = useState(JOURNAL_PAGE_SIZE);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  const deferredQuery = useDeferredValue(searchQuery);
 
   useEffect(() => {
-    if (!focusInputSignal) return;
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (!searchOpen) return;
     const id = window.setTimeout(() => {
-      noteInputRef.current?.focus();
-    }, 60);
+      searchInputRef.current?.focus();
+    }, 30);
     return () => window.clearTimeout(id);
-  }, [focusInputSignal]);
+  }, [searchOpen]);
 
-  const noteEntries = useMemo(() => getFreeNotes(entries), [entries]);
+  useEffect(() => {
+    setVisibleLimit(JOURNAL_PAGE_SIZE);
+  }, [deferredQuery, searchOpen]);
+
+  const activeJournalHabit = useMemo(
+    () => habits.find((h) => !h.deletedAt && !h.archived && h.type === 'journal') ?? null,
+    [habits],
+  );
+
+  const headerSubtitle = useMemo(
+    () =>
+      formatJournalHeaderSubtitle({
+        habit: activeJournalHabit,
+        entries,
+        todayKey,
+        dayRolloverHour,
+        lang,
+        nowMs,
+      }),
+    [activeJournalHabit, entries, todayKey, dayRolloverHour, lang, nowMs],
+  );
+
+  const allFreeNotes = useMemo(() => getFreeNotes(entries), [entries]);
+
+  const filteredNotes = useMemo(() => {
+    if (!searchOpen || deferredQuery.trim().length === 0) {
+      return allFreeNotes;
+    }
+    return allFreeNotes.filter((entry) => matchesJournalSearch(entry.note, deferredQuery));
+  }, [allFreeNotes, searchOpen, deferredQuery]);
+
+  const visibleNotes = useMemo(
+    () => filteredNotes.slice(0, visibleLimit),
+    [filteredNotes, visibleLimit],
+  );
+
+  const groupedNotes = useMemo(
+    () =>
+      groupFreeNotesByDate(visibleNotes, {
+        todayKey,
+        dayRolloverHour,
+        lang,
+      }),
+    [visibleNotes, todayKey, dayRolloverHour, lang],
+  );
+
+  const remainingCount = Math.max(0, filteredNotes.length - visibleNotes.length);
+  const numberLocale = lang === 'vi' ? 'vi-VN' : 'en-US';
+
+  const closeSearch = () => {
+    setSearchOpen(false);
+    setSearchQuery('');
+  };
 
   return (
     <div className="space-y-4 pb-[calc(7.5rem+env(safe-area-inset-bottom))]">
       <PageHeader
         onOpenSidebar={onOpenSidebar}
-        title={t('journalAllNotesTitle')}
+        title={t('navTabJournal')}
         subtitle={
-          <span className="tabular-nums">
-            {t('journalNotesCount', { n: noteEntries.length })}
-          </span>
+          headerSubtitle && activeJournalHabit ? (
+            <button
+              type="button"
+              onClick={() => onOpenJournalHabit(activeJournalHabit)}
+              className="relative inline-flex items-center justify-center max-w-full text-xs text-muted-foreground hover:text-foreground transition-colors cursor-pointer truncate after:content-[''] after:absolute after:inset-x-0 after:top-1/2 after:-translate-y-1/2 after:min-h-[44px]"
+            >
+              <span className="truncate tabular-nums">{headerSubtitle}</span>
+            </button>
+          ) : undefined
+        }
+        actions={
+          <IconButton
+            variant="surface-elevated"
+            size="md"
+            active={searchOpen}
+            aria-label={t('journalSearchAria')}
+            title={t('journalSearchAria')}
+            aria-expanded={searchOpen}
+            onClick={() => {
+              if (searchOpen) {
+                closeSearch();
+              } else {
+                setSearchOpen(true);
+              }
+            }}
+          >
+            <Search className="w-[18px] h-[18px]" strokeWidth={1.75} />
+          </IconButton>
+        }
+        below={
+          searchOpen ? (
+            <div className="flex items-center gap-2 max-w-2xl mx-auto w-full">
+              <div className="relative flex-1 min-w-0">
+                <Search
+                  className="w-4 h-4 text-[var(--text-muted)] pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2"
+                  strokeWidth={1.75}
+                />
+                <Input
+                  ref={searchInputRef}
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={t('journalSearchPlaceholder')}
+                  aria-label={t('journalSearchPlaceholder')}
+                  className={cn('pl-9', searchQuery.length > 0 && 'pr-10')}
+                />
+                {searchQuery.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery('');
+                      searchInputRef.current?.focus();
+                    }}
+                    aria-label={t('clearSearch')}
+                    title={t('clearSearch')}
+                    className="absolute right-1 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-foreground/10 cursor-pointer transition-colors after:content-[''] after:absolute after:-inset-1"
+                  >
+                    <X className="w-4 h-4" strokeWidth={1.75} />
+                  </button>
+                ) : null}
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={closeSearch}
+                className="min-h-[44px] h-11 px-3 shrink-0"
+              >
+                {t('cancel')}
+              </Button>
+            </div>
+          ) : undefined
         }
       />
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-5 items-start">
-        <div className="lg:col-span-4 lg:sticky lg:top-6 space-y-3">
-          <Section contentClassName="space-y-3">
-            <form
-              className="space-y-2.5"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const trimmed = noteText.trim();
-                if (!trimmed) return;
-                onAddNote(JOURNAL_FREE_NOTE_HABIT_ID, todayKey, trimmed);
-                setNoteText('');
-              }}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-[var(--text-secondary)]">
-                  {t('journalSubtitle')}
-                </span>
-                <span className="text-xs text-[var(--text-muted)] tabular-nums shrink-0">
-                  {todayKey}
-                </span>
-              </div>
-              <div className="flex items-center gap-2">
-                <Input
-                  ref={noteInputRef}
-                  value={noteText}
-                  onChange={(e) => setNoteText(e.target.value)}
-                  placeholder={t('journalNotePlaceholder')}
-                />
-                <Button type="submit" variant="primary" size="icon" title={t('saveNote')}>
-                  <Send className="w-4 h-4" strokeWidth={1.75} />
-                </Button>
-              </div>
-            </form>
-          </Section>
-        </div>
-
-        <div className="lg:col-span-8">
-          {noteEntries.length === 0 ? (
+      <div className="max-w-2xl mx-auto w-full space-y-5">
+        {allFreeNotes.length === 0 ? (
+          <div className="pt-4 space-y-4">
             <EmptyState description={t('journalEmpty')} />
-          ) : (
-            <div className="space-y-2.5">
-              {noteEntries.map((entry) => (
-                <Card key={entry.id} className="p-4 flex items-start justify-between gap-3">
-                  <div className="min-w-0 space-y-1.5">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-[11px] text-[var(--text-muted)] tabular-nums">
-                        {entry.dateKey}
-                      </span>
-                    </div>
-                    {entry.note ? (
-                      <p className="text-sm text-[var(--text-primary)] leading-relaxed break-words">
-                        {entry.note}
-                      </p>
-                    ) : null}
-                  </div>
-                  <IconButton
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => onDeleteEntry(entry.id)}
-                    title={t('delete')}
-                    aria-label={t('delete')}
-                  >
-                    <Trash2 className="w-4 h-4" strokeWidth={1.75} />
-                  </IconButton>
-                </Card>
-              ))}
+            <div className="flex justify-center">
+              <Button
+                type="button"
+                variant="primary"
+                onClick={onOpenCompose}
+                className="min-h-[44px] h-11 px-6 rounded-full text-sm font-semibold"
+              >
+                <Plus className="w-4 h-4 shrink-0" strokeWidth={2} />
+                <span>{t('journalWriteNoteBtn')}</span>
+              </Button>
             </div>
-          )}
-        </div>
+          </div>
+        ) : (
+          <>
+            {!searchOpen ? (
+              <button
+                type="button"
+                onClick={onOpenCompose}
+                className="w-full min-h-[44px] rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)] active:scale-[0.995] px-4 py-3 flex items-center gap-2.5 text-left text-sm text-[var(--text-muted)] transition-all cursor-pointer"
+              >
+                <SquarePen
+                  className="w-4 h-4 shrink-0 text-[var(--text-secondary)]"
+                  strokeWidth={1.75}
+                />
+                <span>{t('journalComposePrompt')}</span>
+              </button>
+            ) : null}
+
+            {groupedNotes.length === 0 ? (
+              <EmptyState description={t('journalNoSearchResults')} />
+            ) : (
+              <div className="space-y-6">
+                {groupedNotes.map((group) => (
+                  <section key={group.dateKey} className="space-y-2.5">
+                    <h2 className="px-1 text-xs font-semibold uppercase tracking-[0.06em] text-[var(--text-secondary)]">
+                      {group.label}
+                    </h2>
+                    <div className="space-y-2.5">
+                      {group.entries.map((entry) => {
+                        const timeLabel = formatEntryTimeHHmm(entry);
+                        const words = countWords(entry.note);
+                        const wordLabel =
+                          words === 1
+                            ? t('journalWordCountOne')
+                            : t('journalWordCount', { n: words.toLocaleString(numberLocale) });
+
+                        return (
+                          <button
+                            key={entry.id}
+                            type="button"
+                            onClick={() => onOpenEditNote(entry)}
+                            className="w-full text-left rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)] active:scale-[0.995] px-4 py-3.5 transition-all cursor-pointer space-y-2"
+                          >
+                            <p className="text-sm text-[var(--text-primary)] leading-relaxed whitespace-pre-wrap break-words line-clamp-4">
+                              {entry.note}
+                            </p>
+                            <div className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--text-muted)] tabular-nums">
+                              {timeLabel ? (
+                                <>
+                                  <span>{timeLabel}</span>
+                                  <span aria-hidden="true">·</span>
+                                </>
+                              ) : null}
+                              <span>{wordLabel}</span>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </section>
+                ))}
+
+                {remainingCount > 0 ? (
+                  <div className="flex justify-center pt-1">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={() => setVisibleLimit((n) => n + JOURNAL_PAGE_SIZE)}
+                      className="min-h-[44px] h-11 px-5 rounded-full text-sm font-medium tabular-nums"
+                    >
+                      {t('journalShowMoreNotes', {
+                        remaining: remainingCount.toLocaleString(numberLocale),
+                      })}
+                    </Button>
+                  </div>
+                ) : null}
+              </div>
+            )}
+          </>
+        )}
       </div>
     </div>
   );

@@ -8,7 +8,6 @@ import {
   Hash,
   Minus,
   MoreHorizontal,
-  NotebookPen,
   Pause,
   Pencil,
   Play,
@@ -24,6 +23,7 @@ import {
   X,
 } from 'lucide-react';
 import { DateTimeWheelPicker } from '@/components/DateTimeWheelPicker';
+import { JournalTrackTab } from '@/components/JournalTrackTab';
 import { MeasureHistoryTab, MoodTrackTab, WeightTrackTab } from '@/components/measure';
 import { HabitStatsPanel } from '@/components/stats';
 import {
@@ -133,6 +133,8 @@ interface HabitDetailSheetProps {
   onOpenMoodEntry?: (habit: Habit, editingEntry: HabitEntry | null) => void;
   onDeleteAllMoodEntries?: (habit: Habit) => Promise<void> | void;
   onExportMoodCsv?: (habit: Habit, moodEntries: HabitEntry[]) => void;
+  onOpenJournalNote?: () => void;
+  onOpenJournalTab?: () => void;
 }
 
 const EN_FULL_MONTHS = [
@@ -207,6 +209,8 @@ export function HabitDetailSheet({
   onOpenMoodEntry,
   onDeleteAllMoodEntries,
   onExportMoodCsv,
+  onOpenJournalNote,
+  onOpenJournalTab,
 }: HabitDetailSheetProps) {
   const { lang, t } = useI18n();
   const lastHabitRef = useRef<Habit | null>(null);
@@ -310,6 +314,7 @@ export function HabitDetailSheet({
       !propHabit ||
       propHabit.type === 'weight' ||
       propHabit.type === 'mood' ||
+      propHabit.type === 'journal' ||
       activeTab !== 'track'
     ) {
       return;
@@ -1101,34 +1106,51 @@ export function HabitDetailSheet({
       }
     >
 
-      {/* 2-Tab (Weight / Mood) or 3-Tab Segmented Control */}
-      <SegmentedControl
-        value={
-          habit.type === 'weight' || habit.type === 'mood'
-            ? activeTab === 'history'
-              ? 'history'
-              : 'track'
-            : activeTab
-        }
-        onValueChange={setActiveTab}
-        className="lg:w-auto lg:inline-grid mb-4 lg:mb-6"
-        itemClassName="px-2.5 sm:px-4"
-        options={
-          habit.type === 'weight' || habit.type === 'mood'
-            ? [
-                { value: 'track', label: t('detailTabTrack') },
-                { value: 'history', label: t('detailTabHistory') },
-              ]
-            : [
-                { value: 'track', label: t('detailTabTrack') },
-                { value: 'stats', label: t('detailTabStats') },
-                { value: 'history', label: t('detailTabHistory') },
-              ]
-        }
-      />
+      {/* 2-Tab (Weight / Mood) or 3-Tab Segmented Control (hidden for single-panel Journal) */}
+      {habit.type !== 'journal' ? (
+        <SegmentedControl
+          value={
+            habit.type === 'weight' || habit.type === 'mood'
+              ? activeTab === 'history'
+                ? 'history'
+                : 'track'
+              : activeTab
+          }
+          onValueChange={setActiveTab}
+          className="lg:w-auto lg:inline-grid mb-4 lg:mb-6"
+          itemClassName="px-2.5 sm:px-4"
+          options={
+            habit.type === 'weight' || habit.type === 'mood'
+              ? [
+                  { value: 'track', label: t('detailTabTrack') },
+                  { value: 'history', label: t('detailTabHistory') },
+                ]
+              : [
+                  { value: 'track', label: t('detailTabTrack') },
+                  { value: 'stats', label: t('detailTabStats') },
+                  { value: 'history', label: t('detailTabHistory') },
+                ]
+          }
+        />
+      ) : null}
 
       {/* TAB 1: TRACK (Theo dõi) */}
-      {activeTab === 'track' && habit.type === 'weight' ? (
+      {habit.type === 'journal' ? (
+        <JournalTrackTab
+          habit={habit}
+          entries={entries}
+          period={weightPeriod}
+          anchorDateKey={weightAnchorKey}
+          todayKey={todayKey}
+          dayRolloverHour={dayRolloverHour}
+          nowMs={nowMs}
+          isReadOnly={isReadOnly}
+          onPeriodChange={setWeightPeriod}
+          onAnchorDateChange={setWeightAnchorKey}
+          onWriteNote={onOpenJournalNote}
+          onOpenJournalTab={onOpenJournalTab}
+        />
+      ) : activeTab === 'track' && habit.type === 'weight' ? (
         <WeightTrackTab
           habit={habit}
           entries={entries}
@@ -1231,9 +1253,6 @@ export function HabitDetailSheet({
                   <Scale className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.75} />
                 ) : (
                   <>
-                    {habit.type === 'journal' ? (
-                      <NotebookPen className="w-3.5 h-3.5 text-[var(--text-secondary)]" strokeWidth={1.75} />
-                    ) : null}
                     <span
                       className={
                         selectedStreak > 0
@@ -2069,7 +2088,7 @@ export function HabitDetailSheet({
       ) : null}
 
       {/* TAB 2: STATS (Thống kê) */}
-      {activeTab === 'stats' ? (
+      {activeTab === 'stats' && habit.type !== 'journal' ? (
         <HabitStatsPanel
           habit={habit}
           entries={entries}
@@ -2088,7 +2107,7 @@ export function HabitDetailSheet({
       ) : null}
 
       {/* TAB 3: HISTORY (Lịch sử) */}
-      {activeTab === 'history' && habit.type !== 'weight' && habit.type !== 'mood' ? (
+      {activeTab === 'history' && habit.type !== 'weight' && habit.type !== 'mood' && habit.type !== 'journal' ? (
         <div className="space-y-3">
           {!isReadOnly ? (
             <form

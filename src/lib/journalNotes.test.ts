@@ -2,14 +2,19 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   buildHabitTotalsByDateForHabit,
+  calculateJournalStreaks,
   collectJournalV4Upgrades,
   countWords,
   createFreeNote,
+  formatJournalDateGroupLabel,
+  formatJournalHeaderSubtitle,
   getFreeNotes,
   getJournalDayTotals,
+  groupFreeNotesByDate,
   isFreeNoteEntry,
   isWordUnit,
   JOURNAL_FREE_NOTE_HABIT_ID,
+  matchesJournalSearch,
   MAX_FREE_NOTE_LENGTH,
   softDeleteFreeNote,
   updateFreeNote,
@@ -464,3 +469,201 @@ test('findExistingJournalHabit enforces max 1 journal habit across active & arch
   assert.equal(journalSection.rows[0].items[0].label.vi, 'Viết nhật ký');
   assert.equal(journalSection.rows[0].items[0].label.en, 'Journal');
 });
+
+test('MAX_FREE_NOTE_LENGTH is 20000 and matchesJournalSearch is NFC, case-insensitive, diacritic-sensitive, and single-substring', () => {
+  assert.equal(MAX_FREE_NOTE_LENGTH, 20000);
+
+  // Diacritic-sensitive: "tuan" must NOT match "tuần"
+  assert.equal(matchesJournalSearch('Kế hoạch tuần mới', 'tuan'), false);
+  assert.equal(matchesJournalSearch('Kế hoạch tuần mới', 'tuần'), true);
+
+  // Case-insensitive + Vietnamese đ/Đ
+  assert.equal(matchesJournalSearch('Đọc sách đêm khuya', 'đọc sách'), true);
+  assert.equal(matchesJournalSearch('ĐỌC SÁCH ĐÊM KHUYA', 'đọc'), true);
+  assert.equal(matchesJournalSearch('HỌC BÀI TỐI', 'học bài'), true);
+
+  // NFC vs NFD normalization
+  const nfdText = 'Học bài cuối tuần'.normalize('NFD');
+  const nfcQuery = '  CUỐI TUẦN  '.normalize('NFC');
+  assert.equal(matchesJournalSearch(nfdText, nfcQuery), true);
+
+  // Empty / whitespace-only query returns true; multi-word non-contiguous words do NOT match
+  assert.equal(matchesJournalSearch('Bất kỳ ghi chú nào', '   '), true);
+  assert.equal(matchesJournalSearch('Hôm nay tôi đi bộ', 'hôm bộ'), false);
+});
+
+test('formatJournalDateGroupLabel and groupFreeNotesByDate group by rollover effective date, newest day & note first', () => {
+  assert.equal(formatJournalDateGroupLabel('2026-12-10', '2026-12-10', 'vi'), 'Hôm nay');
+  assert.equal(formatJournalDateGroupLabel('2026-12-10', '2026-12-10', 'en'), 'Today');
+  assert.equal(formatJournalDateGroupLabel('2026-12-09', '2026-12-10', 'vi'), 'Hôm qua');
+  assert.equal(formatJournalDateGroupLabel('2026-12-09', '2026-12-10', 'en'), 'Yesterday');
+  assert.equal(formatJournalDateGroupLabel('2026-12-07', '2026-12-10', 'vi'), 'T2, 7 Thg 12');
+  assert.equal(formatJournalDateGroupLabel('2026-12-07', '2026-12-10', 'en'), 'Mon, Dec 7');
+  assert.equal(formatJournalDateGroupLabel('2025-12-07', '2026-12-10', 'vi'), 'CN, 7 Thg 12, 2025');
+  assert.equal(formatJournalDateGroupLabel('2025-12-07', '2026-12-10', 'en'), 'Sun, Dec 7, 2025');
+
+  const nMorning = createFreeNote({
+    id: 'n-morning',
+    note: 'Sáng sớm',
+    dateKey: '2026-12-10',
+    occurredAt: new Date(2026, 11, 10, 8, 0, 0).toISOString(),
+    hasTime: true,
+    now: new Date(2026, 11, 10, 8, 0, 0),
+  });
+  const nEvening = createFreeNote({
+    id: 'n-evening',
+    note: 'Buổi tối',
+    dateKey: '2026-12-10',
+    occurredAt: new Date(2026, 11, 10, 21, 30, 0).toISOString(),
+    hasTime: true,
+    now: new Date(2026, 11, 10, 21, 30, 0),
+  });
+  // Late-night 01:15 on 2026-12-10 falls into 2026-12-09 when dayRolloverHour = 3
+  const nLate = createFreeNote({
+    id: 'n-late',
+    note: 'Đêm muộn',
+    dateKey: '2026-12-09',
+    dayRolloverHour: 3,
+    now: new Date(2026, 11, 10, 1, 15, 0),
+  });
+  const otherHabitNote = makeEntry({
+    id: 'other-note',
+    habitId: 'h-count',
+    kind: 'note',
+    dateKey: '2026-12-10',
+    note: 'Không được lẫn vào Nhật ký',
+  });
+
+  const groups = groupFreeNotesByDate([nMorning, nLate, otherHabitNote, nEvening], {
+    todayKey: '2026-12-10',
+    dayRolloverHour: 3,
+    lang: 'vi',
+  });
+
+  assert.equal(groups.length, 2);
+  assert.equal(groups[0].label, 'Hôm nay');
+  assert.deepEqual(
+    groups[0].entries.map((e) => e.id),
+    ['n-evening', 'n-morning'],
+  );
+  assert.equal(groups[1].label, 'Hôm qua');
+  assert.deepEqual(
+    groups[1].entries.map((e) => e.id),
+    ['n-late'],
+  );
+});
+
+test('calculateJournalStreaks and formatJournalHeaderSubtitle handle day/week habits, zero words, zero streak, and archived/missing habit', () => {
+  const habit = makeHabit({
+    id: 'h-journal',
+    type: 'journal',
+    target: 2,
+    unit: 'từ',
+    goalPeriod: 'day',
+    createdAt: '2026-12-01T00:00:00.000Z',
+  });
+
+  const entries: HabitEntry[] = [
+    createFreeNote({
+      id: 'd8',
+      note: 'Một hai ba',
+      dateKey: '2026-12-08',
+      now: new Date(2026, 11, 8, 12, 0, 0),
+    }),
+    createFreeNote({
+      id: 'd9',
+      note: 'Bốn năm',
+      dateKey: '2026-12-09',
+      now: new Date(2026, 11, 9, 12, 0, 0),
+    }),
+    createFreeNote({
+      id: 'd10',
+      note: 'Sáu bảy tám chín',
+      dateKey: '2026-12-10',
+      now: new Date(2026, 11, 10, 14, 0, 0),
+    }),
+  ];
+  const nowMs = new Date(2026, 11, 10, 15, 0, 0).getTime();
+
+  // Both streak > 0 and today words > 0
+  assert.equal(
+    formatJournalHeaderSubtitle({ habit, entries, todayKey: '2026-12-10', lang: 'vi', nowMs }),
+    '3 ngày liên tiếp · 4 từ hôm nay',
+  );
+  assert.equal(
+    formatJournalHeaderSubtitle({ habit, entries, todayKey: '2026-12-10', lang: 'en', nowMs }),
+    '3 days in a row · 4 words today',
+  );
+
+  // Streak > 0 from Dec 08-09, 0 words today on Dec 10
+  const noToday = entries.slice(0, 2);
+  assert.equal(
+    formatJournalHeaderSubtitle({ habit, entries: noToday, todayKey: '2026-12-10', lang: 'vi', nowMs }),
+    '2 ngày liên tiếp · Hôm nay chưa viết',
+  );
+  assert.equal(
+    formatJournalHeaderSubtitle({ habit, entries: noToday, todayKey: '2026-12-10', lang: 'en', nowMs }),
+    '2 days in a row · Nothing written today',
+  );
+
+  // Streak = 0, words > 0 today -> omits streak prefix
+  assert.equal(
+    formatJournalHeaderSubtitle({ habit, entries: [entries[2]], todayKey: '2026-12-10', lang: 'vi', nowMs }),
+    '4 từ hôm nay',
+  );
+
+  // Streak = 0 and 0 words today
+  assert.equal(
+    formatJournalHeaderSubtitle({ habit, entries: [], todayKey: '2026-12-10', lang: 'vi', nowMs }),
+    'Hôm nay chưa viết',
+  );
+
+  // Weekly goalPeriod streak + subtitle
+  const weekHabit = makeHabit({
+    id: 'h-journal-week',
+    type: 'journal',
+    target: 1,
+    unit: 'lần',
+    goalPeriod: 'week',
+    createdAt: '2026-11-25T00:00:00.000Z',
+  });
+  const weekEntries: HabitEntry[] = [
+    createFreeNote({
+      id: 'w1',
+      note: 'Tuần trước',
+      dateKey: '2026-12-03',
+      now: new Date(2026, 11, 3, 12, 0, 0),
+    }),
+    createFreeNote({
+      id: 'w2',
+      note: 'Tuần này một hai',
+      dateKey: '2026-12-10',
+      now: new Date(2026, 11, 10, 12, 0, 0),
+    }),
+  ];
+  const weekStreaks = calculateJournalStreaks(weekHabit, weekEntries, '2026-12-10', 0, nowMs);
+  assert.equal(weekStreaks.currentStreak, 2);
+  assert.equal(
+    formatJournalHeaderSubtitle({ habit: weekHabit, entries: weekEntries, todayKey: '2026-12-10', lang: 'vi', nowMs }),
+    '2 tuần liên tiếp · 4 từ hôm nay',
+  );
+
+  // Archived / deleted / null habit returns null
+  assert.equal(
+    formatJournalHeaderSubtitle({
+      habit: { ...habit, archived: true },
+      entries,
+      todayKey: '2026-12-10',
+    }),
+    null,
+  );
+  assert.equal(
+    formatJournalHeaderSubtitle({
+      habit: null,
+      entries,
+      todayKey: '2026-12-10',
+    }),
+    null,
+  );
+});
+

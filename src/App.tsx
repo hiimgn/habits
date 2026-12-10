@@ -12,6 +12,7 @@ import { CreateHabitSheet } from '@/components/CreateHabitSheet';
 import { HabitDetailSheet } from '@/components/HabitDetailSheet';
 import { HabitFormModal } from '@/components/HabitFormModal';
 import { HabitsView } from '@/components/HabitsView';
+import { JournalNoteSheet, type JournalNoteSavePayload } from '@/components/JournalNoteSheet';
 import { JournalView } from '@/components/JournalView';
 import { MeasureEntrySheet, type MeasureEntrySavePayload } from '@/components/measure';
 import { MonthlyView } from '@/components/MonthlyView';
@@ -22,7 +23,7 @@ import { TaskFormModal } from '@/components/TaskFormModal';
 import { TimerDrawer, formatClock, getTimerElapsedMs, getTimerElapsedSeconds } from '@/components/TimerDrawer';
 import { TimerQuickModal } from '@/components/TimerQuickModal';
 import { AppSheet, AppSidebar, BottomNav, HelpBubbleProvider } from '@/components/app';
-import { Button, Textarea } from '@/components/ui';
+import { Button } from '@/components/ui';
 import {
   buildMeasureByDate,
   formatDateKey,
@@ -66,6 +67,7 @@ import { I18nContext, displayUnit, translate, type TKey } from '@/lib/i18n';
 import {
   JOURNAL_FREE_NOTE_HABIT_ID,
   createFreeNote,
+  softDeleteFreeNote,
   updateFreeNote,
 } from '@/lib/journalNotes';
 import {
@@ -126,7 +128,6 @@ export function App() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [archivedOpen, setArchivedOpen] = useState(false);
   const [navCreateMenuOpen, setNavCreateMenuOpen] = useState(false);
-  const [journalFocusSignal, setJournalFocusSignal] = useState(0);
   const [calendarSelectedDateKey, setCalendarSelectedDateKey] = useState(() =>
     getEffectiveDateKey(new Date(), DEFAULT_SETTINGS.dayRolloverHour),
   );
@@ -148,8 +149,11 @@ export function App() {
     layer: 1 | 2;
     editingEntry: HabitEntry | null;
   } | null>(null);
-  const [journalQuickHabitId, setJournalQuickHabitId] = useState<string | null>(null);
-  const [journalQuickNote, setJournalQuickNote] = useState('');
+  const [journalNoteModal, setJournalNoteModal] = useState<{
+    layer: 1 | 2;
+    editingEntry: HabitEntry | null;
+    defaultDateKey?: string;
+  } | null>(null);
   const [timerDrawerOpen, setTimerDrawerOpen] = useState(false);
   const [activeTimer, setActiveTimer] = useState<ActiveTimerState | null>(() => loadActiveTimer());
   const hasOpenSheet = useHasOpenSheet();
@@ -837,8 +841,11 @@ export function App() {
       return;
     }
     if (habit.type === 'journal') {
-      setJournalQuickNote('');
-      setJournalQuickHabitId(habit.id);
+      setJournalNoteModal({
+        layer: 1,
+        editingEntry: null,
+        defaultDateKey: selectedDateKey,
+      });
       return;
     }
     if (habit.type === 'timer') {
@@ -1439,6 +1446,44 @@ export function App() {
     await reloadFromDb();
   };
 
+  const handleSaveFreeNote = async (payload: JournalNoteSavePayload) => {
+    const now = new Date();
+    if (payload.entryId) {
+      const existing = entries.find((e) => e.id === payload.entryId);
+      if (!existing) return;
+      await db.entries.put(
+        updateFreeNote(
+          existing,
+          {
+            note: payload.note,
+            occurredAt: payload.occurredAt,
+            dateKey: payload.dateKey,
+            hasTime: payload.hasTime,
+          },
+          now,
+        ),
+      );
+    } else {
+      await db.entries.put(
+        createFreeNote({
+          id: createId(),
+          note: payload.note,
+          dateKey: payload.dateKey,
+          dayRolloverHour: settings.dayRolloverHour,
+          occurredAt: payload.occurredAt,
+          hasTime: payload.hasTime,
+          now,
+        }),
+      );
+    }
+    await reloadFromDb();
+  };
+
+  const handleDeleteFreeNote = async (entry: HabitEntry) => {
+    await db.entries.put(softDeleteFreeNote(entry));
+    await reloadFromDb();
+  };
+
   const handleSkipDay = async (
     habit: Habit,
     dateKey: string,
@@ -1503,7 +1548,6 @@ export function App() {
   const weightHabit = weightEntryModal
     ? habits.find((h) => h.id === weightEntryModal.habitId) || null
     : null;
-  const journalQuickHabit = habits.find((h) => h.id === journalQuickHabitId) || null;
 
   const weightLastValue = weightHabit
     ? getLatestWeightEntry(entries, weightHabit.id)?.value ??
@@ -1553,14 +1597,18 @@ export function App() {
       return;
     }
     // activeTab === 'journal'
-    setJournalFocusSignal((n) => n + 1);
+    setJournalNoteModal({
+      layer: 1,
+      editingEntry: null,
+      defaultDateKey: todayKey,
+    });
   };
 
   const bottomNavActionAria =
     activeTab === 'calendar'
       ? t('addTaskPlain')
       : activeTab === 'journal'
-        ? t('saveNote')
+        ? t('journalWriteNoteBtn')
         : navCreateMenuOpen
           ? t('fabCloseMenu')
           : t('fabOpenMenu');
@@ -1649,10 +1697,23 @@ export function App() {
                 habits={habits}
                 entries={entries}
                 todayKey={todayKey}
-                focusInputSignal={journalFocusSignal}
+                dayRolloverHour={settings.dayRolloverHour}
+                nowMs={nowMs}
                 onOpenSidebar={() => setSidebarOpen(true)}
-                onAddNote={handleAddNote}
-                onDeleteEntry={handleDeleteEntry}
+                onOpenCompose={() =>
+                  setJournalNoteModal({
+                    layer: 1,
+                    editingEntry: null,
+                    defaultDateKey: todayKey,
+                  })
+                }
+                onOpenEditNote={(entry) =>
+                  setJournalNoteModal({
+                    layer: 1,
+                    editingEntry: entry,
+                  })
+                }
+                onOpenJournalHabit={(h) => setDetailHabitId(h.id)}
               />
             ) : (
               <MonthlyView
@@ -1816,6 +1877,17 @@ export function App() {
             }}
             onDeleteAllMoodEntries={handleDeleteAllMeasureEntries}
             onExportMoodCsv={handleExportMoodCsv}
+            onOpenJournalNote={() =>
+              setJournalNoteModal({
+                layer: 2,
+                editingEntry: null,
+                defaultDateKey: todayKey,
+              })
+            }
+            onOpenJournalTab={() => {
+              setDetailHabitId(null);
+              setActiveTab('journal');
+            }}
           />
 
           <CreateHabitSheet
@@ -1869,55 +1941,17 @@ export function App() {
             }}
           />
 
-          <AppSheet
-            open={Boolean(journalQuickHabit)}
-            onClose={() => {
-              setJournalQuickHabitId(null);
-              setJournalQuickNote('');
-            }}
-            size="compact"
-            title={journalQuickHabit ? journalQuickHabit.name : t('journalQuickLogTitle')}
-            subtitle={t('journalQuickLogTitle')}
-            maxWidthClass="max-w-md"
-            dirty={journalQuickNote.trim().length > 0}
-            primaryAction={
-              journalQuickHabit
-                ? {
-                    label: t('saveNote'),
-                    disabled: !journalQuickNote.trim(),
-                    onClick: async () => {
-                      const trimmed = journalQuickNote.trim();
-                      if (!trimmed) return;
-                      await handleAddNote(JOURNAL_FREE_NOTE_HABIT_ID, selectedDateKey, trimmed);
-                      setJournalQuickHabitId(null);
-                      setJournalQuickNote('');
-                    },
-                  }
-                : undefined
-            }
-          >
-            {journalQuickHabit ? (
-              <form
-                id="quick-journal-log-form"
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  const trimmed = journalQuickNote.trim();
-                  if (!trimmed) return;
-                  await handleAddNote(JOURNAL_FREE_NOTE_HABIT_ID, selectedDateKey, trimmed);
-                  setJournalQuickHabitId(null);
-                  setJournalQuickNote('');
-                }}
-              >
-                <Textarea
-                  autoFocus
-                  rows={4}
-                  value={journalQuickNote}
-                  onChange={(e) => setJournalQuickNote(e.target.value)}
-                  placeholder={t('journalQuickLogPlaceholder')}
-                />
-              </form>
-            ) : null}
-          </AppSheet>
+          <JournalNoteSheet
+            open={Boolean(journalNoteModal)}
+            layer={journalNoteModal?.layer ?? 1}
+            todayKey={todayKey}
+            dayRolloverHour={settings.dayRolloverHour}
+            editingEntry={journalNoteModal?.editingEntry ?? null}
+            defaultDateKey={journalNoteModal?.defaultDateKey}
+            onClose={() => setJournalNoteModal(null)}
+            onSave={handleSaveFreeNote}
+            onDelete={handleDeleteFreeNote}
+          />
 
           <TaskFormModal
             open={taskFormOpen}

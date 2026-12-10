@@ -172,6 +172,20 @@ export function PeriodStatsChart({
               domain={yAxisDomain ?? [0, 'auto']}
               ticks={yAxisTicks}
             />
+            {goalLineValue !== null && goalLineValue > 0 ? (
+              <ReferenceLine
+                y={goalLineValue}
+                stroke="var(--chart-previous)"
+                strokeDasharray="4 4"
+                strokeWidth={1.25}
+                label={{
+                  value: t('statsGoalLineLabel'),
+                  position: 'insideTopRight',
+                  fill: 'var(--text-muted)',
+                  fontSize: 10,
+                }}
+              />
+            ) : null}
             <ChartTooltip
               cursor={{ fill: 'var(--foreground)', fillOpacity: 0.05 }}
               content={({ active, payload, label }) => (
