@@ -21,6 +21,7 @@ export function Switch({
       onClick={() => onCheckedChange(!checked)}
       className={cn(
         'relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--background)] disabled:opacity-45 disabled:pointer-events-none',
+        'after:content-[""] after:absolute after:left-1/2 after:top-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:min-w-[44px] after:min-h-[44px]',
         checked
           ? 'bg-[var(--pill-bg)] border-[var(--pill-bg)]'
           : 'bg-[var(--bg-surface-2)] border-[var(--border-subtle)]',

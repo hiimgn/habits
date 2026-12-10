@@ -15,10 +15,16 @@ import {
   SidebarMenuSubButton,
   SidebarMenuSubItem,
 } from '@/components/ui';
+import {
+  computeLatestSyncedAt,
+  getEffectiveProviderStatus,
+  getIntegrationProviders,
+} from '@/integrations';
+import type { IntegrationStatus, ProviderSyncState } from '@/integrations/types';
 import { useBackStack } from '@/lib/backStack';
 import { formatTimeHHmm } from '@/lib/date';
 import { loadSidebarCollapsibleState, saveSidebarCollapsibleState } from '@/lib/db';
-import { useI18n } from '@/lib/i18n';
+import { useI18n, type TKey } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import type { NavTab, SyncStatusInfo } from '@/types/habit';
 
@@ -26,11 +32,25 @@ interface AppSidebarProps {
   open: boolean;
   activeTab: NavTab;
   syncStatus: SyncStatusInfo;
+  integrationStates?: Record<string, ProviderSyncState>;
   onClose: () => void;
   onOpenStats: () => void;
   onOpenArchived: () => void;
   onOpenSettings: () => void;
   onManualSync: () => void;
+}
+
+function getProviderShortStatus(status: IntegrationStatus, t: (k: TKey) => string): string {
+  switch (status) {
+    case 'connected':
+      return t('integrationStatusConnected');
+    case 'error':
+      return t('integrationStatusError');
+    case 'comingSoon':
+      return t('integrationStatusComingSoon');
+    default:
+      return t('integrationStatusDisconnected');
+  }
 }
 
 /**
@@ -42,6 +62,7 @@ export function AppSidebar({
   open,
   activeTab,
   syncStatus,
+  integrationStates,
   onClose,
   onOpenStats,
   onOpenArchived,
@@ -78,7 +99,9 @@ export function AppSidebar({
     });
   };
 
-  const formattedSyncTime = formatTimeHHmm(syncStatus.lastSyncedAt);
+  const providers = getIntegrationProviders();
+  const latestSyncedAt = computeLatestSyncedAt(syncStatus.lastSyncedAt, integrationStates);
+  const formattedSyncTime = formatTimeHHmm(latestSyncedAt);
 
   return (
     <div
@@ -125,7 +148,6 @@ export function AppSidebar({
                   <SidebarMenuButton
                     tabIndex={open ? 0 : -1}
                     icon={<BarChart3 className="w-4 h-4" strokeWidth={1.75} />}
-                    showChevron
                     onClick={() => {
                       onClose();
                       onOpenStats();
@@ -138,7 +160,6 @@ export function AppSidebar({
                   <SidebarMenuButton
                     tabIndex={open ? 0 : -1}
                     icon={<Archive className="w-4 h-4" strokeWidth={1.75} />}
-                    showChevron
                     onClick={() => {
                       onClose();
                       onOpenArchived();
@@ -174,22 +195,20 @@ export function AppSidebar({
                     </CollapsibleTrigger>
                     <CollapsibleContent>
                       <SidebarMenuSub>
-                        <SidebarMenuSubItem>
-                          <SidebarMenuSubButton
-                            tabIndex={-1}
-                            disabled
-                          >
-                            COROS
-                          </SidebarMenuSubButton>
-                        </SidebarMenuSubItem>
-                        <SidebarMenuSubItem>
-                          <SidebarMenuSubButton
-                            tabIndex={-1}
-                            disabled
-                          >
-                            Health Connect
-                          </SidebarMenuSubButton>
-                        </SidebarMenuSubItem>
+                        {providers.map((provider) => {
+                          const status = getEffectiveProviderStatus(provider, integrationStates);
+                          return (
+                            <SidebarMenuSubItem key={provider.id}>
+                              <SidebarMenuSubButton
+                                tabIndex={-1}
+                                disabled
+                                note={getProviderShortStatus(status, t)}
+                              >
+                                {provider.name}
+                              </SidebarMenuSubButton>
+                            </SidebarMenuSubItem>
+                          );
+                        })}
                       </SidebarMenuSub>
                     </CollapsibleContent>
                   </Collapsible>
@@ -206,7 +225,6 @@ export function AppSidebar({
               <SidebarMenuButton
                 tabIndex={open ? 0 : -1}
                 icon={<Settings2 className="w-4 h-4" strokeWidth={1.75} />}
-                showChevron
                 onClick={() => {
                   onClose();
                   onOpenSettings();

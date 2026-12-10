@@ -172,6 +172,7 @@ export function WeightLogModal({
             </label>
             <Input
               type="number"
+              inputMode="decimal"
               step="0.1"
               min={20}
               max={300}

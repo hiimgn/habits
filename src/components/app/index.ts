@@ -12,7 +12,7 @@ export { BottomSheet, ModalSheet, type BottomSheetProps } from './BottomSheet';
 export { Chip, ChipBadge, type ChipBadgeProps, type ChipProps, type ChipSize, type ChipVariant } from './Chip';
 export { ChipScroller } from './ChipScroller';
 export { EmptyState } from './EmptyState';
-export { HelpBubble } from './HelpBubble';
+export { HelpBubble, HelpBubbleProvider } from './HelpBubble';
 export { IconButton, type IconButtonProps, type IconButtonSize, type IconButtonVariant } from './IconButton';
 export { PageHeader } from './PageHeader';
 export { QuitOrbitBorder, SegmentedProgressBorder, getIntensityBarStyle } from './ProgressRings';

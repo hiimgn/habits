@@ -140,9 +140,6 @@ export function HabitCard({
       return getMeasureIntensity(habit.type, measureByDate.get(dateKey));
     }
     const val = totalsByDate.get(dateKey) || 0;
-    if (goalType === 'none') {
-      return val > 0 ? 4 : 0;
-    }
     if (goalType === 'negative') {
       return val <= target + 1e-6 ? 4 : 1;
     }
@@ -152,7 +149,7 @@ export function HabitCard({
   const unitLabel = displayHabitUnit(
     habit.unit,
     habit.unitPlural,
-    goalType === 'none' ? periodValue : habit.target,
+    habit.target,
     lang,
   );
 
@@ -303,13 +300,9 @@ export function HabitCard({
                       hasFractionalMinutes(periodValue) ||
                       (habit.target > 0 && habit.target < 1));
                   if (useHoursDuration) {
-                    return goalType === 'none'
-                      ? formatHoursCompact(periodValue, lang)
-                      : `${formatHoursCompact(periodValue, lang, habit.target)} / ${formatHoursCompact(habit.target, lang)}${periodSuffix}`;
+                    return `${formatHoursCompact(periodValue, lang, habit.target)} / ${formatHoursCompact(habit.target, lang)}${periodSuffix}`;
                   }
-                  return goalType === 'none'
-                    ? `${periodValue} ${unitLabel}`
-                    : `${periodValue} / ${habit.target} ${unitLabel}${periodSuffix}`;
+                  return `${periodValue} / ${habit.target} ${unitLabel}${periodSuffix}`;
                 })()}
               </span>
               {skipMode && !isCompleted ? (
@@ -330,15 +323,9 @@ export function HabitCard({
                   : 0
                 : habit.type === 'quit'
                   ? 0
-                  : goalType === 'none'
-                    ? periodValue > 0
-                      ? 1
-                      : 0
-                    : target === 0
-                      ? periodValue === 0
-                        ? 1
-                        : 1
-                      : Math.min(1, Math.max(0, periodValue / Math.max(1e-6, target)));
+                  : target === 0
+                    ? 1
+                    : Math.min(1, Math.max(0, periodValue / Math.max(1e-6, target)));
 
             const showCheckStyle =
               goalType === 'negative' ? false : isCompleted;

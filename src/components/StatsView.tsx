@@ -1,234 +1,203 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
+  Ban,
   ChevronLeft,
   ChevronRight,
-  CircleCheck,
-  Columns3,
-  Grid3x3,
-  LayoutGrid,
+  Flame,
   Share,
 } from 'lucide-react';
-import { MonthlyHabitGrids } from '@/components/MonthlyHabitGrids';
-import { YearlyHeatmapGrid } from '@/components/YearlyHeatmapGrid';
 import {
   AppSheet,
   Chip,
   ChipBadge,
+  ChipScroller,
   EmptyState,
   IconButton,
   SegmentedControl,
-  getIntensityBarStyle,
 } from '@/components/app';
-import { Button } from '@/components/ui';
+import { HabitStatsPanel, KpiCardStrip, PeriodStatsChart } from '@/components/stats';
+import { Button, Card } from '@/components/ui';
 import {
   addDays,
-  buildHabitTotalsByDate,
-  buildMeasureByDate,
-  buildQuitResetDates,
-  formatFullMonthYear,
-  formatHoursVerbose,
-  formatWeekRange,
-  getIntensityLevel,
-  getMeasureIntensity,
-  getMondayWeekDays,
-  getMonthDays,
-  getQuitDayIntensity,
-  getWeekdayHeaders,
-  getYearWeekColumns,
+  formatDateDMY,
+  formatHoursCompact,
   hasFractionalMinutes,
-  isHabitGoalSatisfied,
   isHoursUnit,
-  isTargetHabit,
   parseDateKey,
 } from '@/lib/date';
-import { displayHabitUnit, useI18n } from '@/lib/i18n';
-import { cn } from '@/lib/utils';
+import { useI18n } from '@/lib/i18n';
+import {
+  computeHabitPeriodStats,
+  computeOverviewPeriodStats,
+  formatStatNumber,
+  type StatsChartPoint,
+  type StatsKpiItem,
+  type StatsPeriod,
+} from '@/lib/stats';
+import { getActiveHabits } from '@/lib/utils';
 import type { Habit, HabitEntry } from '@/types/habit';
-
-type ReportPeriod = 'week' | 'month' | 'year';
 
 interface StatsViewProps {
   open: boolean;
   habits: Habit[];
   entries: HabitEntry[];
   todayKey: string;
+  dayRolloverHour?: number;
+  nowMs?: number;
   onClose: () => void;
   onSelectHabit: (habit: Habit) => void;
-  onCellQuickToggle: (habit: Habit, dateKey: string) => void;
+  onCellQuickToggle?: (habit: Habit, dateKey: string) => void;
   onShowToast: (msg: string) => void;
 }
 
+function drawRoundedRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+) {
+  const radius = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.lineTo(x + w - radius, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+  ctx.lineTo(x + w, y + h - radius);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+  ctx.lineTo(x + radius, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+  ctx.lineTo(x, y + radius);
+  ctx.quadraticCurveTo(x, y, x + radius, y);
+  ctx.closePath();
+}
+
 /**
- * Monochrome HelloHabit "Báo cáo thói quen" (Tuần / Tháng / Năm)
- * triggered by the BarChart2 icon beside the menu button.
+ * Global "Báo cáo thói quen" sheet using the unified stats calculation engine
+ * and shared Recharts components across Overview and per-habit inspection.
  */
 export function StatsView({
   open,
   habits,
   entries,
   todayKey,
+  dayRolloverHour = 0,
+  nowMs,
   onClose,
   onSelectHabit,
-  onCellQuickToggle,
   onShowToast,
 }: StatsViewProps) {
   const { lang, t } = useI18n();
-  const [period, setPeriod] = useState<ReportPeriod>('month');
+  const [period, setPeriod] = useState<StatsPeriod>('month');
   const [anchorDateKey, setAnchorDateKey] = useState(todayKey);
+  const [selectedHabitId, setSelectedHabitId] = useState<string>('all');
+  const [allStreaksOpen, setAllStreaksOpen] = useState(false);
 
-  const nonTaskHabits = useMemo(
-    () => habits.filter((h) => !h.deletedAt && !h.archived && h.type !== 'task'),
-    [habits],
+  const activeHabits = useMemo(() => getActiveHabits(habits, 'habits'), [habits]);
+
+  const selectedHabit = useMemo(
+    () =>
+      selectedHabitId === 'all'
+        ? null
+        : activeHabits.find((h) => h.id === selectedHabitId) ?? null,
+    [activeHabits, selectedHabitId],
   );
 
-  const anchorParsed = parseDateKey(anchorDateKey);
-  const anchorYear = anchorParsed.getFullYear();
-  const anchorMonth0 = anchorParsed.getMonth();
-  const weekDays = useMemo(
-    () => getMondayWeekDays(anchorDateKey, lang),
-    [anchorDateKey, lang],
-  );
-  const weekdayHeaders = getWeekdayHeaders(lang);
-  const yearCols = useMemo(() => getYearWeekColumns(anchorYear), [anchorYear]);
+  useEffect(() => {
+    if (selectedHabitId !== 'all' && !selectedHabit) {
+      setSelectedHabitId('all');
+    }
+  }, [selectedHabitId, selectedHabit]);
 
-  const periodRangeLabel = useMemo(() => {
-    if (period === 'week') {
-      return formatWeekRange(weekDays[0].dateKey, weekDays[6].dateKey, lang);
+  useEffect(() => {
+    if (open) {
+      setAnchorDateKey(todayKey);
+      setAllStreaksOpen(false);
     }
-    if (period === 'month') {
-      return formatFullMonthYear(anchorYear, anchorMonth0, lang);
-    }
-    return String(anchorYear);
-  }, [period, weekDays, anchorYear, anchorMonth0, lang]);
+  }, [open, todayKey]);
+
+  const overviewStats = useMemo(
+    () =>
+      computeOverviewPeriodStats(activeHabits, entries, {
+        period,
+        anchorKey: anchorDateKey,
+        todayKey,
+        dayRolloverHour,
+        nowMs,
+        lang,
+      }),
+    [activeHabits, entries, period, anchorDateKey, todayKey, dayRolloverHour, nowMs, lang],
+  );
+
+  const singleHabitStats = useMemo(
+    () =>
+      selectedHabit
+        ? computeHabitPeriodStats(selectedHabit, entries, {
+            period,
+            anchorKey: anchorDateKey,
+            todayKey,
+            dayRolloverHour,
+            nowMs,
+            lang,
+          })
+        : null,
+    [selectedHabit, entries, period, anchorDateKey, todayKey, dayRolloverHour, nowMs, lang],
+  );
+
+  const selectedResetHistory = useMemo(
+    () =>
+      selectedHabit && selectedHabit.type === 'quit'
+        ? entries
+            .filter(
+              (e) =>
+                !e.deletedAt &&
+                e.habitId === selectedHabit.id &&
+                e.kind === 'reset',
+            )
+            .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))
+        : [],
+    [entries, selectedHabit],
+  );
 
   const shiftPeriod = (delta: number) => {
-    if (period === 'week') {
+    if (period === 'day') {
+      setAnchorDateKey(addDays(anchorDateKey, delta));
+    } else if (period === 'week') {
       setAnchorDateKey(addDays(anchorDateKey, delta * 7));
     } else if (period === 'month') {
-      const dt = new Date(anchorYear, anchorMonth0 + delta, 1, 12, 0, 0, 0);
+      const dt = parseDateKey(anchorDateKey);
+      const shifted = new Date(dt.getFullYear(), dt.getMonth() + delta, 1, 12, 0, 0, 0);
       setAnchorDateKey(
-        `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-01`,
+        `${shifted.getFullYear()}-${String(shifted.getMonth() + 1).padStart(2, '0')}-01`,
       );
-    } else {
-      setAnchorDateKey(`${anchorYear + delta}-01-01`);
+    } else if (period === 'year') {
+      const dt = parseDateKey(anchorDateKey);
+      setAnchorDateKey(`${dt.getFullYear() + delta}-01-01`);
     }
   };
 
-  // Precompute per-habit lookup maps
-  const habitData = useMemo(
-    () =>
-      nonTaskHabits.map((habit) => ({
-        habit,
-        totals: buildHabitTotalsByDate(entries, habit.id),
-        resets: buildQuitResetDates(entries, habit.id),
-        measures: buildMeasureByDate(entries, habit.id),
-      })),
-    [nonTaskHabits, entries],
-  );
-
-  const getCellState = (
-    item: (typeof habitData)[number],
-    dateKey: string,
-  ): { level: 0 | 1 | 2 | 3 | 4; hit: boolean } => {
-    const { habit, totals, resets, measures } = item;
-    if (dateKey > todayKey) return { level: 0, hit: false };
-    if (habit.type === 'quit') {
-      const lvl = getQuitDayIntensity(habit, dateKey, todayKey, resets, entries);
-      return { level: lvl, hit: lvl === 4 };
-    }
-    if (habit.type === 'mood' || habit.type === 'weight') {
-      const val = measures.get(dateKey);
-      return { level: getMeasureIntensity(habit.type, val), hit: val !== undefined };
-    }
-    const target = habit.target > 0 ? habit.target : 1;
-    const val = totals.get(dateKey) || 0;
-    const hit = isHabitGoalSatisfied(habit, val);
-    const level =
-      habit.goalType === 'none'
-        ? val > 0
-          ? 4
-          : 0
-        : habit.goalType === 'negative'
-          ? hit
-            ? 4
-            : 1
-          : getIntensityLevel(val / Math.max(1e-6, target));
-    return { level, hit };
-  };
-
-  // Weekly groups
-  const weekGroups = useMemo(() => {
-    const definitions = [
-      {
-        id: 'daily',
-        labelKey: 'dailyGoalGroup' as const,
-        items: habitData.filter((d) => isTargetHabit(d.habit)),
-      },
-      {
-        id: 'quit',
-        labelKey: 'quitGoalGroup' as const,
-        items: habitData.filter((d) => d.habit.type === 'quit'),
-      },
-      {
-        id: 'other',
-        labelKey: 'otherGoalGroup' as const,
-        items: habitData.filter((d) => d.habit.type === 'mood' || d.habit.type === 'weight'),
-      },
-    ];
-
-    const elapsedDays = weekDays.filter((wd) => wd.dateKey <= todayKey);
-    return definitions
-      .filter((g) => g.items.length > 0)
-      .map((g) => {
-        let hits = 0;
-        const totalSlots = g.items.length * elapsedDays.length;
-        for (const item of g.items) {
-          for (const wd of elapsedDays) {
-            if (getCellState(item, wd.dateKey).hit) hits += 1;
-          }
-        }
-        const pct = totalSlots > 0 ? Math.round((hits / totalSlots) * 100) : 0;
-        return { ...g, pct };
-      });
-  }, [habitData, weekDays, todayKey]);
-
-  // Yearly % summary per habit
-  const yearSummaries = useMemo(() => {
-    const startKey = `${anchorYear}-01-01`;
-    const endKey = anchorYear < Number(todayKey.slice(0, 4))
-      ? `${anchorYear}-12-31`
-      : anchorYear > Number(todayKey.slice(0, 4))
-        ? ''
-        : todayKey;
-
-    let elapsedDays = 0;
-    if (endKey && endKey >= startKey) {
-      const sDt = parseDateKey(startKey);
-      const eDt = parseDateKey(endKey);
-      elapsedDays = Math.floor((eDt.getTime() - sDt.getTime()) / 86400000) + 1;
-    }
-
-    return habitData.map((item) => {
-      let hits = 0;
-      if (elapsedDays > 0) {
-        for (const col of yearCols) {
-          for (const cell of col) {
-            if (!cell.inYear || cell.dateKey > todayKey) continue;
-            if (getCellState(item, cell.dateKey).hit) hits += 1;
-          }
-        }
-      }
-      const pct = elapsedDays > 0 ? Math.round((hits / elapsedDays) * 100) : 0;
-      return { item, pct };
-    });
-  }, [habitData, yearCols, anchorYear, todayKey]);
-
-  // Download monochrome PNG snapshot via offscreen canvas
+  // Export Canvas PNG reflecting the current theme tokens and active chart view
   const handleSaveImage = () => {
-    const monthDays = getMonthDays(anchorYear, anchorMonth0);
-    const width = 760;
-    const rowH = 44;
-    const height = 130 + Math.max(1, habitData.length) * rowH;
+    const activeStats = singleHabitStats ?? overviewStats;
+    const isSingle = Boolean(singleHabitStats && selectedHabit);
+    const points: StatsChartPoint[] = activeStats.chartPoints;
+    const kpis: StatsKpiItem[] = activeStats.kpis;
+    const chartKind = activeStats.chartKind;
+    const hasChart = chartKind !== 'none' && activeStats.hasChartData;
+    const overviewRows = !isSingle ? overviewStats.habitRows.slice(0, 6) : [];
+
+    const width = 780;
+    const padX = 36;
+    const chartBoxH = chartKind === 'none' ? 0 : hasChart ? 230 : 96;
+    const kpiBoxH = kpis.length > 0 ? 104 : 0;
+    const rowsBoxH = overviewRows.length > 0 ? 40 + overviewRows.length * 36 : 0;
+    const height =
+      170 +
+      (chartKind === 'none' ? 0 : chartBoxH + 20) +
+      (kpiBoxH > 0 ? kpiBoxH + 20 : 0) +
+      rowsBoxH +
+      28;
+
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
@@ -239,45 +208,351 @@ export function StatsView({
     const bodyStyles = getComputedStyle(document.body);
     const readVar = (name: string, fallback: string) =>
       styles.getPropertyValue(name).trim() || fallback;
-    const bgApp = readVar('--bg-app', bodyStyles.backgroundColor);
-    const textPrimary = readVar('--text-primary', bodyStyles.color);
-    const textSecondary = readVar('--text-secondary', textPrimary);
-    const shades = [
-      readVar('--bar-0', textSecondary),
-      readVar('--bar-1', textSecondary),
-      readVar('--bar-2', textSecondary),
-      readVar('--bar-3', textPrimary),
-      readVar('--bar-4', textPrimary),
-    ];
 
+    const bgApp = readVar('--bg-app', bodyStyles.backgroundColor || '#09090b');
+    const cardBg = readVar('--card', '#111113');
+    const borderSubtle = readVar('--border-subtle', '#27272a');
+    const textPrimary = readVar('--text-primary', bodyStyles.color || '#fafafa');
+    const textSecondary = readVar('--text-secondary', '#a1a1aa');
+    const textMuted = readVar('--text-muted', '#71717a');
+    const chartLine = readVar('--chart-line', textPrimary);
+    const chartPrevious = readVar('--chart-previous', '#8a8a8a');
+    const successColor = readVar('--success', '#4ade80');
+    const destructiveColor = readVar('--destructive', '#f87171');
+
+    // Background
     ctx.fillStyle = bgApp;
     ctx.fillRect(0, 0, width, height);
+
+    // Header
+    const titleStr = isSingle && selectedHabit
+      ? `${selectedHabit.name} · ${activeStats.bounds.label}`
+      : `${t('reportTitle')} · ${activeStats.bounds.label}`;
     ctx.fillStyle = textPrimary;
-    ctx.font = 'bold 24px sans-serif';
-    ctx.fillText(`${t('reportTitle')} · ${periodRangeLabel}`, 32, 48);
+    ctx.font = 'bold 22px sans-serif';
+    ctx.fillText(titleStr, padX, 46);
 
-    ctx.fillStyle = textSecondary;
-    ctx.font = '14px sans-serif';
-    ctx.fillText(todayKey, 32, 74);
+    ctx.fillStyle = textMuted;
+    ctx.font = '13px sans-serif';
+    ctx.fillText(todayKey, padX, 68);
 
-    const targetDates =
-      period === 'week' ? weekDays.map((w) => w.dateKey) : monthDays;
+    // Headline + Delta
+    const headlineUnit =
+      isSingle && singleHabitStats?.headlineUnit ? ` ${singleHabitStats.headlineUnit}` : '';
+    ctx.fillStyle = textPrimary;
+    ctx.font = 'bold 34px sans-serif';
+    ctx.fillText(`${activeStats.headlineValue}${headlineUnit}`, padX, 114);
 
-    habitData.forEach((item, idx) => {
-      const y = 112 + idx * rowH;
-      ctx.fillStyle = textPrimary;
-      ctx.font = '600 15px sans-serif';
-      ctx.fillText(item.habit.name.slice(0, 22), 32, y + 18);
+    const deltaText =
+      activeStats.period === 'day'
+        ? activeStats.dayReferenceText || ''
+        : activeStats.comparison.formattedText || '';
+    if (deltaText) {
+      const sent =
+        activeStats.period === 'day' ? 'neutral' : activeStats.comparison.sentiment;
+      ctx.fillStyle =
+        sent === 'positive'
+          ? successColor
+          : sent === 'negative'
+            ? destructiveColor
+            : textMuted;
+      ctx.font = '600 13px sans-serif';
+      ctx.fillText(deltaText, padX, 138);
+    }
 
-      const boxSize = period === 'week' ? 22 : 12;
-      const gap = period === 'week' ? 8 : 3;
-      const startX = 250;
-      targetDates.forEach((dk, cIdx) => {
-        const { level } = getCellState(item, dk);
-        ctx.fillStyle = shades[level];
-        ctx.fillRect(startX + cIdx * (boxSize + gap), y + 4, boxSize, boxSize);
+    let cursorY = 160;
+
+    // Chart Box
+    if (chartKind !== 'none') {
+      const cardW = width - padX * 2;
+      drawRoundedRect(ctx, padX, cursorY, cardW, chartBoxH, 16);
+      ctx.fillStyle = cardBg;
+      ctx.fill();
+      ctx.strokeStyle = borderSubtle;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      if (!hasChart) {
+        ctx.fillStyle = textMuted;
+        ctx.font = '14px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(t('statsNoDataYet'), width / 2, cursorY + chartBoxH / 2 + 5);
+        ctx.textAlign = 'left';
+      } else {
+        // Legend
+        let legendX = padX + 18;
+        const legendY = cursorY + 24;
+        ctx.fillStyle = chartLine;
+        if (chartKind === 'bar') {
+          ctx.fillRect(legendX, legendY - 8, 10, 10);
+        } else {
+          ctx.fillRect(legendX, legendY - 4, 16, 2);
+        }
+        legendX += 22;
+        ctx.fillStyle = textPrimary;
+        ctx.font = '600 12px sans-serif';
+        ctx.fillText(t('statsCurrentPeriodLegend'), legendX, legendY);
+        legendX += ctx.measureText(t('statsCurrentPeriodLegend')).width + 20;
+
+        if (activeStats.comparison.hasComparisonPeriod) {
+          if (activeStats.comparison.hasPreviousData) {
+            ctx.save();
+            ctx.strokeStyle = chartPrevious;
+            ctx.fillStyle = chartPrevious;
+            if (chartKind === 'bar') {
+              ctx.fillRect(legendX, legendY - 8, 10, 10);
+            } else {
+              ctx.setLineDash([4, 4]);
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.moveTo(legendX, legendY - 3);
+              ctx.lineTo(legendX + 16, legendY - 3);
+              ctx.stroke();
+            }
+            ctx.restore();
+            legendX += 22;
+            ctx.fillStyle = textSecondary;
+            ctx.font = '12px sans-serif';
+            ctx.fillText(t('statsPrevPeriodLegend'), legendX, legendY);
+          } else {
+            ctx.fillStyle = textMuted;
+            ctx.font = '12px sans-serif';
+            ctx.fillText(t('statsNoPrevData'), legendX, legendY);
+          }
+        }
+
+        // Plot bounds
+        const plotX = padX + 48;
+        const plotY = cursorY + 42;
+        const plotW = cardW - 70;
+        const plotH = chartBoxH - 76;
+
+        const allVals: number[] = [];
+        for (const p of points) {
+          if (p.current !== null && Number.isFinite(p.current)) allVals.push(p.current);
+          if (p.previous !== null && Number.isFinite(p.previous)) allVals.push(p.previous);
+        }
+        const goalVal = isSingle ? singleHabitStats?.goalLineValue ?? null : null;
+        if (goalVal !== null) allVals.push(goalVal);
+
+        const yDomain = isSingle ? singleHabitStats?.yAxisDomain : undefined;
+        const minY = yDomain
+          ? yDomain[0]
+          : chartKind === 'bar'
+            ? 0
+            : Math.min(0, ...(allVals.length > 0 ? allVals : [0]));
+        let maxY = yDomain
+          ? yDomain[1]
+          : Math.max(...(allVals.length > 0 ? allVals : [1]), 1);
+        if (maxY <= minY) maxY = minY + 1;
+
+        const valToY = (v: number) => plotY + plotH - ((v - minY) / (maxY - minY)) * plotH;
+
+        // Horizontal grid & Y labels
+        ctx.save();
+        ctx.setLineDash([3, 3]);
+        ctx.strokeStyle = borderSubtle;
+        ctx.lineWidth = 1;
+        ctx.fillStyle = textMuted;
+        ctx.font = '11px sans-serif';
+        ctx.textAlign = 'right';
+        for (let step = 0; step <= 3; step += 1) {
+          const frac = step / 3;
+          const yVal = minY + (maxY - minY) * frac;
+          const py = valToY(yVal);
+          ctx.beginPath();
+          ctx.moveTo(plotX, py);
+          ctx.lineTo(plotX + plotW, py);
+          ctx.stroke();
+          ctx.fillText(formatStatNumber(yVal, 1), plotX - 8, py + 4);
+        }
+        ctx.restore();
+        ctx.textAlign = 'left';
+
+        // Goal reference line
+        if (goalVal !== null) {
+          const gy = valToY(goalVal);
+          ctx.save();
+          ctx.setLineDash([4, 4]);
+          ctx.strokeStyle = textMuted;
+          ctx.lineWidth = 1.25;
+          ctx.beginPath();
+          ctx.moveTo(plotX, gy);
+          ctx.lineTo(plotX + plotW, gy);
+          ctx.stroke();
+          ctx.fillStyle = textMuted;
+          ctx.font = '11px sans-serif';
+          ctx.textAlign = 'right';
+          ctx.fillText(t('statsGoalLineLabel'), plotX + plotW, gy - 5);
+          ctx.restore();
+          ctx.textAlign = 'left';
+        }
+
+        if (chartKind === 'bar' && points.length > 0) {
+          const groupW = plotW / points.length;
+          const hasPrev = activeStats.comparison.hasPreviousData;
+          const barW = Math.min(22, hasPrev ? groupW * 0.34 : groupW * 0.55);
+          points.forEach((p, idx) => {
+            const centerX = plotX + (idx + 0.5) * groupW;
+            if (p.current !== null && p.current > 0) {
+              const barH = Math.max(2, plotY + plotH - valToY(p.current));
+              const bx = hasPrev ? centerX - barW - 2 : centerX - barW / 2;
+              drawRoundedRect(ctx, bx, plotY + plotH - barH, barW, barH, 4);
+              ctx.fillStyle = chartLine;
+              ctx.fill();
+            }
+            if (hasPrev && p.previous !== null && p.previous > 0) {
+              const barH = Math.max(2, plotY + plotH - valToY(p.previous));
+              const bx = centerX + 2;
+              drawRoundedRect(ctx, bx, plotY + plotH - barH, barW, barH, 4);
+              ctx.fillStyle = chartPrevious;
+              ctx.fill();
+            }
+          });
+        } else if (chartKind === 'line' && points.length > 0) {
+          const xForIdx = (idx: number) =>
+            points.length === 1
+              ? plotX + plotW / 2
+              : plotX + (idx / (points.length - 1)) * plotW;
+
+          const drawSeries = (
+            key: 'previous' | 'current',
+            strokeColor: string,
+            dashed: boolean,
+            fillArea: boolean,
+          ) => {
+            const coords = points
+              .map((p, idx) => {
+                const v = p[key];
+                return v !== null && Number.isFinite(v)
+                  ? { x: xForIdx(idx), y: valToY(v) }
+                  : null;
+              })
+              .filter((c): c is { x: number; y: number } => c !== null);
+
+            if (coords.length === 0) return;
+
+            if (fillArea && coords.length > 1) {
+              ctx.save();
+              ctx.globalAlpha = 0.14;
+              ctx.fillStyle = strokeColor;
+              ctx.beginPath();
+              ctx.moveTo(coords[0].x, plotY + plotH);
+              for (const c of coords) ctx.lineTo(c.x, c.y);
+              ctx.lineTo(coords[coords.length - 1].x, plotY + plotH);
+              ctx.closePath();
+              ctx.fill();
+              ctx.restore();
+            }
+
+            if (coords.length === 1) {
+              ctx.fillStyle = strokeColor;
+              ctx.beginPath();
+              ctx.arc(coords[0].x, coords[0].y, 4, 0, Math.PI * 2);
+              ctx.fill();
+              return;
+            }
+
+            ctx.save();
+            ctx.strokeStyle = strokeColor;
+            ctx.lineWidth = dashed ? 1.75 : 2.25;
+            if (dashed) ctx.setLineDash([5, 4]);
+            ctx.beginPath();
+            ctx.moveTo(coords[0].x, coords[0].y);
+            for (let i = 1; i < coords.length; i += 1) {
+              ctx.lineTo(coords[i].x, coords[i].y);
+            }
+            ctx.stroke();
+            ctx.restore();
+          };
+
+          if (activeStats.comparison.hasPreviousData) {
+            drawSeries('previous', chartPrevious, true, false);
+          }
+          drawSeries('current', chartLine, false, true);
+        }
+
+        // X-axis tick labels
+        const xSet = new Set(activeStats.xAxisTicks);
+        ctx.fillStyle = textMuted;
+        ctx.font = '11px sans-serif';
+        ctx.textAlign = 'center';
+        points.forEach((p, idx) => {
+          if (xSet.size > 0 && !xSet.has(p.label)) return;
+          const x =
+            chartKind === 'bar'
+              ? plotX + ((idx + 0.5) / Math.max(1, points.length)) * plotW
+              : points.length === 1
+                ? plotX + plotW / 2
+                : plotX + (idx / Math.max(1, points.length - 1)) * plotW;
+          ctx.fillText(p.label, x, plotY + plotH + 18);
+        });
+        ctx.textAlign = 'left';
+      }
+
+      cursorY += chartBoxH + 20;
+    }
+
+    // KPI Cards Row
+    if (kpis.length > 0) {
+      const gap = 12;
+      const cardW = (width - padX * 2 - gap * (kpis.length - 1)) / kpis.length;
+      kpis.forEach((kpi, idx) => {
+        const kx = padX + idx * (cardW + gap);
+        drawRoundedRect(ctx, kx, cursorY, cardW, kpiBoxH, 14);
+        ctx.fillStyle = cardBg;
+        ctx.fill();
+        ctx.strokeStyle = borderSubtle;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        ctx.fillStyle = textSecondary;
+        ctx.font = '12px sans-serif';
+        ctx.fillText(kpi.label.slice(0, 24), kx + 14, cursorY + 26);
+
+        ctx.fillStyle =
+          kpi.sentiment === 'positive'
+            ? successColor
+            : kpi.sentiment === 'negative'
+              ? destructiveColor
+              : textPrimary;
+        ctx.font = 'bold 20px sans-serif';
+        ctx.fillText(kpi.value.slice(0, 18), kx + 14, cursorY + 58);
+
+        if (kpi.subtext) {
+          ctx.fillStyle = textMuted;
+          ctx.font = '12px sans-serif';
+          ctx.fillText(kpi.subtext.slice(0, 26), kx + 14, cursorY + 82);
+        }
       });
-    });
+      cursorY += kpiBoxH + 20;
+    }
+
+    // Overview per-habit rows
+    if (overviewRows.length > 0) {
+      ctx.fillStyle = textSecondary;
+      ctx.font = '600 13px sans-serif';
+      ctx.fillText(t('statsPerHabitTitle', { count: activeHabits.length }), padX, cursorY + 14);
+      cursorY += 28;
+      overviewRows.forEach((row) => {
+        drawRoundedRect(ctx, padX, cursorY, width - padX * 2, 30, 8);
+        ctx.fillStyle = cardBg;
+        ctx.fill();
+        ctx.strokeStyle = borderSubtle;
+        ctx.stroke();
+
+        ctx.fillStyle = textPrimary;
+        ctx.font = '600 13px sans-serif';
+        ctx.fillText(row.habit.name.slice(0, 36), padX + 12, cursorY + 20);
+
+        ctx.fillStyle = textSecondary;
+        ctx.font = '600 13px sans-serif';
+        ctx.textAlign = 'right';
+        ctx.fillText(`${row.ratePct}%`, width - padX - 12, cursorY + 20);
+        ctx.textAlign = 'left';
+        cursorY += 36;
+      });
+    }
 
     const link = document.createElement('a');
     link.download = `bao-cao-thoi-quen-${todayKey}.png`;
@@ -288,13 +563,21 @@ export function StatsView({
 
   // Share or copy text summary
   const handleShareReport = async () => {
-    const lines = yearSummaries.map(({ item, pct }) => {
-      const monthDays = getMonthDays(anchorYear, anchorMonth0).filter((d) => d <= todayKey);
-      const monthHits = monthDays.filter((d) => getCellState(item, d).hit).length;
-      const monthPct = monthDays.length > 0 ? Math.round((monthHits / monthDays.length) * 100) : 0;
-      return `- ${item.habit.name}: ${period === 'year' ? pct : monthPct}%`;
-    });
-    const text = `${t('reportTitle')} (${periodRangeLabel})\n${lines.join('\n')}`;
+    const lines = overviewStats.habitRows.map(
+      (r) => `- ${r.habit.name}: ${r.ratePct}% (${r.summaryText})`,
+    );
+    const activeBounds = singleHabitStats?.bounds ?? overviewStats.bounds;
+    const header = selectedHabit
+      ? `${selectedHabit.name} (${activeBounds.label})`
+      : `${t('reportTitle')} (${activeBounds.label})`;
+    const body = selectedHabit && singleHabitStats
+      ? `${singleHabitStats.headlineValue}${singleHabitStats.headlineUnit ? ` ${singleHabitStats.headlineUnit}` : ''}${
+          singleHabitStats.comparison.formattedText
+            ? `\n${singleHabitStats.comparison.formattedText}`
+            : ''
+        }`
+      : lines.join('\n');
+    const text = `${header}\n${body}`;
 
     try {
       if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
@@ -310,6 +593,20 @@ export function StatsView({
     }
     onShowToast(t('toastCopiedReport'));
   };
+
+  const overviewDeltaColor =
+    overviewStats.period === 'day'
+      ? 'text-[var(--text-muted)]'
+      : overviewStats.comparison.sentiment === 'positive'
+        ? 'text-[var(--success)]'
+        : overviewStats.comparison.sentiment === 'negative'
+          ? 'text-[var(--destructive)]'
+          : 'text-[var(--text-muted)]';
+
+  const overviewDeltaLine =
+    overviewStats.period === 'day'
+      ? overviewStats.dayReferenceText
+      : overviewStats.comparison.formattedText;
 
   return (
     <AppSheet
@@ -334,228 +631,197 @@ export function StatsView({
         onClick: handleSaveImage,
       }}
     >
-
-      {/* Period Switcher + Navigation Toolbar */}
-      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
-        <SegmentedControl
-          value={period}
-          onValueChange={setPeriod}
-          fullWidth={false}
-          className="grid w-full lg:inline-grid"
-          itemClassName="px-2.5 lg:px-4"
-          options={[
-            {
-              value: 'week',
-              label: t('periodWeek'),
-              icon: <Columns3 className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />,
-            },
-            {
-              value: 'month',
-              label: t('periodMonth'),
-              icon: <LayoutGrid className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />,
-            },
-            {
-              value: 'year',
-              label: t('periodYear'),
-              icon: <Grid3x3 className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />,
-            },
-          ]}
-        />
-
-        <div className="flex items-center justify-between lg:justify-end gap-2.5">
-          <ChipBadge
-            variant="default"
-            size="lg"
-            className="h-10 lg:h-9 px-4 bg-[var(--bg-surface)] text-[var(--text-primary)] font-medium truncate"
+      {/* Habit filter bar (All habits overview OR individual habit) */}
+      {activeHabits.length > 0 ? (
+        <ChipScroller>
+          <Chip
+            variant={selectedHabitId === 'all' ? 'selected' : 'default'}
+            size="md"
+            onClick={() => setSelectedHabitId('all')}
           >
-            {periodRangeLabel}
-          </ChipBadge>
-
-          <div className="inline-flex items-center rounded-full overflow-hidden border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5 gap-0.5 shrink-0">
-            <IconButton
-              variant="ghost"
-              size="sm"
-              onClick={() => shiftPeriod(-1)}
-              aria-label={t('prevWeek')}
-              className="h-9 lg:h-8 w-9 lg:w-8"
-            >
-              <ChevronLeft className="w-4 h-4" strokeWidth={1.75} />
-            </IconButton>
+            {t('statsAllHabitsChip')}
+          </Chip>
+          {activeHabits.map((h) => (
             <Chip
-              variant="selected"
-              size="sm"
-              onClick={() => setAnchorDateKey(todayKey)}
-              className="h-9 lg:h-8 px-3.5"
+              key={h.id}
+              variant={selectedHabitId === h.id ? 'selected' : 'default'}
+              size="md"
+              onClick={() => setSelectedHabitId(h.id)}
             >
-              {t('today')}
+              {h.name}
             </Chip>
-            <IconButton
-              variant="ghost"
-              size="sm"
-              onClick={() => shiftPeriod(1)}
-              aria-label={t('nextWeek')}
-              className="h-9 lg:h-8 w-9 lg:w-8"
-            >
-              <ChevronRight className="w-4 h-4" strokeWidth={1.75} />
-            </IconButton>
-          </div>
+          ))}
+        </ChipScroller>
+      ) : null}
+
+      {activeHabits.length === 0 ? (
+        <EmptyState description={t('statsNoHabits')} />
+      ) : selectedHabit ? (
+        <div className="space-y-4">
+          <HabitStatsPanel
+            habit={selectedHabit}
+            entries={entries}
+            todayKey={todayKey}
+            dayRolloverHour={dayRolloverHour}
+            nowMs={nowMs}
+            period={period}
+            anchorKey={anchorDateKey}
+            onPeriodChange={setPeriod}
+            onAnchorKeyChange={setAnchorDateKey}
+            onOpenAllStreaks={() => setAllStreaksOpen(true)}
+            resetHistory={selectedResetHistory}
+            isReadOnly
+            hideRecords={false}
+          />
+          <Button
+            type="button"
+            variant="outline"
+            size="lg"
+            onClick={() => onSelectHabit(selectedHabit)}
+            className="w-full"
+          >
+            <span>{selectedHabit.name}</span>
+            <ChevronRight className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+          </Button>
         </div>
-      </div>
-
-      {/* Period Content */}
-      {period === 'week' ? (
-        <div className="space-y-3">
-          {weekGroups.length === 0 ? (
-            <EmptyState description={t('statsNoHabits')} />
-          ) : (
-            weekGroups.map((group) => (
-              <div key={group.id} className="space-y-1.5">
-                {/* Group Header Row */}
-                <div className="flex items-center gap-2">
-                  <div className="flex-1 min-w-0 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] px-3.5 py-1.5 text-[12px] font-medium truncate">
-                    {t(group.labelKey, { pct: group.pct })}
-                  </div>
-                  <div className="grid grid-cols-7 gap-1 w-[182px] sm:w-[266px] shrink-0">
-                    {weekdayHeaders.map((hdr) => (
-                      <div
-                        key={hdr}
-                        className="rounded-full bg-[var(--bg-surface-2)] py-1.5 text-center text-[11px] font-semibold text-[var(--text-secondary)]"
-                      >
-                        {hdr}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Habit Rows */}
-                {group.items.map((item) => {
-                  const targetBased = isTargetHabit(item.habit);
-                  return (
-                    <div key={item.habit.id} className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => onSelectHabit(item.habit)}
-                        className="flex-1 min-w-0 rounded-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-3 py-2 flex items-center gap-1.5 cursor-pointer hover:border-[var(--border-strong)] transition-colors"
-                      >
-                        <CircleCheck className="w-3.5 h-3.5 shrink-0 text-[var(--text-secondary)]" strokeWidth={1.75} />
-                        <span className="text-[12px] font-semibold truncate flex-1 text-center">
-                          {item.habit.name}
-                        </span>
-                      </button>
-
-                      <div className="grid grid-cols-7 gap-1 w-[182px] sm:w-[266px] shrink-0">
-                        {weekDays.map((wd) => {
-                          const isFuture = wd.dateKey > todayKey;
-                          const { level } = getCellState(item, wd.dateKey);
-                          const clickable = targetBased && !isFuture;
-
-                          if (!clickable) {
-                            return (
-                              <div
-                                key={wd.dateKey}
-                                title={`${item.habit.name} · ${wd.dateKey}`}
-                                style={{ backgroundColor: getIntensityBarStyle(level) }}
-                                className={cn(
-                                  'aspect-square rounded-[6px] w-full',
-                                  isFuture && 'opacity-35',
-                                )}
-                              />
-                            );
-                          }
-
-                          return (
-                            <button
-                              key={wd.dateKey}
-                              type="button"
-                              onClick={() => onCellQuickToggle(item.habit, wd.dateKey)}
-                              title={`${item.habit.name} · ${wd.dateKey}`}
-                              style={{ backgroundColor: getIntensityBarStyle(level) }}
-                              className="aspect-square rounded-[6px] w-full cursor-pointer hover:opacity-85 transition-opacity"
-                            />
-                          );
-                        })}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            ))
-          )}
-        </div>
-      ) : period === 'month' ? (
-        <MonthlyHabitGrids
-          habits={nonTaskHabits}
-          entries={entries}
-          year={anchorYear}
-          monthIndex0={anchorMonth0}
-          todayKey={todayKey}
-          onSelectHabit={onSelectHabit}
-          onCellQuickToggle={onCellQuickToggle}
-        />
       ) : (
-        <div className="space-y-3">
-          {yearSummaries.length === 0 ? (
-            <EmptyState description={t('statsNoHabits')} />
-          ) : (
-            yearSummaries.map(({ item, pct }) => (
-              <div key={item.habit.id}>
-                <button
-                  type="button"
-                  onClick={() => onSelectHabit(item.habit)}
-                  className="w-full rounded-t-xl bg-[var(--bg-surface-2)] border border-b-0 border-[var(--border-subtle)] px-3 py-2 flex items-center justify-between gap-2 cursor-pointer hover:border-[var(--border-strong)] transition-colors"
-                >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <CircleCheck className="w-3.5 h-3.5 shrink-0 text-[var(--text-secondary)]" strokeWidth={1.75} />
-                    <span className="text-[12px] font-semibold truncate">
-                      {item.habit.name}
-                      {isTargetHabit(item.habit) && item.habit.goalType !== 'none'
-                        ? isHoursUnit(item.habit.unit) &&
-                          (hasFractionalMinutes(item.habit.target) ||
-                            (item.habit.target > 0 && item.habit.target < 1))
-                          ? ` - ${formatHoursVerbose(item.habit.target, lang)} ${t('goalPerConnector')} ${t('goalPeriodDay').toLowerCase()}`
-                          : ` - ${t('perDaySuffix', {
-                              target: item.habit.target,
-                              unit: displayHabitUnit(
-                                item.habit.unit,
-                                item.habit.unitPlural,
-                                item.habit.target,
-                                lang,
-                              ),
-                            })}`
-                        : ''}
-                    </span>
-                  </div>
-                  <span className="text-[12px] font-semibold text-[var(--text-secondary)] tabular-nums shrink-0">
-                    {pct}%
-                  </span>
-                </button>
+        <div className="space-y-4">
+          {/* 1. Segmented Period Selector (All | Year | Month | Week | Day) */}
+          <SegmentedControl
+            value={period}
+            onValueChange={setPeriod}
+            size="sm"
+            className="w-full"
+            itemClassName="px-1.5 sm:px-3 sm:text-[13px]"
+            options={[
+              { value: 'all', label: t('statsPeriodAll') },
+              { value: 'year', label: t('statsPeriodYear') },
+              { value: 'month', label: t('statsPeriodMonth') },
+              { value: 'week', label: t('statsPeriodWeek') },
+              { value: 'day', label: t('statsPeriodDay') },
+            ]}
+          />
 
-                <div className="rounded-b-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-1.5">
-                  <YearlyHeatmapGrid
-                    columns={yearCols}
-                    renderCell={(cell, radiusClass) => {
-                      const inactive = !cell.inYear || cell.dateKey > todayKey;
-                      const { level } = inactive
-                        ? { level: 0 as const }
-                        : getCellState(item, cell.dateKey);
-                      return (
-                        <div
-                          key={cell.dateKey}
-                          title={`${item.habit.name} · ${cell.dateKey}`}
-                          style={{ backgroundColor: getIntensityBarStyle(level) }}
-                          className={cn(
-                            'w-full h-full',
-                            radiusClass,
-                            inactive && 'opacity-25',
-                          )}
-                        />
-                      );
-                    }}
-                  />
-                </div>
+          {/* 2. Period Label + Navigator */}
+          <div className="flex items-center justify-between gap-3">
+            <div className="text-[15px] font-semibold tracking-[-0.01em] truncate">
+              {overviewStats.bounds.label}
+            </div>
+            {period !== 'all' ? (
+              <div className="h-9 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] inline-flex items-center p-1 gap-0.5 shrink-0">
+                <IconButton
+                  variant="ghost"
+                  size="xs"
+                  onClick={() => shiftPeriod(-1)}
+                  aria-label={t('prevWeek')}
+                  className="hover:bg-[var(--bg-surface)]"
+                >
+                  <ChevronLeft className="w-4 h-4" strokeWidth={1.75} />
+                </IconButton>
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  onClick={() => setAnchorDateKey(todayKey)}
+                  className="px-3 h-7 text-xs"
+                >
+                  {t('today')}
+                </Button>
+                <IconButton
+                  variant="ghost"
+                  size="xs"
+                  onClick={() => shiftPeriod(1)}
+                  aria-label={t('nextWeek')}
+                  className="hover:bg-[var(--bg-surface)]"
+                >
+                  <ChevronRight className="w-4 h-4" strokeWidth={1.75} />
+                </IconButton>
               </div>
-            ))
-          )}
+            ) : null}
+          </div>
+
+          {/* 3. Headline Completion % + Fair Comparison Delta */}
+          <div className="space-y-0.5">
+            <div className="flex items-baseline gap-2">
+              <span className="text-3xl font-bold tracking-tight tabular-nums text-[var(--text-primary)]">
+                {overviewStats.headlineValue}
+              </span>
+              <span className="text-xs font-medium text-[var(--text-secondary)]">
+                {t('statsOverviewHeadlineLabel')}
+              </span>
+            </div>
+            {overviewDeltaLine ? (
+              <div className={`text-xs font-medium tabular-nums ${overviewDeltaColor}`}>
+                {overviewDeltaLine}
+              </div>
+            ) : null}
+          </div>
+
+          {/* 4. Overview Trend Chart */}
+          <PeriodStatsChart
+            chartKind={overviewStats.chartKind}
+            hasChartData={overviewStats.hasChartData}
+            chartPoints={overviewStats.chartPoints}
+            xAxisTicks={overviewStats.xAxisTicks}
+            yAxisDomain={[0, 100]}
+            yAxisTicks={[0, 25, 50, 75, 100]}
+            goalLineValue={null}
+            hasPreviousData={overviewStats.comparison.hasPreviousData}
+            hasComparisonPeriod={overviewStats.comparison.hasComparisonPeriod}
+            unitSuffix="%"
+          />
+
+          {/* 5. Horizontal KPI Card Strip */}
+          <KpiCardStrip kpis={overviewStats.kpis} />
+
+          {/* 6. Per-Habit Breakdown Cards */}
+          <div className="pt-1 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-[15px] font-semibold text-[var(--text-primary)]">
+                {t('statsPerHabitTitle', { count: overviewStats.habitRows.length })}
+              </h2>
+            </div>
+
+            <div className="space-y-2">
+              {overviewStats.habitRows.map((row) => {
+                const subValue =
+                  isHoursUnit(row.habit.unit) &&
+                  (hasFractionalMinutes(row.habit.target) ||
+                    (row.habit.target > 0 && row.habit.target < 1))
+                    ? formatHoursCompact(row.habit.target, lang, row.habit.target)
+                    : null;
+                return (
+                  <button
+                    key={row.habit.id}
+                    type="button"
+                    onClick={() => onSelectHabit(row.habit)}
+                    className="w-full text-left cursor-pointer group"
+                  >
+                    <Card className="px-4 py-3 flex items-center justify-between gap-3 group-hover:border-[var(--border-strong)] transition-colors">
+                      <div className="min-w-0">
+                        <div className="text-sm font-semibold truncate text-[var(--text-primary)]">
+                          {row.habit.name}
+                        </div>
+                        <div className="text-xs text-[var(--text-muted)] truncate mt-0.5 tabular-nums">
+                          {row.summaryText}
+                          {subValue ? ` · ${subValue}` : ''}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="text-sm font-bold tabular-nums text-[var(--text-primary)]">
+                          {row.ratePct}%
+                        </span>
+                        <ChevronRight
+                          className="w-4 h-4 text-[var(--text-muted)]"
+                          strokeWidth={1.75}
+                        />
+                      </div>
+                    </Card>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
       )}
 
@@ -568,6 +834,51 @@ export function StatsView({
         <Share className="w-4 h-4 shrink-0" strokeWidth={1.75} />
         <span>{t('shareReportBtn')}</span>
       </Button>
+
+      {/* Nested Streak List when inspecting a habit inside StatsView */}
+      {selectedHabit && singleHabitStats ? (
+        <AppSheet
+          open={allStreaksOpen}
+          onClose={() => setAllStreaksOpen(false)}
+          size="compact"
+          title={t('statsAllStreaksTitle', { count: singleHabitStats.records.streakRuns.length })}
+          maxWidthClass="max-w-md"
+        >
+          {singleHabitStats.records.streakRuns.length === 0 ? (
+            <EmptyState compact description={t('statsNoStreakYet')} />
+          ) : (
+            <div className="space-y-2">
+              {[...singleHabitStats.records.streakRuns].reverse().map((run, idx) => (
+                <div
+                  key={`${run.startKey}-${idx}`}
+                  className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-4 py-3 flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <div className="text-sm font-bold tabular-nums flex items-center gap-2">
+                      {selectedHabit.type === 'quit' ? (
+                        <Ban className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+                      ) : (
+                        <Flame className="w-4 h-4 fill-current shrink-0" strokeWidth={1.75} />
+                      )}
+                      <span>
+                        {run.length} {t('daysUnit')}
+                      </span>
+                      {run.isCurrent ? (
+                        <ChipBadge variant="selected" size="xs">
+                          {t('statsActiveStreakBadge')}
+                        </ChipBadge>
+                      ) : null}
+                    </div>
+                    <div className="text-xs text-[var(--text-muted)] tabular-nums mt-0.5">
+                      {formatDateDMY(run.startKey)} → {formatDateDMY(run.endKey)}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </AppSheet>
+      ) : null}
     </AppSheet>
   );
 }

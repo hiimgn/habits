@@ -65,13 +65,11 @@ export function BottomNav<T extends string>({
       aria-label={actionAriaLabel}
       aria-expanded={hasActionMenu ? showPopover : undefined}
       title={actionTitle ?? actionAriaLabel}
-      className="shrink-0 w-12 h-12 min-w-[48px] min-h-[48px] rounded-full bg-[var(--pill-bg)] text-[var(--pill-fg)] flex items-center justify-center shadow-sm hover:opacity-90 active:scale-[0.95] transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+      className="shrink-0 w-12 h-12 min-w-[48px] min-h-[48px] rounded-full bg-[var(--pill-bg)] text-[var(--pill-fg)] flex items-center justify-center shadow-sm hover:opacity-90 active:scale-[0.92] transition-[transform,opacity] duration-150 ease-out motion-reduce:transition-none motion-reduce:active:scale-100 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
     >
       <Plus
-        className={cn(
-          'w-5 h-5 transition-transform duration-200 motion-reduce:transition-none',
-          showPopover && 'rotate-45',
-        )}
+        data-open={hasActionMenu && showPopover ? 'true' : undefined}
+        className={cn('w-5 h-5', hasActionMenu && 'menu-action-plus')}
         strokeWidth={2}
       />
     </button>
@@ -159,7 +157,7 @@ export function BottomNav<T extends string>({
                   e.preventDefault();
                   dispatchBackPress();
                 }}
-                className="w-fit min-w-[112px] max-w-[calc(100vw-24px)] p-1 space-y-0.5"
+                className="z-40 menu-popover-animated w-fit min-w-[112px] max-w-[calc(100vw-24px)] p-1 space-y-0.5"
               >
                 {actionMenuContent}
               </PopoverContent>

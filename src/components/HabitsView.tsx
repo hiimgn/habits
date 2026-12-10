@@ -42,7 +42,7 @@ import {
 } from '@/lib/date';
 import { useHasOpenSheet } from '@/lib/backStack';
 import { useI18n } from '@/lib/i18n';
-import { cn } from '@/lib/utils';
+import { cn, getActiveHabits } from '@/lib/utils';
 import type {
   ActiveTimerState,
   AppSettings,
@@ -184,7 +184,7 @@ export function HabitsView({
     }
   };
 
-  const activeHabits = habits.filter((h) => !h.deletedAt && !h.archived);
+  const activeHabits = getActiveHabits(habits);
 
   // Tasks computation
   const allTasks = activeHabits

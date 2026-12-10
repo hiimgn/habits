@@ -34,7 +34,8 @@ export interface AppSheetPrimaryAction {
 export interface AppSheetStep {
   id: string;
   title?: string;
-  subtitle?: string;
+  subtitle?: ReactNode;
+  subtitleDescription?: string;
   dirty?: boolean;
   primaryAction?: AppSheetPrimaryAction | null;
   headerActions?: ReactNode;
@@ -44,7 +45,7 @@ export interface AppSheetProps {
   open: boolean;
   onClose: () => void;
   title: string;
-  subtitle?: string;
+  subtitle?: ReactNode;
   size?: 'form' | 'compact';
   children: ReactNode;
   steps?: AppSheetStep[];
@@ -214,7 +215,8 @@ export function AppSheet({
     [clampedStep, totalSteps, isMultiStep, onStepChange, steps, attemptClose],
   );
 
-  const resolvedZIndex = zIndexClass ?? (parentDepth >= 1 ? 'z-[60]' : 'z-50');
+  const resolvedZIndex =
+    zIndexClass ?? (parentDepth >= 2 ? 'z-[70]' : parentDepth === 1 ? 'z-[60]' : 'z-50');
   const showStepBackButton = isMultiStep && clampedStep > 0 && Boolean(onStepChange);
   const stepAnimClass =
     directionRef.current === 'forward'
@@ -290,12 +292,14 @@ export function AppSheet({
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0 flex-1 text-left">
                           <DrawerTitle className="truncate">{effectiveTitle}</DrawerTitle>
-                          {effectiveSubtitle ? (
+                          {typeof effectiveSubtitle === 'string' && effectiveSubtitle ? (
                             <DrawerDescription className="truncate mt-0.5">
                               {effectiveSubtitle}
                             </DrawerDescription>
                           ) : (
-                            <DrawerDescription className="sr-only">{effectiveTitle}</DrawerDescription>
+                            <DrawerDescription className="sr-only">
+                              {activeStep?.subtitleDescription ?? effectiveTitle}
+                            </DrawerDescription>
                           )}
                         </div>
 
@@ -317,6 +321,9 @@ export function AppSheet({
                           ) : null}
                         </div>
                       </div>
+                      {effectiveSubtitle && typeof effectiveSubtitle !== 'string' ? (
+                        <div className="mt-1.5">{effectiveSubtitle}</div>
+                      ) : null}
                     </DrawerHeader>
 
                     <div
@@ -347,7 +354,7 @@ export function AppSheet({
                           className={cn(
                             'pointer-events-auto w-full min-h-[44px] h-11 rounded-full text-sm font-semibold transition-all active:scale-[0.98] disabled:opacity-40 disabled:pointer-events-none cursor-pointer shadow-lg',
                             effectivePrimaryAction.variant === 'danger'
-                              ? 'bg-[var(--status-danger-bg)] border border-[var(--status-danger-border)] text-[var(--status-danger-text)] hover:opacity-90'
+                              ? 'bg-[var(--destructive)]/12 border border-[var(--destructive)]/45 text-[var(--destructive)] hover:bg-[var(--destructive)]/18'
                               : 'bg-[var(--pill-bg)] text-[var(--pill-fg)] hover:opacity-90',
                           )}
                         >
@@ -393,7 +400,7 @@ export function AppSheet({
                             <button
                               type="button"
                               onClick={handleConfirmDiscard}
-                              className="min-h-[44px] px-3 rounded-full border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] text-[13px] font-semibold text-[var(--status-danger-text)] hover:opacity-90 cursor-pointer transition-opacity"
+                              className="min-h-[44px] px-3 rounded-full border border-[var(--destructive)]/45 bg-[var(--destructive)]/12 text-[13px] font-semibold text-[var(--destructive)] hover:bg-[var(--destructive)]/18 cursor-pointer transition-colors"
                             >
                               {t('discardBtn')}
                             </button>

@@ -14,12 +14,17 @@ export const SelectValue = SelectPrimitive.Value;
 
 export const SelectTrigger = forwardRef<
   ElementRef<typeof SelectPrimitive.Trigger>,
-  ComponentPropsWithoutRef<typeof SelectPrimitive.Trigger>
->(({ className, children, ...props }, ref) => (
+  ComponentPropsWithoutRef<typeof SelectPrimitive.Trigger> & {
+    centered?: boolean;
+  }
+>(({ className, children, centered = false, ...props }, ref) => (
   <SelectPrimitive.Trigger
     ref={ref}
     className={cn(
-      'relative flex min-h-[44px] w-full items-center justify-between gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-4 text-[13px] font-medium text-[var(--text-primary)] placeholder:text-[var(--text-muted)] transition-colors hover:border-[var(--border-strong)] focus:outline-none focus-visible:border-[var(--border-strong)] focus-visible:ring-2 focus-visible:ring-[var(--ring)]/35 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer [&>span]:truncate',
+      'relative flex min-h-[44px] w-full items-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-[13px] font-medium text-[var(--text-primary)] placeholder:text-[var(--text-muted)] transition-colors hover:border-[var(--border-strong)] focus:outline-none focus-visible:border-[var(--border-strong)] focus-visible:ring-2 focus-visible:ring-[var(--ring)]/35 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer [&>span]:truncate [&>span]:min-w-0',
+      centered
+        ? 'justify-center px-7 [&>span]:w-full [&>span]:text-center'
+        : 'justify-between gap-2 px-4 [&>span]:flex-1 [&>span]:text-left',
       'after:content-[""] after:absolute after:inset-x-0 after:top-1/2 after:-translate-y-1/2 after:min-h-[44px] after:rounded-full',
       className,
     )}
@@ -27,7 +32,13 @@ export const SelectTrigger = forwardRef<
   >
     {children}
     <SelectPrimitive.Icon asChild>
-      <ChevronDown className="h-4 w-4 shrink-0 text-[var(--text-muted)]" strokeWidth={1.75} />
+      <ChevronDown
+        className={cn(
+          'h-4 w-4 shrink-0 text-[var(--text-muted)] pointer-events-none',
+          centered && 'absolute right-3 top-1/2 -translate-y-1/2',
+        )}
+        strokeWidth={1.75}
+      />
     </SelectPrimitive.Icon>
   </SelectPrimitive.Trigger>
 ));

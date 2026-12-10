@@ -21,7 +21,7 @@ import { StatsView } from '@/components/StatsView';
 import { TaskFormModal } from '@/components/TaskFormModal';
 import { TimerDrawer, formatClock, getTimerElapsedMs, getTimerElapsedSeconds } from '@/components/TimerDrawer';
 import { TimerQuickModal } from '@/components/TimerQuickModal';
-import { AppSheet, AppSidebar, BottomNav } from '@/components/app';
+import { AppSheet, AppSidebar, BottomNav, HelpBubbleProvider } from '@/components/app';
 import { Button, Textarea } from '@/components/ui';
 import {
   buildMeasureByDate,
@@ -35,6 +35,8 @@ import {
   getQuitElapsedMs,
   hasFractionalMinutes,
   isHoursUnit,
+  normalizeHabitGoalType,
+  normalizeHabitRecord,
   type SkipMode,
 } from '@/lib/date';
 import {
@@ -64,7 +66,7 @@ import {
   importBackupJsonText,
   syncWithServer,
 } from '@/lib/sync';
-import { cn, createId, findDuplicateHabit } from '@/lib/utils';
+import { cn, createId, findDuplicateHabit, getActiveHabits } from '@/lib/utils';
 import type {
   ActiveTimerState,
   AppSettings,
@@ -155,7 +157,7 @@ export function App() {
       loadSettings(),
       getLastSyncedAt(),
     ]);
-    setHabits(allHabits);
+    setHabits(allHabits.map(normalizeHabitRecord));
     setEntries(allEntries);
     setSettings(loadedSettings);
     setSyncStatus((prev) => ({ ...prev, lastSyncedAt }));
@@ -214,7 +216,7 @@ export function App() {
         ]);
         if (cancelled) return;
         loadedSettings = nextSettings;
-        setHabits(allHabits);
+        setHabits(allHabits.map(normalizeHabitRecord));
         setEntries(allEntries);
         setSettings(nextSettings);
         const effToday = getEffectiveDateKey(new Date(), nextSettings.dayRolloverHour);
@@ -259,7 +261,7 @@ export function App() {
 
   // 1-second live tick for quit counters & active timers.
   useEffect(() => {
-    const hasQuit = habits.some((h) => !h.deletedAt && !h.archived && h.type === 'quit');
+    const hasQuit = getActiveHabits(habits, 'habits').some((h) => h.type === 'quit');
     if (!hasQuit && !activeTimer?.startedAtMs) return;
     const id = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(id);
@@ -270,7 +272,7 @@ export function App() {
   useEffect(() => {
     if (!ready) return;
     const dueHabits = habits.filter((h) => {
-      if (h.deletedAt || h.type !== 'quit') return false;
+      if (h.deletedAt || h.archived || h.type !== 'quit') return false;
       if (!h.quitPausedAt || !h.quitScheduledResumeAt) return false;
       const resumeMs = new Date(h.quitScheduledResumeAt).getTime();
       return Number.isFinite(resumeMs) && nowMs >= resumeMs && !finalizingResumeIdsRef.current.has(h.id);
@@ -519,7 +521,7 @@ export function App() {
         weeklyDays: values.weeklyDays,
         dayScheduleMode: values.dayScheduleMode ?? 'everyDay',
         daysPerWeek: values.daysPerWeek,
-        goalType: values.goalType ?? 'positive',
+        goalType: normalizeHabitGoalType(values.goalType),
         goalPeriod: values.goalPeriod ?? 'day',
         customPeriodDays: values.customPeriodDays,
         description: values.description ?? '',
@@ -612,6 +614,13 @@ export function App() {
     await reloadFromDb();
   };
 
+  const handleArchiveHabit = async (habit: Habit) => {
+    const nowIso = new Date().toISOString();
+    await db.habits.put({ ...habit, archived: true, updatedAt: nowIso });
+    await reloadFromDb();
+    showToast(t('toastArchived', { name: habit.name }));
+  };
+
   const handleDeleteHabit = async (habit: Habit) => {
     const nowIso = new Date().toISOString();
     await db.habits.put({ ...habit, deletedAt: nowIso, updatedAt: nowIso });
@@ -619,11 +628,20 @@ export function App() {
     showToast(t('toastDeleted', { name: habit.name }));
   };
 
-  const handleRestoreHabit = async (habit: Habit) => {
+  const handleRestoreHabit = async (habit: Habit): Promise<boolean> => {
+    const activeConflict = findDuplicateHabit(
+      getActiveHabits(habits).filter((h) => h.id !== habit.id),
+      habit.name,
+    );
+    if (activeConflict) {
+      showToast(t('restoreDuplicateBlockedToast', { name: activeConflict.name }));
+      return false;
+    }
     const nowIso = new Date().toISOString();
     await db.habits.put({ ...habit, archived: false, updatedAt: nowIso });
     await reloadFromDb();
     showToast(t('toastRestoredHabit', { name: habit.name }));
+    return true;
   };
 
   const addProgressEntry = async (
@@ -1336,7 +1354,8 @@ export function App() {
 
   return (
     <I18nContext.Provider value={{ lang: settings.language, t }}>
-      {!ready ? (
+      <HelpBubbleProvider>
+        {!ready ? (
         <div className="min-h-screen flex items-center justify-center bg-[var(--bg-app)] text-[var(--text-muted)] text-xs">
           {t('loadingOffline')}
         </div>
@@ -1350,6 +1369,7 @@ export function App() {
             open={sidebarOpen}
             activeTab={activeTab}
             syncStatus={syncStatus}
+            integrationStates={settings.integrationStates}
             onClose={() => setSidebarOpen(false)}
             onOpenStats={() => setStatsOpen(true)}
             onOpenArchived={() => setArchivedOpen(true)}
@@ -1471,7 +1491,7 @@ export function App() {
                       setEditingTask(null);
                       setTaskFormOpen(true);
                     }}
-                    className="w-full min-h-[40px] h-10 px-3 rounded-xl flex items-center gap-2 text-sm font-medium whitespace-nowrap text-foreground hover:bg-foreground/10 active:bg-foreground/15 transition-colors cursor-pointer"
+                    className="menu-stagger-item w-full min-h-[40px] h-10 px-3 rounded-xl flex items-center gap-2 text-sm font-medium whitespace-nowrap text-foreground hover:bg-foreground/10 active:bg-foreground/15 transition-colors cursor-pointer"
                   >
                     <ListChecks className="w-4 h-4 shrink-0 text-muted-foreground" strokeWidth={1.75} />
                     <span>{t('speedDialTask')}</span>
@@ -1483,7 +1503,7 @@ export function App() {
                       setNavCreateMenuOpen(false);
                       setNewHabitOpen(true);
                     }}
-                    className="w-full min-h-[40px] h-10 px-3 rounded-xl flex items-center gap-2 text-sm font-medium whitespace-nowrap text-foreground hover:bg-foreground/10 active:bg-foreground/15 transition-colors cursor-pointer"
+                    className="menu-stagger-item w-full min-h-[40px] h-10 px-3 rounded-xl flex items-center gap-2 text-sm font-medium whitespace-nowrap text-foreground hover:bg-foreground/10 active:bg-foreground/15 transition-colors cursor-pointer"
                   >
                     <Repeat className="w-4 h-4 shrink-0 text-muted-foreground" strokeWidth={1.75} />
                     <span>{t('speedDialHabit')}</span>
@@ -1497,14 +1517,21 @@ export function App() {
           <ArchivedHabitsSheet
             open={archivedOpen}
             habits={habits}
+            entries={entries}
+            todayKey={todayKey}
+            nowMs={nowMs}
+            dayRolloverHour={settings.dayRolloverHour}
             onClose={() => setArchivedOpen(false)}
             onRestoreHabit={handleRestoreHabit}
+            onDeleteHabit={handleDeleteHabit}
           />
           <StatsView
             open={statsOpen}
             habits={habits}
             entries={entries}
             todayKey={todayKey}
+            dayRolloverHour={settings.dayRolloverHour}
+            nowMs={nowMs}
             onClose={() => setStatsOpen(false)}
             onSelectHabit={(h) => {
               setStatsOpen(false);
@@ -1551,6 +1578,7 @@ export function App() {
               setEditingHabit(h);
               setFormOpen(true);
             }}
+            onArchiveHabit={handleArchiveHabit}
             onDeleteHabit={handleDeleteHabit}
             onAdjustDayProgress={handleAdjustDayProgress}
             onSetDayTotal={handleSetDayTotal}
@@ -1578,7 +1606,7 @@ export function App() {
             customLists={settings.customLists || []}
             onClose={() => setNewHabitOpen(false)}
             onCreateCustomList={handleCreateCustomList}
-            onOpenExistingHabit={handleOpenExistingHabit}
+            onRestoreHabit={handleRestoreHabit}
             onSave={async (values) => {
               const saved = await handleSaveHabit(values);
               if (!saved) return false;
@@ -1600,8 +1628,8 @@ export function App() {
               setEditingHabit(null);
               setFormInitial(null);
               if (returnToDetailId) {
-                const stillExists = habits.some(
-                  (h) => !h.deletedAt && h.id === returnToDetailId,
+                const stillExists = getActiveHabits(habits).some(
+                  (h) => h.id === returnToDetailId,
                 );
                 if (stillExists) {
                   setDetailHabitId(returnToDetailId);
@@ -1610,6 +1638,11 @@ export function App() {
               }
             }}
             onOpenExistingHabit={handleOpenExistingHabit}
+            onRestoreHabit={handleRestoreHabit}
+            onArchiveHabit={async (h) => {
+              setReturnToDetailId(null);
+              await handleArchiveHabit(h);
+            }}
             onSave={handleSaveHabit}
             onDelete={async (h) => {
               setReturnToDetailId(null);
@@ -1806,7 +1839,7 @@ export function App() {
           {toast ? (
             <div
               className={cn(
-                'fixed left-1/2 -translate-x-1/2 z-50 rounded-full border border-[var(--border-subtle)] bg-[var(--pill-bg)] text-[var(--pill-fg)] px-4 py-2 text-xs font-semibold shadow-xl whitespace-nowrap transition-[top] duration-200',
+                'fixed left-1/2 -translate-x-1/2 z-[90] rounded-full border border-[var(--border-subtle)] bg-[var(--pill-bg)] text-[var(--pill-fg)] px-4 py-2 text-xs font-semibold shadow-xl whitespace-nowrap transition-[top] duration-200',
                 showLiveTimerBanner ? 'top-14' : 'top-4',
               )}
             >
@@ -1815,6 +1848,7 @@ export function App() {
           ) : null}
         </div>
       )}
+      </HelpBubbleProvider>
     </I18nContext.Provider>
   );
 }

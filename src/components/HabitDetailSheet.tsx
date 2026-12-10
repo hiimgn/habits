@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
+  Archive,
   Ban,
   ChevronLeft,
   ChevronRight,
@@ -14,6 +15,7 @@ import {
   Pencil,
   Play,
   Plus,
+  RotateCcw,
   RotateCw,
   Scale,
   Send,
@@ -24,11 +26,11 @@ import {
   X,
 } from 'lucide-react';
 import { DateTimeWheelPicker } from '@/components/DateTimeWheelPicker';
+import { HabitStatsPanel } from '@/components/stats';
 import {
   AppSheet,
   ChipBadge,
   EmptyState,
-  HelpBubble,
   IconButton,
   QuitOrbitBorder,
   RadioCard,
@@ -53,7 +55,6 @@ import {
   formatFullDate,
   formatFullMonthYear,
   formatHoursVerbose,
-  formatMonthYear,
   formatQuitDetailDuration,
   formatQuitSinceTimestamp,
   formatWeekRange,
@@ -62,7 +63,6 @@ import {
   getHabitStepAmount,
   getHabitStreakRuns,
   getLatestMeasureOnOrBefore,
-  getMondayKey,
   getMondayWeekDays,
   getMonthCalendarGrid,
   getQuitDayIntensity,
@@ -82,20 +82,11 @@ import {
 import { useBackStack } from '@/lib/backStack';
 import { displayHabitUnit, useI18n, type Lang } from '@/lib/i18n';
 import { getMoodLabel } from '@/lib/mood';
+import type { StatsPeriod } from '@/lib/stats';
 import { cn } from '@/lib/utils';
 import type { Habit, HabitEntry } from '@/types/habit';
 
 type DetailTab = 'track' | 'stats' | 'activity';
-type StatsPeriod = 'all' | 'year' | 'month' | 'week' | 'day';
-type AvgGranularity = 'month' | 'week' | 'day' | 'hour';
-
-const AVG_CYCLE_BY_PERIOD: Record<StatsPeriod, AvgGranularity[]> = {
-  month: ['week', 'day', 'hour'],
-  week: ['day', 'hour'],
-  year: ['month', 'week', 'day', 'hour'],
-  all: ['day', 'week', 'month', 'hour'],
-  day: ['hour'],
-};
 
 interface HabitDetailSheetProps {
   habit: Habit | null;
@@ -104,39 +95,27 @@ interface HabitDetailSheetProps {
   todayKey: string;
   nowMs: number;
   dayRolloverHour: number;
+  readOnly?: boolean;
   onClose: () => void;
-  onEditHabit: (habit: Habit) => void;
+  onEditHabit?: (habit: Habit) => void;
+  onArchiveHabit?: (habit: Habit) => void;
+  onRestoreHabit?: (habit: Habit) => Promise<boolean> | boolean | void;
   onDeleteHabit: (habit: Habit) => void;
-  onAdjustDayProgress: (habit: Habit, dateKey: string, delta: number) => void;
-  onSetDayTotal: (habit: Habit, dateKey: string, newTotal: number, note?: string) => void;
-  onUpdateEntry: (entryId: string, value: number, note: string) => void;
-  onDeleteEntry: (entryId: string) => void;
-  onAddNote: (habit: Habit, dateKey: string, note: string) => void;
-  onSkipDay: (habit: Habit, dateKey: string, mode: SkipMode, note: string) => void;
-  onOpenTimer: (habit: Habit) => void;
-  onQuitResetAt: (habit: Habit, atIso: string, note: string) => void;
-  onQuitPauseAt: (habit: Habit, atIso: string, note: string) => void;
-  onQuitResumeAt: (habit: Habit, atIso: string, note: string) => void;
-  onCancelScheduledQuitResume: (habit: Habit) => void;
-  onUpdateQuitStart: (habit: Habit, newIso: string, afterPolicy: 'delete' | 'keep') => void;
-  onDeleteQuitStart: (habit: Habit) => void;
-  onOpenMeasureModal: (habit: Habit, dateKey: string) => void;
+  onAdjustDayProgress?: (habit: Habit, dateKey: string, delta: number) => void;
+  onSetDayTotal?: (habit: Habit, dateKey: string, newTotal: number, note?: string) => void;
+  onUpdateEntry?: (entryId: string, value: number, note: string) => void;
+  onDeleteEntry?: (entryId: string) => void;
+  onAddNote?: (habit: Habit, dateKey: string, note: string) => void;
+  onSkipDay?: (habit: Habit, dateKey: string, mode: SkipMode, note: string) => void;
+  onOpenTimer?: (habit: Habit) => void;
+  onQuitResetAt?: (habit: Habit, atIso: string, note: string) => void;
+  onQuitPauseAt?: (habit: Habit, atIso: string, note: string) => void;
+  onQuitResumeAt?: (habit: Habit, atIso: string, note: string) => void;
+  onCancelScheduledQuitResume?: (habit: Habit) => void;
+  onUpdateQuitStart?: (habit: Habit, newIso: string, afterPolicy: 'delete' | 'keep') => void;
+  onDeleteQuitStart?: (habit: Habit) => void;
+  onOpenMeasureModal?: (habit: Habit, dateKey: string) => void;
 }
-
-const EN_SHORT_MONTHS = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-] as const;
 
 const EN_FULL_MONTHS = [
   'January',
@@ -153,26 +132,6 @@ const EN_FULL_MONTHS = [
   'December',
 ] as const;
 
-const VI_FULL_WEEKDAYS = [
-  'Chủ Nhật',
-  'Thứ Hai',
-  'Thứ Ba',
-  'Thứ Tư',
-  'Thứ Năm',
-  'Thứ Sáu',
-  'Thứ Bảy',
-] as const;
-
-const EN_FULL_WEEKDAYS = [
-  'Sunday',
-  'Monday',
-  'Tuesday',
-  'Wednesday',
-  'Thursday',
-  'Friday',
-  'Saturday',
-] as const;
-
 function formatEntryDateTime(entry: HabitEntry): string {
   const [y, m, d] = entry.dateKey.split('-');
   const datePart = y && m && d ? `${d}/${m}/${y}` : entry.dateKey;
@@ -182,17 +141,6 @@ function formatEntryDateTime(entry: HabitEntry): string {
   const hh = String(dt.getHours()).padStart(2, '0');
   const mm = String(dt.getMinutes()).padStart(2, '0');
   return `${datePart} ${hh}:${mm}`;
-}
-
-function formatStatNum(val: number): string {
-  if (!Number.isFinite(val) || val === 0) return '0';
-  if (Math.abs(val - Math.round(val)) < 0.0005) {
-    return String(Math.round(val));
-  }
-  if (Math.abs(val) < 0.01) {
-    return val.toFixed(3).replace(/\.?0+$/, '');
-  }
-  return val.toFixed(2).replace(/\.?0+$/, '');
 }
 
 function formatModalDate(dateKey: string, lang: Lang): string {
@@ -211,8 +159,11 @@ export function HabitDetailSheet({
   todayKey,
   nowMs,
   dayRolloverHour,
+  readOnly = false,
   onClose,
   onEditHabit,
+  onArchiveHabit,
+  onRestoreHabit,
   onDeleteHabit,
   onAdjustDayProgress,
   onSetDayTotal,
@@ -235,6 +186,7 @@ export function HabitDetailSheet({
     lastHabitRef.current = propHabit;
   }
   const habit = propHabit ?? lastHabitRef.current;
+  const isReadOnly = Boolean(readOnly || habit?.archived);
 
   const safeInitialDate = initialDateKey <= todayKey ? initialDateKey : todayKey;
   const [activeTab, setActiveTab] = useState<DetailTab>('track');
@@ -243,14 +195,13 @@ export function HabitDetailSheet({
   const [viewMonth0, setViewMonth0] = useState(() => parseDateKey(safeInitialDate).getMonth());
 
   const [menuOpen, setMenuOpen] = useState(false);
-  const [confirmDeleteHabit, setConfirmDeleteHabit] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
 
   useBackStack({
     enabled: Boolean(propHabit) && menuOpen,
     kind: 'popover',
     onBack: () => {
       setMenuOpen(false);
-      setConfirmDeleteHabit(false);
     },
   });
 
@@ -300,8 +251,6 @@ export function HabitDetailSheet({
   // Stats tab state
   const [statsPeriod, setStatsPeriod] = useState<StatsPeriod>('month');
   const [statsAnchorKey, setStatsAnchorKey] = useState(safeInitialDate);
-  const [statsAvgUnit, setStatsAvgUnit] = useState<AvgGranularity>('week');
-  const [selectedBarIdx, setSelectedBarIdx] = useState<number | null>(null);
   const [allStreaksOpen, setAllStreaksOpen] = useState(false);
 
   // Calendar horizontal swipe carousel state
@@ -361,11 +310,9 @@ export function HabitDetailSheet({
     setViewMonth0(dt.getMonth());
     setStatsPeriod('month');
     setStatsAnchorKey(clamped);
-    setStatsAvgUnit('week');
-    setSelectedBarIdx(null);
     setAllStreaksOpen(false);
     setMenuOpen(false);
-    setConfirmDeleteHabit(false);
+    setConfirmDeleteOpen(false);
     setNoteOpen(false);
     setNoteInput('');
     setInputModalOpen(false);
@@ -411,611 +358,13 @@ export function HabitDetailSheet({
     [entries, habit],
   );
 
-  // Comprehensive analytics for Tab 2 (Stats)
-  const analytics = useMemo(() => {
-    if (!habit) return null;
-    const isMeasureType = habit.type === 'mood' || habit.type === 'weight';
-    const isQuitType = habit.type === 'quit';
-    const targetVal = habit.target > 0 ? habit.target : 1;
-    const createdKey = formatDateKey(new Date(habit.createdAt));
-
-    let earliestKey = createdKey <= todayKey ? createdKey : todayKey;
-    for (const k of totalsByDate.keys()) {
-      if (k < earliestKey) earliestKey = k;
-    }
-    for (const k of measureByDate.keys()) {
-      if (k < earliestKey) earliestKey = k;
-    }
-    if (isQuitType && habit.quitStartedAt) {
-      const qk = formatDateKey(new Date(habit.quitStartedAt));
-      if (qk < earliestKey) earliestKey = qk;
-    }
-    for (const e of habitEntries) {
-      if (e.dateKey < earliestKey) earliestKey = e.dateKey;
-    }
-
-    const getDayVal = (dk: string): number => {
-      if (dk > todayKey) return 0;
-      if (isQuitType) {
-        return getQuitDayIntensity(habit, dk, todayKey, resetDates, habitEntries) === 4 ? 1 : 0;
-      }
-      if (isMeasureType) {
-        return measureByDate.get(dk) ?? 0;
-      }
-      return totalsByDate.get(dk) || 0;
-    };
-
-    const anchorDt = parseDateKey(statsAnchorKey);
-    const anchorYear = anchorDt.getFullYear();
-    const anchorMonth0 = anchorDt.getMonth();
-
-    // 1. Period bar chart & period KPIs
-    type BarPoint = {
-      label: string;
-      tooltipLabel: string;
-      value: number;
-      tickText?: string;
-    };
-    const bars: BarPoint[] = [];
-    let periodLabel = '';
-    let periodTotal = 0;
-    let periodAvg = 0;
-    let periodTotalLabel = t('statsTotalMonth');
-    let periodAvgLabel = t('statsAvgMonth');
-    let periodAvgSub = '';
-    let periodTotalSub = displayHabitUnit(habit.unit, habit.unitPlural, 2, lang);
-
-    if (isQuitType) {
-      periodTotalSub = t('daysUnit');
-    } else if (habit.type === 'weight') {
-      periodTotalSub = t('statsPeriodDay').toLowerCase();
-    } else if (habit.type === 'mood') {
-      periodTotalSub = lang === 'vi' ? 'lần ghi' : 'logs';
-    }
-
-    const todayDt = parseDateKey(todayKey);
-    const todayYr = todayDt.getFullYear();
-    const todayMo0 = todayDt.getMonth();
-    const currentHourCount = new Date(nowMs).getHours() + 1;
-
-    const avgCycle = AVG_CYCLE_BY_PERIOD[statsPeriod];
-    const activeAvgUnit: AvgGranularity = avgCycle.includes(statsAvgUnit)
-      ? statsAvgUnit
-      : avgCycle[0];
-
-    let elapsedSpanMonths = 1;
-    let elapsedSpanDays = 1;
-    let elapsedSpanHours = 1;
-
-    if (statsPeriod === 'month') {
-      periodLabel = formatFullMonthYear(anchorYear, anchorMonth0, lang);
-      periodTotalLabel = t('statsTotalMonth');
-      periodAvgLabel = t('statsAvgMonth');
-      const daysInMo = new Date(anchorYear, anchorMonth0 + 1, 0).getDate();
-      const moPrefix = `${anchorYear}-${String(anchorMonth0 + 1).padStart(2, '0')}`;
-      let elapsedDays = 0;
-      let mCount = 0;
-      let mSum = 0;
-
-      for (let d = 1; d <= daysInMo; d += 1) {
-        const dk = `${moPrefix}-${String(d).padStart(2, '0')}`;
-        const val = getDayVal(dk);
-        if (dk <= todayKey) elapsedDays += 1;
-        if (isMeasureType) {
-          const mv = measureByDate.get(dk);
-          if (mv !== undefined) {
-            mCount += 1;
-            mSum += mv;
-          }
-        } else {
-          periodTotal += val;
-        }
-        bars.push({
-          label: String(d),
-          tooltipLabel: formatDateDMY(dk),
-          value: val,
-          tickText: d === 5 || d === 10 || d === 15 || d === 20 || d === 25 ? String(d) : undefined,
-        });
-      }
-      elapsedSpanDays = Math.max(1, elapsedDays);
-      elapsedSpanHours =
-        anchorYear === todayYr && anchorMonth0 === todayMo0
-          ? Math.max(1, Math.max(0, elapsedDays - 1) * 24 + currentHourCount)
-          : elapsedDays > 0
-            ? elapsedDays * 24
-            : 1;
-
-      if (isMeasureType) {
-        periodTotal = mCount;
-        periodAvg = mCount > 0 ? mSum / mCount : 0;
-        periodAvgSub = habit.type === 'weight' ? 'kg' : '/ 5';
-      }
-    } else if (statsPeriod === 'week') {
-      const weekDays = getMondayWeekDays(statsAnchorKey, lang);
-      periodLabel = formatWeekRange(weekDays[0].dateKey, weekDays[6].dateKey, lang);
-      periodTotalLabel = t('statsTotalWeek');
-      periodAvgLabel = t('statsAvgWeek');
-      let elapsedDays = 0;
-      let mCount = 0;
-      let mSum = 0;
-
-      for (const wd of weekDays) {
-        const val = getDayVal(wd.dateKey);
-        if (wd.dateKey <= todayKey) elapsedDays += 1;
-        if (isMeasureType) {
-          const mv = measureByDate.get(wd.dateKey);
-          if (mv !== undefined) {
-            mCount += 1;
-            mSum += mv;
-          }
-        } else {
-          periodTotal += val;
-        }
-        bars.push({
-          label: wd.shortTop,
-          tooltipLabel: `${wd.shortTop} ${formatDateDMY(wd.dateKey)}`,
-          value: val,
-          tickText: wd.shortTop,
-        });
-      }
-      elapsedSpanDays = Math.max(1, elapsedDays);
-      const includesToday = weekDays.some((w) => w.dateKey === todayKey);
-      elapsedSpanHours = includesToday
-        ? Math.max(1, Math.max(0, elapsedDays - 1) * 24 + currentHourCount)
-        : elapsedDays > 0
-          ? elapsedDays * 24
-          : 1;
-
-      if (isMeasureType) {
-        periodTotal = mCount;
-        periodAvg = mCount > 0 ? mSum / mCount : 0;
-        periodAvgSub = habit.type === 'weight' ? 'kg' : '/ 5';
-      }
-    } else if (statsPeriod === 'year') {
-      periodLabel = String(anchorYear);
-      periodTotalLabel = t('statsTotalYear');
-      periodAvgLabel = t('statsAvgYear');
-      elapsedSpanMonths = anchorYear < todayYr ? 12 : anchorYear === todayYr ? todayMo0 + 1 : 1;
-
-      let elapsedDays = 0;
-      let mCount = 0;
-      let mSum = 0;
-      for (let m0 = 0; m0 < 12; m0 += 1) {
-        const daysInMo = new Date(anchorYear, m0 + 1, 0).getDate();
-        const moPrefix = `${anchorYear}-${String(m0 + 1).padStart(2, '0')}`;
-        let moSum = 0;
-        let moMeasureCount = 0;
-        for (let d = 1; d <= daysInMo; d += 1) {
-          const dk = `${moPrefix}-${String(d).padStart(2, '0')}`;
-          if (dk > todayKey) break;
-          elapsedDays += 1;
-          if (isMeasureType) {
-            const mv = measureByDate.get(dk);
-            if (mv !== undefined) {
-              moSum += mv;
-              moMeasureCount += 1;
-              mSum += mv;
-              mCount += 1;
-            }
-          } else {
-            moSum += getDayVal(dk);
-          }
-        }
-        if (!isMeasureType) periodTotal += moSum;
-        const barVal = isMeasureType
-          ? moMeasureCount > 0
-            ? moSum / moMeasureCount
-            : 0
-          : moSum;
-        const shortMo = lang === 'vi' ? `T${m0 + 1}` : EN_SHORT_MONTHS[m0];
-        bars.push({
-          label: shortMo,
-          tooltipLabel: formatMonthYear(anchorYear, m0, lang),
-          value: barVal,
-          tickText: lang === 'vi' ? `T${m0 + 1}` : String(m0 + 1),
-        });
-      }
-      elapsedSpanDays = Math.max(1, elapsedDays);
-      elapsedSpanHours =
-        anchorYear === todayYr
-          ? Math.max(1, Math.max(0, elapsedDays - 1) * 24 + currentHourCount)
-          : elapsedDays > 0
-            ? elapsedDays * 24
-            : 1;
-
-      if (isMeasureType) {
-        periodTotal = mCount;
-        periodAvg = mCount > 0 ? mSum / mCount : 0;
-        periodAvgSub = habit.type === 'weight' ? 'kg' : '/ 5';
-      }
-    } else if (statsPeriod === 'day') {
-      periodLabel = formatFullDate(statsAnchorKey, lang);
-      periodTotalLabel = t('statsTotalDay');
-      periodAvgLabel = t('statsAvgDay');
-      const hourSums = new Array<number>(24).fill(0);
-      const hourCounts = new Array<number>(24).fill(0);
-
-      for (const e of habitEntries) {
-        if (e.dateKey !== statsAnchorKey) continue;
-        if (!isMeasureType && e.kind !== 'progress') continue;
-        if (isMeasureType && e.kind !== 'measure') continue;
-        const dt = new Date(e.occurredAt);
-        const hr = Number.isNaN(dt.getTime()) ? 0 : dt.getHours();
-        hourSums[hr] += e.value;
-        hourCounts[hr] += 1;
-      }
-
-      elapsedSpanHours =
-        statsAnchorKey === todayKey
-          ? Math.max(1, currentHourCount)
-          : statsAnchorKey < todayKey
-            ? 24
-            : 1;
-
-      if (isQuitType) {
-        const clean = getDayVal(statsAnchorKey);
-        periodTotal = clean;
-        for (let h = 0; h < 24; h += 1) {
-          bars.push({
-            label: `${String(h).padStart(2, '0')}:00`,
-            tooltipLabel: `${String(h).padStart(2, '0')}:00 - ${String((h + 1) % 24).padStart(2, '0')}:00`,
-            value: clean,
-            tickText: h === 0 || h === 6 || h === 12 || h === 18 ? String(h) : undefined,
-          });
-        }
-      } else if (isMeasureType) {
-        let sum = 0;
-        let cnt = 0;
-        for (let h = 0; h < 24; h += 1) {
-          const val = hourCounts[h] > 0 ? hourSums[h] / hourCounts[h] : 0;
-          sum += hourSums[h];
-          cnt += hourCounts[h];
-          bars.push({
-            label: `${String(h).padStart(2, '0')}:00`,
-            tooltipLabel: `${String(h).padStart(2, '0')}:00`,
-            value: val,
-            tickText: h === 0 || h === 6 || h === 12 || h === 18 ? String(h) : undefined,
-          });
-        }
-        periodTotal = cnt;
-        periodAvg = cnt > 0 ? sum / cnt : 0;
-        periodAvgSub = habit.type === 'weight' ? 'kg' : '/ 5';
-      } else {
-        for (let h = 0; h < 24; h += 1) {
-          periodTotal += hourSums[h];
-          bars.push({
-            label: `${String(h).padStart(2, '0')}:00`,
-            tooltipLabel: `${String(h).padStart(2, '0')}:00 - ${String((h + 1) % 24).padStart(2, '0')}:00`,
-            value: hourSums[h],
-            tickText: h === 0 || h === 6 || h === 12 || h === 18 ? String(h) : undefined,
-          });
-        }
-      }
-    } else {
-      // 'all'
-      periodLabel = t('statsAllTimeLabel');
-      periodTotalLabel = t('statsTotalAll');
-      periodAvgLabel = t('statsAvgAll');
-
-      const eDt = parseDateKey(earliestKey);
-      const monthBuckets: Array<{ year: number; month0: number }> = [];
-      let curY = eDt.getFullYear();
-      let curM0 = eDt.getMonth();
-      while (curY < todayYr || (curY === todayYr && curM0 <= todayMo0)) {
-        monthBuckets.push({ year: curY, month0: curM0 });
-        curM0 += 1;
-        if (curM0 >= 12) {
-          curM0 = 0;
-          curY += 1;
-        }
-        if (monthBuckets.length > 60) break;
-      }
-
-      let mCount = 0;
-      let mSum = 0;
-      monthBuckets.forEach((b, idx) => {
-        const daysInMo = new Date(b.year, b.month0 + 1, 0).getDate();
-        const moPrefix = `${b.year}-${String(b.month0 + 1).padStart(2, '0')}`;
-        let moSum = 0;
-        let moMeasureCount = 0;
-        for (let d = 1; d <= daysInMo; d += 1) {
-          const dk = `${moPrefix}-${String(d).padStart(2, '0')}`;
-          if (dk > todayKey) break;
-          if (isMeasureType) {
-            const mv = measureByDate.get(dk);
-            if (mv !== undefined) {
-              moSum += mv;
-              moMeasureCount += 1;
-              mSum += mv;
-              mCount += 1;
-            }
-          } else {
-            moSum += getDayVal(dk);
-          }
-        }
-        if (!isMeasureType) periodTotal += moSum;
-        const barVal = isMeasureType
-          ? moMeasureCount > 0
-            ? moSum / moMeasureCount
-            : 0
-          : moSum;
-        const showTick =
-          monthBuckets.length <= 8 ||
-          idx === 0 ||
-          idx === monthBuckets.length - 1 ||
-          idx === Math.floor(monthBuckets.length / 2);
-        bars.push({
-          label: formatMonthYear(b.year, b.month0, lang),
-          tooltipLabel: formatMonthYear(b.year, b.month0, lang),
-          value: barVal,
-          tickText: showTick
-            ? `${b.month0 + 1}/${String(b.year).slice(-2)}`
-            : undefined,
-        });
-      });
-
-      const spanDays = Math.max(
-        1,
-        Math.round((todayDt.getTime() - eDt.getTime()) / 86400000) + 1,
-      );
-      elapsedSpanMonths = Math.max(1, monthBuckets.length);
-      elapsedSpanDays = spanDays;
-      elapsedSpanHours = Math.max(1, Math.max(0, spanDays - 1) * 24 + currentHourCount);
-
-      if (isMeasureType) {
-        periodTotal = mCount;
-        periodAvg = mCount > 0 ? mSum / mCount : 0;
-        periodAvgSub = habit.type === 'weight' ? 'kg' : '/ 5';
-      }
-    }
-
-    if (!isMeasureType) {
-      const avgUnitName = isQuitType
-        ? t('daysUnit')
-        : displayHabitUnit(habit.unit, habit.unitPlural, 2, lang);
-      if (activeAvgUnit === 'month') {
-        periodAvg = periodTotal / Math.max(1, elapsedSpanMonths);
-        periodAvgSub = t('statsUnitPerMonth', { unit: avgUnitName });
-      } else if (activeAvgUnit === 'week') {
-        const weeks = Math.max(1, Math.ceil(elapsedSpanDays / 7));
-        periodAvg = periodTotal / weeks;
-        periodAvgSub = t('statsUnitPerWeek', { unit: avgUnitName });
-      } else if (activeAvgUnit === 'day') {
-        periodAvg = periodTotal / Math.max(1, elapsedSpanDays);
-        periodAvgSub = t('statsUnitPerDay', { unit: avgUnitName });
-      } else {
-        periodAvg = periodTotal / Math.max(1, elapsedSpanHours);
-        periodAvgSub = t('statsUnitPerHour', { unit: avgUnitName });
-      }
-    }
-
-    const maxBarVal = Math.max(
-      statsPeriod === 'month' || statsPeriod === 'week'
-        ? isMeasureType
-          ? habit.type === 'mood'
-            ? 5
-            : 1
-          : isQuitType
-            ? 1
-            : targetVal
-        : 1,
-      ...bars.map((b) => b.value),
-    );
-
-    // 2. Streaks & Habit Records (Daily / Weekly / Monthly / Yearly)
-    const streakRuns = getHabitStreakRuns(habit, totalsByDate, todayKey, skipByDate, habitEntries, nowMs);
-    let longestRun = streakRuns[0] || null;
-    for (const r of streakRuns) {
-      if (!longestRun || r.length > longestRun.length || (r.length === longestRun.length && r.endKey > longestRun.endKey)) {
-        longestRun = r;
-      }
-    }
-
-    const weekSums = new Map<string, number>();
-    const monthSums = new Map<string, number>();
-    const yearSums = new Map<string, number>();
-    const weekdaySums = new Array<number>(7).fill(0);
-    const weekdayCounts = new Array<number>(7).fill(0);
-    const monthWeekSums = new Array<number>(5).fill(0);
-    const monthWeekSlots = new Array<Set<string>>(5)
-      .fill(null as unknown as Set<string>)
-      .map(() => new Set<string>());
-    const calMonthSums = new Array<number>(12).fill(0);
-    const calMonthYears = new Array<Set<string>>(12)
-      .fill(null as unknown as Set<string>)
-      .map(() => new Set<string>());
-
-    let bestDayKey = '';
-    let bestDayVal = 0;
-    let totalDaysSpanned = 0;
-
-    let scan = earliestKey;
-    for (let guard = 0; guard < 1850 && scan <= todayKey; guard += 1) {
-      totalDaysSpanned += 1;
-      const dt = parseDateKey(scan);
-      const val = isMeasureType
-        ? measureByDate.has(scan)
-          ? habit.type === 'weight'
-            ? measureByDate.get(scan)!
-            : measureByDate.get(scan)!
-          : 0
-        : getDayVal(scan);
-      const metricForRank = isMeasureType ? (measureByDate.has(scan) ? 1 : 0) : val;
-
-      if (val > 0 && (val > bestDayVal || (val === bestDayVal && scan > bestDayKey))) {
-        bestDayVal = val;
-        bestDayKey = scan;
-      }
-
-      const monKey = getMondayKey(scan);
-      weekSums.set(monKey, (weekSums.get(monKey) || 0) + metricForRank);
-
-      const ymKey = scan.slice(0, 7);
-      monthSums.set(ymKey, (monthSums.get(ymKey) || 0) + metricForRank);
-
-      const yrKey = scan.slice(0, 4);
-      yearSums.set(yrKey, (yearSums.get(yrKey) || 0) + metricForRank);
-
-      const jsDay = dt.getDay();
-      weekdaySums[jsDay] += metricForRank;
-      weekdayCounts[jsDay] += 1;
-
-      const dayOfMo = dt.getDate();
-      const wIdx = Math.min(4, Math.floor((dayOfMo - 1) / 7));
-      monthWeekSums[wIdx] += metricForRank;
-      monthWeekSlots[wIdx].add(ymKey);
-
-      const m0 = dt.getMonth();
-      calMonthSums[m0] += metricForRank;
-      calMonthYears[m0].add(yrKey);
-
-      scan = addDays(scan, 1);
-    }
-
-    let bestWeekMon = '';
-    let bestWeekVal = 0;
-    for (const [wk, v] of weekSums.entries()) {
-      if (v > 0 && (v > bestWeekVal || (v === bestWeekVal && wk > bestWeekMon))) {
-        bestWeekVal = v;
-        bestWeekMon = wk;
-      }
-    }
-
-    let bestMonthYm = '';
-    let bestMonthVal = 0;
-    for (const [ym, v] of monthSums.entries()) {
-      if (v > 0 && (v > bestMonthVal || (v === bestMonthVal && ym > bestMonthYm))) {
-        bestMonthVal = v;
-        bestMonthYm = ym;
-      }
-    }
-
-    let bestYearKey = '';
-    let bestYearVal = 0;
-    for (const [yr, v] of yearSums.entries()) {
-      if (v > 0 && (v > bestYearVal || (v === bestYearVal && yr > bestYearKey))) {
-        bestYearVal = v;
-        bestYearKey = yr;
-      }
-    }
-
-    // 3. Peak Activity Patterns
-    const hourSums = new Array<number>(24).fill(0);
-    let hasHourActivity = false;
-    for (const e of habitEntries) {
-      if (e.dateKey > todayKey) continue;
-      if (isMeasureType) {
-        if (e.kind !== 'measure') continue;
-        const dt = new Date(e.occurredAt);
-        const hr = Number.isNaN(dt.getTime()) ? 0 : dt.getHours();
-        hourSums[hr] += 1;
-        hasHourActivity = true;
-      } else if (!isQuitType) {
-        if (e.kind !== 'progress' || e.value <= 0) continue;
-        const dt = new Date(e.occurredAt);
-        const hr = Number.isNaN(dt.getTime()) ? 0 : dt.getHours();
-        hourSums[hr] += e.value;
-        hasHourActivity = true;
-      }
-    }
-
-    let bestHour = -1;
-    let bestHourSum = 0;
-    if (hasHourActivity) {
-      for (let h = 0; h < 24; h += 1) {
-        if (hourSums[h] > bestHourSum) {
-          bestHourSum = hourSums[h];
-          bestHour = h;
-        }
-      }
-    }
-    const bestHourAvg = bestHour >= 0 ? bestHourSum / Math.max(1, totalDaysSpanned) : 0;
-
-    let bestWeekday = -1;
-    let bestWeekdayAvg = 0;
-    for (const d of [1, 2, 3, 4, 5, 6, 0]) {
-      const cnt = weekdayCounts[d];
-      if (cnt > 0 && weekdaySums[d] > 0) {
-        const avg = weekdaySums[d] / cnt;
-        if (avg > bestWeekdayAvg) {
-          bestWeekdayAvg = avg;
-          bestWeekday = d;
-        }
-      }
-    }
-
-    let bestMonthWeekIdx = -1;
-    let bestMonthWeekAvg = 0;
-    for (let i = 0; i < 5; i += 1) {
-      const occ = monthWeekSlots[i].size;
-      if (occ > 0 && monthWeekSums[i] > 0) {
-        const avg = monthWeekSums[i] / occ;
-        if (avg > bestMonthWeekAvg) {
-          bestMonthWeekAvg = avg;
-          bestMonthWeekIdx = i;
-        }
-      }
-    }
-
-    let bestCalMonth0 = -1;
-    let bestCalMonthAvg = 0;
-    for (let m0 = 0; m0 < 12; m0 += 1) {
-      const occ = calMonthYears[m0].size;
-      if (occ > 0 && calMonthSums[m0] > 0) {
-        const avg = calMonthSums[m0] / occ;
-        if (avg > bestCalMonthAvg) {
-          bestCalMonthAvg = avg;
-          bestCalMonth0 = m0;
-        }
-      }
-    }
-
-    return {
-      bars,
-      maxBarVal,
-      periodLabel,
-      periodTotal,
-      periodAvg,
-      periodTotalLabel,
-      periodAvgLabel,
-      periodTotalSub,
-      periodAvgSub,
-      avgCycle,
-      activeAvgUnit,
-      streakRuns,
-      longestRun,
-      bestDayKey,
-      bestDayVal,
-      bestWeekMon,
-      bestWeekVal,
-      bestMonthYm,
-      bestMonthVal,
-      bestYearKey,
-      bestYearVal,
-      bestHour,
-      bestHourAvg,
-      bestWeekday,
-      bestWeekdayAvg,
-      bestMonthWeekIdx,
-      bestMonthWeekAvg,
-      bestCalMonth0,
-      bestCalMonthAvg,
-    };
-  }, [
-    habit,
-    habitEntries,
-    lang,
-    measureByDate,
-    nowMs,
-    resetDates,
-    skipByDate,
-    statsAnchorKey,
-    statsAvgUnit,
-    statsPeriod,
-    t,
-    todayKey,
-    totalsByDate,
-  ]);
+  const streakRuns = useMemo(
+    () =>
+      habit
+        ? getHabitStreakRuns(habit, totalsByDate, todayKey, skipByDate, habitEntries, nowMs)
+        : [],
+    [habit, totalsByDate, todayKey, skipByDate, habitEntries, nowMs],
+  );
 
   const quitOrbitPhaseSec = useMemo(() => {
     if (!habit || habit.type !== 'quit' || !habit.quitStartedAt) return 0;
@@ -1038,14 +387,6 @@ export function HabitDetailSheet({
   const goalType = habit.goalType || 'positive';
   const goalPeriod = habit.goalPeriod || 'day';
   const unit = displayHabitUnit(habit.unit, habit.unitPlural, habit.target, lang);
-  const recordUnit =
-    habit.type === 'quit'
-      ? t('daysUnit')
-      : habit.type === 'mood' || habit.type === 'weight'
-        ? lang === 'vi'
-          ? 'lần'
-          : 'logs'
-        : unit;
   const target =
     goalType === 'negative'
       ? Math.max(0, habit.target)
@@ -1083,11 +424,7 @@ export function HabitDetailSheet({
       : 0
     : habit.type === 'quit'
       ? 0
-      : goalType === 'none'
-        ? periodValue > 0
-          ? 1
-          : 0
-        : Math.min(1, Math.max(0, periodValue / Math.max(1e-6, target)));
+      : Math.min(1, Math.max(0, periodValue / Math.max(1e-6, target)));
   const progressPercent = Math.round(progressRatio * 1000) / 10;
 
   const periodSuffix =
@@ -1189,23 +526,6 @@ export function HabitDetailSheet({
     setViewMonth0(dt.getMonth());
   };
 
-  const shiftStatsAnchor = (delta: number) => {
-    setSelectedBarIdx(null);
-    const dt = parseDateKey(statsAnchorKey);
-    if (statsPeriod === 'year') {
-      dt.setFullYear(dt.getFullYear() + delta);
-      setStatsAnchorKey(formatDateKey(dt));
-    } else if (statsPeriod === 'month') {
-      dt.setDate(1);
-      dt.setMonth(dt.getMonth() + delta);
-      setStatsAnchorKey(formatDateKey(dt));
-    } else if (statsPeriod === 'week') {
-      setStatsAnchorKey(addDays(statsAnchorKey, delta * 7));
-    } else if (statsPeriod === 'day') {
-      setStatsAnchorKey(addDays(statsAnchorKey, delta));
-    }
-  };
-
   const handleSelectCalendarDate = (dateKey: string, inMonth: boolean) => {
     if (dateKey > todayKey && habit.type !== 'quit') return;
     setSelectedDateKey(dateKey);
@@ -1218,7 +538,7 @@ export function HabitDetailSheet({
 
   const openInputModal = () => {
     if (isMeasure) {
-      onOpenMeasureModal(habit, selectedDateKey);
+      onOpenMeasureModal?.(habit, selectedDateKey);
       return;
     }
     setInputMode('set');
@@ -1356,9 +676,9 @@ export function HabitDetailSheet({
       parsed = Math.max(0, Math.round(Number(inputAmount) || 0));
     }
     if (inputMode === 'set') {
-      onSetDayTotal(habit, selectedDateKey, parsed, inputNote.trim());
+      onSetDayTotal?.(habit, selectedDateKey, parsed, inputNote.trim());
     } else if (parsed > 0) {
-      onAdjustDayProgress(habit, selectedDateKey, parsed);
+      onAdjustDayProgress?.(habit, selectedDateKey, parsed);
     }
     setInputModalOpen(false);
   };
@@ -1387,9 +707,9 @@ export function HabitDetailSheet({
     }
 
     if (editingEntry.kind === 'progress' && nextVal <= 0) {
-      onDeleteEntry(editingEntry.id);
+      onDeleteEntry?.(editingEntry.id);
     } else {
-      onUpdateEntry(editingEntry.id, nextVal, editEntryNote.trim());
+      onUpdateEntry?.(editingEntry.id, nextVal, editEntryNote.trim());
     }
     setEditingEntry(null);
   };
@@ -1411,11 +731,11 @@ export function HabitDetailSheet({
     }
     const iso = dt.toISOString();
     if (quitActionMode === 'reset') {
-      onQuitResetAt(habit, iso, quitActionNote);
+      onQuitResetAt?.(habit, iso, quitActionNote);
     } else if (quitActionMode === 'pause') {
-      onQuitPauseAt(habit, iso, quitActionNote);
+      onQuitPauseAt?.(habit, iso, quitActionNote);
     } else {
-      onQuitResumeAt(habit, iso, quitActionNote);
+      onQuitResumeAt?.(habit, iso, quitActionNote);
     }
     setQuitActionModalOpen(false);
   };
@@ -1457,7 +777,7 @@ export function HabitDetailSheet({
       return;
     }
 
-    onUpdateQuitStart(habit, newIso, 'keep');
+    onUpdateQuitStart?.(habit, newIso, 'keep');
     setQuitEditModalOpen(false);
   };
 
@@ -1477,6 +797,14 @@ export function HabitDetailSheet({
             editEntryVal !== String(editingEntry.value))),
   );
 
+  const handleRestoreFromDetail = async () => {
+    if (!onRestoreHabit) return;
+    const ok = await onRestoreHabit(habit);
+    if (ok !== false) {
+      onClose();
+    }
+  };
+
   return (
     <AppSheet
       open={Boolean(propHabit)}
@@ -1484,15 +812,24 @@ export function HabitDetailSheet({
       size="form"
       maxWidthClass="max-w-4xl"
       title={habit.name}
-      subtitle={habit.description?.trim() || undefined}
+      subtitle={
+        isReadOnly ? (
+          <div className="flex items-center gap-2 flex-wrap">
+            <ChipBadge variant="muted" size="xs" className="text-[var(--text-secondary)]">
+              {t('archivedTitle')}
+            </ChipBadge>
+            {habit.description?.trim() ? (
+              <span className="text-[13px] text-[var(--text-secondary)] truncate">
+                {habit.description.trim()}
+              </span>
+            ) : null}
+          </div>
+        ) : (
+          habit.description?.trim() || undefined
+        )
+      }
       headerActions={
-        <Popover
-          open={menuOpen}
-          onOpenChange={(next) => {
-            setMenuOpen(next);
-            if (!next) setConfirmDeleteHabit(false);
-          }}
-        >
+        <Popover open={menuOpen} onOpenChange={setMenuOpen}>
           <PopoverTrigger asChild>
             <IconButton
               variant="ghost"
@@ -1513,64 +850,131 @@ export function HabitDetailSheet({
             role="menu"
             onOpenAutoFocus={(e) => e.preventDefault()}
             onCloseAutoFocus={(e) => e.preventDefault()}
-            className={cn(
-              'p-1 space-y-0.5 max-w-[calc(100vw-24px)]',
-              confirmDeleteHabit ? 'w-56' : 'w-fit min-w-[112px]',
-            )}
+            className="w-fit min-w-[112px] max-w-[calc(100vw-24px)] p-1 space-y-0.5"
           >
+            {isReadOnly ? (
+              onRestoreHabit ? (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    void handleRestoreFromDetail();
+                  }}
+                  className="w-full min-h-[40px] h-10 flex items-center gap-2 px-3 rounded-xl text-sm font-medium whitespace-nowrap text-foreground hover:bg-foreground/10 cursor-pointer transition-colors"
+                >
+                  <RotateCcw className="w-4 h-4 shrink-0 text-muted-foreground" strokeWidth={1.75} />
+                  <span>{t('archivedRestoreBtn')}</span>
+                </button>
+              ) : null
+            ) : (
+              <>
+                {onEditHabit ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onEditHabit(habit);
+                    }}
+                    className="w-full min-h-[40px] h-10 flex items-center gap-2 px-3 rounded-xl text-sm font-medium whitespace-nowrap text-foreground hover:bg-foreground/10 cursor-pointer transition-colors"
+                  >
+                    <Pencil className="w-4 h-4 shrink-0 text-muted-foreground" strokeWidth={1.75} />
+                    <span>{t('editShort')}</span>
+                  </button>
+                ) : null}
+                {onArchiveHabit ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onArchiveHabit(habit);
+                      onClose();
+                    }}
+                    className="w-full min-h-[40px] h-10 flex items-center gap-2 px-3 rounded-xl text-sm font-medium whitespace-nowrap text-foreground hover:bg-foreground/10 cursor-pointer transition-colors"
+                  >
+                    <Archive className="w-4 h-4 shrink-0 text-muted-foreground" strokeWidth={1.75} />
+                    <span>{t('archiveAction')}</span>
+                  </button>
+                ) : null}
+              </>
+            )}
             <button
               type="button"
               role="menuitem"
               onClick={() => {
                 setMenuOpen(false);
-                onEditHabit(habit);
+                setConfirmDeleteOpen(true);
               }}
-              className="w-full min-h-[40px] h-10 flex items-center gap-2 px-3 rounded-xl text-sm font-medium whitespace-nowrap text-foreground hover:bg-foreground/10 cursor-pointer transition-colors"
+              className="w-full min-h-[40px] h-10 flex items-center gap-2 px-3 rounded-xl text-sm font-medium whitespace-nowrap text-[var(--destructive)] hover:bg-[var(--destructive)]/10 cursor-pointer transition-colors"
             >
-              <Pencil className="w-4 h-4 shrink-0 text-muted-foreground" strokeWidth={1.75} />
-              <span>{t('editShort')}</span>
+              <Trash2 className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+              <span>{t('delete')}</span>
             </button>
-            {!confirmDeleteHabit ? (
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => setConfirmDeleteHabit(true)}
-                className="w-full min-h-[40px] h-10 flex items-center gap-2 px-3 rounded-xl text-sm font-medium whitespace-nowrap text-[var(--status-danger-text)] hover:bg-[var(--status-danger-bg)] cursor-pointer transition-colors"
-              >
-                <Trash2 className="w-4 h-4 shrink-0" strokeWidth={1.75} />
-                <span>{t('delete')}</span>
-              </button>
-            ) : (
-              <div className="p-2.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] space-y-2">
-                <div className="text-[11px] text-[var(--text-secondary)]">
-                  {t('detailDeleteConfirm', { name: habit.name })}
-                </div>
-                <div className="flex gap-1.5">
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    className="flex-1 h-8 text-[11px]"
-                    onClick={() => setConfirmDeleteHabit(false)}
-                  >
-                    {t('cancel')}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="destructive"
-                    className="flex-1 h-8 text-[11px]"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      onDeleteHabit(habit);
-                      onClose();
-                    }}
-                  >
-                    {t('delete')}
-                  </Button>
-                </div>
-              </div>
-            )}
           </PopoverContent>
         </Popover>
+      }
+      primaryAction={
+        isReadOnly && onRestoreHabit
+          ? {
+              label: t('restoreHabitBtn'),
+              onClick: () => {
+                void handleRestoreFromDetail();
+              },
+            }
+          : undefined
+      }
+      footer={
+        !isReadOnly && activeTab === 'track' && targetBased ? (
+          <div className="flex items-center justify-between gap-3 w-full max-w-sm mx-auto">
+            <IconButton
+              variant="surface-elevated"
+              size="lg"
+              disabled={currentValue <= 0}
+              onClick={() => {
+                const subtractAmt = Math.min(currentValue, step);
+                if (subtractAmt > 0) {
+                  onAdjustDayProgress?.(habit, selectedDateKey, -subtractAmt);
+                }
+              }}
+              aria-label={t('detailDecreaseAria', { step, unit })}
+            >
+              <Minus className="w-5 h-5" strokeWidth={1.75} />
+            </IconButton>
+
+            <button
+              type="button"
+              onClick={openInputModal}
+              className="flex-1 min-w-0 h-11 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] px-4 flex items-center justify-center text-sm font-semibold tabular-nums text-[var(--text-primary)] active:scale-[0.98] transition-all cursor-pointer truncate"
+            >
+              {(() => {
+                const displayVal = goalPeriod !== 'day' ? periodValue : currentValue;
+                const useHoursFormat =
+                  isHoursHabit &&
+                  (hasFractionalMinutes(habit.target) ||
+                    hasFractionalMinutes(displayVal) ||
+                    (habit.target > 0 && habit.target < 1));
+                const valLabel = useHoursFormat
+                  ? formatHoursVerbose(displayVal, lang)
+                  : `${displayVal} ${unit}`;
+                const targetLabel = useHoursFormat
+                  ? formatHoursVerbose(habit.target, lang)
+                  : `${habit.target}`;
+                return `${valLabel} / ${targetLabel}`;
+              })()}
+            </button>
+
+            <IconButton
+              variant="primary"
+              size="lg"
+              onClick={() => onAdjustDayProgress?.(habit, selectedDateKey, step)}
+              aria-label={t('detailIncreaseAria', { step, unit })}
+            >
+              <Plus className="w-5 h-5" strokeWidth={2.25} />
+            </IconButton>
+          </div>
+        ) : undefined
       }
     >
 
@@ -1852,12 +1256,7 @@ export function HabitDetailSheet({
                               mVal !== undefined ? (habit.type === 'mood' ? mVal / 5 : 1) : 0;
                           } else {
                             const dv = totalsByDate.get(cell.dateKey) || 0;
-                            cellRatio =
-                              goalType === 'none'
-                                ? dv > 0
-                                  ? 1
-                                  : 0
-                                : Math.min(1, dv / Math.max(1e-6, target));
+                            cellRatio = Math.min(1, dv / Math.max(1e-6, target));
                           }
                         }
                         const hasAnyProgress = cellRatio > 0;
@@ -1928,28 +1327,19 @@ export function HabitDetailSheet({
           <div className="lg:col-span-7 space-y-4">
             <div className="lg:rounded-2xl lg:border lg:border-[var(--border-subtle)] lg:bg-[var(--bg-surface)] lg:p-5 space-y-4">
 
-          {/* Center Hero Control: [ - ]   [ Square Progress Box ]   [ + ] */}
+          {/* Center Hero Progress Box (counter -/+ pinned at bottom footer) */}
           {targetBased ? (
-            <div className="flex items-center justify-center gap-4 sm:gap-6 py-2">
-              <IconButton
-                variant="surface-elevated"
-                size="lg"
-                disabled={currentValue <= 0}
-                onClick={() => {
-                  const subtractAmt = Math.min(currentValue, step);
-                  if (subtractAmt > 0) {
-                    onAdjustDayProgress(habit, selectedDateKey, -subtractAmt);
-                  }
-                }}
-                aria-label={t('detailDecreaseAria', { step, unit })}
-              >
-                <Minus className="w-5 h-5" strokeWidth={1.75} />
-              </IconButton>
-
+            <div className="flex items-center justify-center py-2">
               <button
                 type="button"
-                onClick={openInputModal}
-                className="relative w-40 h-40 rounded-[26px] bg-[var(--bg-surface)] flex flex-col items-center justify-center px-3 text-center cursor-pointer active:scale-[0.98] transition-transform overflow-hidden"
+                disabled={isReadOnly}
+                onClick={() => {
+                  if (!isReadOnly) openInputModal();
+                }}
+                className={cn(
+                  'relative w-40 h-40 rounded-[26px] bg-[var(--bg-surface)] flex flex-col items-center justify-center px-3 text-center overflow-hidden',
+                  !isReadOnly && 'cursor-pointer active:scale-[0.98] transition-transform',
+                )}
               >
                 <span
                   aria-hidden="true"
@@ -1991,13 +1381,11 @@ export function HabitDetailSheet({
                           : `${displayVal} ${unit}`}
                       </div>
                       <div className="relative z-10 text-xs text-[var(--text-secondary)] mt-1.5 tabular-nums">
-                        {goalType === 'none'
-                          ? t('goalNoTargetLabel')
-                          : goalType === 'negative'
-                            ? `${t('goalAtMost')}: ${targetLabelText}${periodSuffix}`
-                            : useHoursFormat
-                              ? `${t('detailTargetLine', { target: targetLabelText, unit: '' }).trim()}${periodSuffix}`
-                              : `${t('detailTargetLine', { target: habit.target, unit })}${periodSuffix}`}
+                        {goalType === 'negative'
+                          ? `${t('goalAtMost')}: ${targetLabelText}${periodSuffix}`
+                          : useHoursFormat
+                            ? `${t('detailTargetLine', { target: targetLabelText, unit: '' }).trim()}${periodSuffix}`
+                            : `${t('detailTargetLine', { target: habit.target, unit })}${periodSuffix}`}
                       </div>
                     </>
                   );
@@ -2010,15 +1398,6 @@ export function HabitDetailSheet({
                   </div>
                 ) : null}
               </button>
-
-              <IconButton
-                variant="primary"
-                size="lg"
-                onClick={() => onAdjustDayProgress(habit, selectedDateKey, step)}
-                aria-label={t('detailIncreaseAria', { step, unit })}
-              >
-                <Plus className="w-5 h-5" strokeWidth={2.25} />
-              </IconButton>
             </div>
           ) : habit.type === 'quit' ? (
             <div className="space-y-3 py-1">
@@ -2078,45 +1457,47 @@ export function HabitDetailSheet({
                 </div>
 
                 {/* Right: 3 Stacked Action Buttons */}
-                <div className="flex-1 min-w-0 max-w-[176px] flex flex-col gap-2.5 justify-start">
-                  <button
-                    type="button"
-                    onClick={() => openQuitActionModal('reset')}
-                    className="h-12 rounded-2xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] active:scale-[0.98] px-3.5 text-[13px] font-semibold text-[var(--text-primary)] flex items-center justify-center gap-2 transition-all cursor-pointer"
-                  >
-                    <RotateCw className="w-4 h-4 shrink-0 text-[var(--text-secondary)]" strokeWidth={1.75} />
-                    <span className="truncate">{t('quitResetBtn')}</span>
-                  </button>
+                {!isReadOnly ? (
+                  <div className="flex-1 min-w-0 max-w-[176px] flex flex-col gap-2.5 justify-start">
+                    <button
+                      type="button"
+                      onClick={() => openQuitActionModal('reset')}
+                      className="h-12 rounded-2xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] active:scale-[0.98] px-3.5 text-[13px] font-semibold text-[var(--text-primary)] flex items-center justify-center gap-2 transition-all cursor-pointer"
+                    >
+                      <RotateCw className="w-4 h-4 shrink-0 text-[var(--text-secondary)]" strokeWidth={1.75} />
+                      <span className="truncate">{t('quitResetBtn')}</span>
+                    </button>
 
-                  <button
-                    type="button"
-                    onClick={() => openQuitActionModal(isQuitPaused ? 'resume' : 'pause')}
-                    className="h-12 rounded-2xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] active:scale-[0.98] px-3.5 text-[13px] font-semibold text-[var(--text-primary)] flex items-center justify-center gap-2 transition-all cursor-pointer"
-                  >
-                    {isQuitPaused ? (
-                      <Play className="w-4 h-4 shrink-0 text-[var(--text-secondary)]" strokeWidth={1.75} />
-                    ) : (
-                      <Pause className="w-4 h-4 shrink-0 text-[var(--text-secondary)]" strokeWidth={1.75} />
-                    )}
-                    <span className="truncate">
-                      {isQuitPaused ? t('quitResumeBtn') : t('quitPauseBtn')}
-                    </span>
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => openQuitActionModal(isQuitPaused ? 'resume' : 'pause')}
+                      className="h-12 rounded-2xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] active:scale-[0.98] px-3.5 text-[13px] font-semibold text-[var(--text-primary)] flex items-center justify-center gap-2 transition-all cursor-pointer"
+                    >
+                      {isQuitPaused ? (
+                        <Play className="w-4 h-4 shrink-0 text-[var(--text-secondary)]" strokeWidth={1.75} />
+                      ) : (
+                        <Pause className="w-4 h-4 shrink-0 text-[var(--text-secondary)]" strokeWidth={1.75} />
+                      )}
+                      <span className="truncate">
+                        {isQuitPaused ? t('quitResumeBtn') : t('quitPauseBtn')}
+                      </span>
+                    </button>
 
-                  <button
-                    type="button"
-                    onClick={() => setNoteOpen((v) => !v)}
-                    className={cn(
-                      'h-12 rounded-2xl border active:scale-[0.98] px-3.5 text-[13px] font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer',
-                      noteOpen
-                        ? 'bg-[var(--pill-bg)] text-[var(--pill-fg)] border-[var(--pill-bg)]'
-                        : 'bg-[var(--bg-surface-2)] border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-[var(--text-primary)]',
-                    )}
-                  >
-                    <SquarePen className="w-4 h-4 shrink-0" strokeWidth={1.75} />
-                    <span className="truncate">{t('detailActionNote')}</span>
-                  </button>
-                </div>
+                    <button
+                      type="button"
+                      onClick={() => setNoteOpen((v) => !v)}
+                      className={cn(
+                        'h-12 rounded-2xl border active:scale-[0.98] px-3.5 text-[13px] font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer',
+                        noteOpen
+                          ? 'bg-[var(--pill-bg)] text-[var(--pill-fg)] border-[var(--pill-bg)]'
+                          : 'bg-[var(--bg-surface-2)] border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-[var(--text-primary)]',
+                      )}
+                    >
+                      <SquarePen className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+                      <span className="truncate">{t('detailActionNote')}</span>
+                    </button>
+                  </div>
+                ) : null}
               </div>
 
               {/* Bottom Status Bar ("Kể từ..." / Paused Details / "Đặt lại để bắt đầu theo dõi!") */}
@@ -2126,8 +1507,14 @@ export function HabitDetailSheet({
                     <div className="space-y-2">
                       <button
                         type="button"
-                        onClick={openQuitEditModal}
-                        className="w-full flex items-center justify-between gap-3 text-left group cursor-pointer"
+                        disabled={isReadOnly}
+                        onClick={() => {
+                          if (!isReadOnly) openQuitEditModal();
+                        }}
+                        className={cn(
+                          'w-full flex items-center justify-between gap-3 text-left group',
+                          !isReadOnly && 'cursor-pointer',
+                        )}
                       >
                         <span className="text-xs font-medium text-[var(--text-muted)] group-hover:text-[var(--text-secondary)] transition-colors shrink-0">
                           {t('quitStartShortLabel')}
@@ -2153,8 +1540,14 @@ export function HabitDetailSheet({
                         <div className="h-px bg-[var(--border-subtle)] my-2.5" />
                         <button
                           type="button"
-                          onClick={() => openQuitActionModal('resume')}
-                          className="w-full flex items-center justify-between gap-3 text-left group cursor-pointer"
+                          disabled={isReadOnly}
+                          onClick={() => {
+                            if (!isReadOnly) openQuitActionModal('resume');
+                          }}
+                          className={cn(
+                            'w-full flex items-center justify-between gap-3 text-left group',
+                            !isReadOnly && 'cursor-pointer',
+                          )}
                         >
                           <span className="text-xs font-medium text-[var(--text-muted)] group-hover:text-[var(--text-secondary)] flex items-center gap-1.5 transition-colors shrink-0">
                             <Play className="w-3 h-3" strokeWidth={1.75} />
@@ -2170,8 +1563,14 @@ export function HabitDetailSheet({
                 ) : (
                   <button
                     type="button"
-                    onClick={openQuitEditModal}
-                    className="w-full rounded-2xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] px-4 py-3 text-center transition-colors cursor-pointer"
+                    disabled={isReadOnly}
+                    onClick={() => {
+                      if (!isReadOnly) openQuitEditModal();
+                    }}
+                    className={cn(
+                      'w-full rounded-2xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] px-4 py-3 text-center transition-colors',
+                      !isReadOnly && 'hover:border-[var(--border-strong)] cursor-pointer',
+                    )}
                   >
                     <div className="text-[11px] font-medium text-[var(--text-muted)]">
                       {t('quitSinceLabel')}
@@ -2181,7 +1580,7 @@ export function HabitDetailSheet({
                     </div>
                   </button>
                 )
-              ) : (
+              ) : !isReadOnly ? (
                 <button
                   type="button"
                   onClick={() => openQuitActionModal('reset')}
@@ -2189,14 +1588,20 @@ export function HabitDetailSheet({
                 >
                   {t('quitResetToStartPrompt')}
                 </button>
-              )}
+              ) : null}
             </div>
           ) : (
             <div className="flex flex-col items-center gap-3 py-2">
               <button
                 type="button"
-                onClick={() => onOpenMeasureModal(habit, selectedDateKey)}
-                className="w-44 h-40 rounded-[26px] border-2 border-[var(--border-subtle)] hover:border-[var(--border-strong)] bg-[var(--bg-surface)] flex flex-col items-center justify-center px-4 text-center cursor-pointer transition-colors"
+                disabled={isReadOnly}
+                onClick={() => {
+                  if (!isReadOnly) onOpenMeasureModal?.(habit, selectedDateKey);
+                }}
+                className={cn(
+                  'w-44 h-40 rounded-[26px] border-2 border-[var(--border-subtle)] bg-[var(--bg-surface)] flex flex-col items-center justify-center px-4 text-center transition-colors',
+                  !isReadOnly && 'hover:border-[var(--border-strong)] cursor-pointer',
+                )}
               >
                 <div className="text-xl font-bold tabular-nums">
                   {habit.type === 'mood'
@@ -2207,74 +1612,78 @@ export function HabitDetailSheet({
                       ? `${latestWeightOnDay.value} kg`
                       : '— kg'}
                 </div>
-                <div className="text-xs text-[var(--text-muted)] mt-2">{t('detailTapToLog')}</div>
+                {!isReadOnly ? (
+                  <div className="text-xs text-[var(--text-muted)] mt-2">{t('detailTapToLog')}</div>
+                ) : null}
               </button>
             </div>
           )}
 
           {/* 4-Button Quick Action Row (# Nhập | Bộ hẹn giờ | >> Bỏ qua | Ghi chú) */}
-          {targetBased ? (
-            <div className="grid grid-cols-12 gap-2">
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={openInputModal}
-                className="col-span-4 h-11 lg:h-10 text-xs sm:text-[13px] font-semibold"
-              >
-                <Hash className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.75} />
-                <span>{t('detailActionInput')}</span>
-              </Button>
+          {!isReadOnly ? (
+            targetBased ? (
+              <div className="grid grid-cols-12 gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={openInputModal}
+                  className="col-span-4 h-11 lg:h-10 text-xs sm:text-[13px] font-semibold"
+                >
+                  <Hash className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.75} />
+                  <span>{t('detailActionInput')}</span>
+                </Button>
 
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => onOpenTimer(habit)}
-                className="col-span-4 h-11 lg:h-10 text-xs sm:text-[13px] font-semibold"
-              >
-                <Timer className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.75} />
-                <span className="truncate">{t('detailActionTimer')}</span>
-              </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => onOpenTimer?.(habit)}
+                  className="col-span-4 h-11 lg:h-10 text-xs sm:text-[13px] font-semibold"
+                >
+                  <Timer className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.75} />
+                  <span className="truncate">{t('detailActionTimer')}</span>
+                </Button>
 
-              <Button
-                type="button"
-                variant={selectedDaySkip ? 'primary' : 'secondary'}
-                onClick={openSkipModal}
-                title={t('detailActionSkip')}
-                aria-label={t('detailActionSkip')}
-                className="col-span-2 h-11 lg:h-10 px-0"
-              >
-                <FastForward className="w-4 h-4" strokeWidth={1.75} />
-              </Button>
+                <Button
+                  type="button"
+                  variant={selectedDaySkip ? 'primary' : 'secondary'}
+                  onClick={openSkipModal}
+                  title={t('detailActionSkip')}
+                  aria-label={t('detailActionSkip')}
+                  className="col-span-2 h-11 lg:h-10 px-0"
+                >
+                  <FastForward className="w-4 h-4" strokeWidth={1.75} />
+                </Button>
 
-              <Button
-                type="button"
-                variant={noteOpen ? 'primary' : 'secondary'}
-                onClick={() => setNoteOpen((v) => !v)}
-                title={t('detailActionNote')}
-                aria-label={t('detailActionNote')}
-                className="col-span-2 h-11 lg:h-10 px-0"
-              >
-                <SquarePen className="w-4 h-4" strokeWidth={1.75} />
-              </Button>
-            </div>
-          ) : habit.type === 'quit' ? null : (
-            <div className="flex justify-center">
-              <Button variant="secondary" onClick={() => setNoteOpen((v) => !v)}>
-                <SquarePen className="w-4 h-4" strokeWidth={1.75} />
-                {t('detailActionNote')}
-              </Button>
-            </div>
-          )}
+                <Button
+                  type="button"
+                  variant={noteOpen ? 'primary' : 'secondary'}
+                  onClick={() => setNoteOpen((v) => !v)}
+                  title={t('detailActionNote')}
+                  aria-label={t('detailActionNote')}
+                  className="col-span-2 h-11 lg:h-10 px-0"
+                >
+                  <SquarePen className="w-4 h-4" strokeWidth={1.75} />
+                </Button>
+              </div>
+            ) : habit.type === 'quit' ? null : (
+              <div className="flex justify-center">
+                <Button variant="secondary" onClick={() => setNoteOpen((v) => !v)}>
+                  <SquarePen className="w-4 h-4" strokeWidth={1.75} />
+                  {t('detailActionNote')}
+                </Button>
+              </div>
+            )
+          ) : null}
 
           {/* Inline Note Composer */}
-          {noteOpen ? (
+          {!isReadOnly && noteOpen ? (
             <form
               className="flex items-center gap-2"
               onSubmit={(e) => {
                 e.preventDefault();
                 const trimmed = noteInput.trim();
                 if (!trimmed) return;
-                onAddNote(habit, selectedDateKey, trimmed);
+                onAddNote?.(habit, selectedDateKey, trimmed);
                 setNoteInput('');
                 setNoteOpen(false);
               }}
@@ -2300,8 +1709,14 @@ export function HabitDetailSheet({
                 <button
                   key={entry.id}
                   type="button"
-                  onClick={() => openEditEntry(entry)}
-                  className="rounded-2xl bg-[var(--bg-surface-2)] lg:bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] px-3 py-3.5 text-center transition-colors cursor-pointer"
+                  disabled={isReadOnly}
+                  onClick={() => {
+                    if (!isReadOnly) openEditEntry(entry);
+                  }}
+                  className={cn(
+                    'rounded-2xl bg-[var(--bg-surface-2)] lg:bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-3 py-3.5 text-center transition-colors',
+                    !isReadOnly && 'hover:border-[var(--border-strong)] cursor-pointer',
+                  )}
                 >
                   <div className="text-[14px] font-bold tabular-nums text-[var(--text-primary)] truncate">
                     {entry.kind === 'progress'
@@ -2347,519 +1762,48 @@ export function HabitDetailSheet({
       ) : null}
 
       {/* TAB 2: STATS (Thống kê) */}
-      {activeTab === 'stats' && analytics ? (
-        <div className="space-y-4 lg:space-y-5">
-          {/* Desktop combined Period Controls + Navigator */}
-          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-            {/* 5 Period Filter Pills (Tất cả | Năm | Tháng | Tuần | Ngày) */}
-            <SegmentedControl
-              value={statsPeriod}
-              onValueChange={(p) => {
-                setStatsPeriod(p);
-                setStatsAvgUnit(AVG_CYCLE_BY_PERIOD[p][0]);
-                setSelectedBarIdx(null);
-              }}
-              size="sm"
-              className="lg:w-auto lg:inline-grid"
-              itemClassName="px-1.5 sm:px-3 sm:text-[13px]"
-              options={[
-                { value: 'all', label: t('statsPeriodAll') },
-                { value: 'year', label: t('statsPeriodYear') },
-                { value: 'month', label: t('statsPeriodMonth') },
-                { value: 'week', label: t('statsPeriodWeek') },
-                { value: 'day', label: t('statsPeriodDay') },
-              ]}
-            />
-
-            {/* Period Label + < | Hôm nay | > Navigator */}
-            <div className="flex items-center justify-between lg:justify-end gap-3">
-              <div className="text-[15px] font-semibold tracking-[-0.01em] truncate">
-                {analytics.periodLabel}
-              </div>
-              {statsPeriod !== 'all' ? (
-                <div className="h-9 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] inline-flex items-center p-1 gap-0.5 shrink-0">
-                  <IconButton
-                    variant="ghost"
-                    size="xs"
-                    onClick={() => shiftStatsAnchor(-1)}
-                    aria-label={t('prevWeek')}
-                    className="hover:bg-[var(--bg-surface)]"
-                  >
-                    <ChevronLeft className="w-4 h-4" strokeWidth={1.75} />
-                  </IconButton>
-                  <Button
-                    type="button"
-                    variant="primary"
-                    size="sm"
-                    onClick={() => {
-                      setStatsAnchorKey(todayKey);
-                      setSelectedBarIdx(null);
-                    }}
-                    className="px-3 h-7 text-xs"
-                  >
-                    {t('today')}
-                  </Button>
-                  <IconButton
-                    variant="ghost"
-                    size="xs"
-                    onClick={() => shiftStatsAnchor(1)}
-                    aria-label={t('nextWeek')}
-                    className="hover:bg-[var(--bg-surface)]"
-                  >
-                    <ChevronRight className="w-4 h-4" strokeWidth={1.75} />
-                  </IconButton>
-                </div>
-              ) : null}
-            </div>
-          </div>
-
-          {/* Chart + 2 KPI Cards Split on Desktop */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 lg:gap-4 items-stretch">
-            {/* shadcn Contribution History Bar Chart Card */}
-            <Card className="lg:col-span-8 p-4 flex flex-col justify-between">
-              <div className="flex items-center justify-between gap-2 mb-2 min-h-[20px]">
-                <span className="text-xs font-medium text-[var(--text-muted)]">
-                  {analytics.periodLabel}
-                </span>
-                {selectedBarIdx !== null && analytics.bars[selectedBarIdx] ? (
-                  <div className="flex items-center gap-2 text-xs tabular-nums">
-                    <span className="text-[var(--text-secondary)]">
-                      {analytics.bars[selectedBarIdx].tooltipLabel}
-                    </span>
-                    <span className="font-semibold text-[var(--text-primary)]">
-                      {formatStatNum(analytics.bars[selectedBarIdx].value)} {recordUnit}
-                    </span>
-                  </div>
-                ) : null}
-              </div>
-
-              <div>
-                <div className="h-32 sm:h-36 lg:h-48 flex items-end gap-[3px] sm:gap-1 border-b border-[var(--border-subtle)] pt-2">
-                  {analytics.bars.map((bar, idx) => {
-                    const pct =
-                      analytics.maxBarVal > 0
-                        ? Math.min(100, Math.round((bar.value / analytics.maxBarVal) * 1000) / 10)
-                        : 0;
-                    const isSelectedBar = selectedBarIdx === idx;
-                    const isPeakBar = analytics.maxBarVal > 0 && bar.value === analytics.maxBarVal;
-                    return (
-                      <button
-                        key={idx}
-                        type="button"
-                        onClick={() => setSelectedBarIdx(isSelectedBar ? null : idx)}
-                        title={`${bar.tooltipLabel}: ${formatStatNum(bar.value)} ${recordUnit}`}
-                        className="flex-1 h-full flex items-end justify-center cursor-pointer group focus:outline-none"
-                      >
-                        {bar.value > 0 ? (
-                          <span
-                            style={{ height: `${Math.max(8, pct)}%` }}
-                            className={cn(
-                              'w-full max-w-[26px] rounded-t-md transition-all',
-                              isSelectedBar
-                                ? 'bg-[var(--pill-bg)] ring-1 ring-[var(--text-primary)]'
-                                : selectedBarIdx === null && isPeakBar
-                                  ? 'bg-[var(--pill-bg)] group-hover:opacity-90'
-                                  : 'bg-gradient-to-b from-[var(--text-secondary)]/70 to-[var(--border-subtle)]/90 group-hover:from-[var(--text-primary)]/85 group-hover:to-[var(--text-secondary)]/60',
-                            )}
-                          />
-                        ) : (
-                          <span className="w-full h-0.5 bg-transparent" />
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* X-axis Labels */}
-                <div className="flex items-start gap-[3px] sm:gap-1 pt-2">
-                  {analytics.bars.map((bar, idx) => (
-                    <div
-                      key={idx}
-                      className="flex-1 text-center text-[10px] leading-none text-[var(--text-muted)] tabular-nums overflow-visible whitespace-nowrap"
-                    >
-                      {bar.tickText || ''}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </Card>
-
-            {/* 2 Summary KPI Cards (Tổng {Period} | Trung bình {Period}) */}
-            <div className="lg:col-span-4 grid grid-cols-2 lg:grid-cols-1 gap-2.5 lg:gap-3">
-              <Card className="px-4 py-4 text-center flex flex-col items-center justify-center">
-                <div className="text-xs font-medium text-[var(--text-secondary)]">
-                  {analytics.periodTotalLabel}
-                </div>
-                <div className="text-2xl lg:text-3xl font-bold tabular-nums mt-1.5">
-                  {formatStatNum(analytics.periodTotal)}
-                </div>
-                <div className="text-xs text-[var(--text-muted)] mt-0.5">
-                  {analytics.periodTotalSub}
-                </div>
-              </Card>
-
-              {!isMeasure && analytics.avgCycle.length > 1 ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const idx = analytics.avgCycle.indexOf(analytics.activeAvgUnit);
-                    const next = analytics.avgCycle[(idx + 1) % analytics.avgCycle.length];
-                    setStatsAvgUnit(next);
-                  }}
-                  className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)] active:scale-[0.98] transition-all px-4 py-4 text-center cursor-pointer flex flex-col items-center justify-center shadow-[0_1px_2px_rgba(0,0,0,0.06)]"
-                >
-                  <div className="text-xs font-medium text-[var(--text-secondary)]">
-                    {analytics.periodAvgLabel}
-                  </div>
-                  <div className="text-2xl lg:text-3xl font-bold tabular-nums mt-1.5">
-                    {formatStatNum(analytics.periodAvg)}
-                  </div>
-                  <div className="text-xs text-[var(--text-muted)] mt-0.5">
-                    {analytics.periodAvgSub}
-                  </div>
-                  <div className="flex items-center justify-center gap-1 mt-2" aria-hidden="true">
-                    {analytics.avgCycle.map((mode) => (
-                      <span
-                        key={mode}
-                        className={cn(
-                          'w-1.5 h-1.5 rounded-full transition-colors',
-                          mode === analytics.activeAvgUnit
-                            ? 'bg-[var(--text-primary)]'
-                            : 'bg-[var(--border-strong)]/45',
-                        )}
-                      />
-                    ))}
-                  </div>
-                </button>
-              ) : (
-                <Card className="px-4 py-4 text-center flex flex-col items-center justify-center">
-                  <div className="text-xs font-medium text-[var(--text-secondary)]">
-                    {analytics.periodAvgLabel}
-                  </div>
-                  <div className="text-2xl lg:text-3xl font-bold tabular-nums mt-1.5">
-                    {formatStatNum(analytics.periodAvg)}
-                  </div>
-                  <div className="text-xs text-[var(--text-muted)] mt-0.5">
-                    {analytics.periodAvgSub}
-                  </div>
-                </Card>
-              )}
-            </div>
-          </div>
-
-          {/* Section: Kỷ lục thói quen ? */}
-          <div className="pt-1 space-y-3">
-            <div className="flex items-center justify-center lg:justify-start gap-2">
-              <h2 className="text-[15px] font-semibold text-[var(--text-primary)]">
-                {t('statsRecordsTitle')}
-              </h2>
-              <HelpBubble
-                variant="pill"
-                helpText={t('statsRecordsHelp')}
-                ariaLabel={t('statsRecordsTitle')}
-              />
-            </div>
-
-            {/* Longest Streak + View All Streaks */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
-              <Card className="lg:col-span-8 px-4 py-4 text-center lg:text-left lg:flex lg:items-center lg:justify-between">
-                <div>
-                  <div className="text-xs font-medium text-[var(--text-secondary)]">
-                    {t('statsLongestStreak')}
-                  </div>
-                  <div className="text-xs text-[var(--text-muted)] mt-1 tabular-nums hidden lg:block">
-                    {analytics.longestRun && bestStreak > 0
-                      ? `(${formatDateDMY(analytics.longestRun.startKey)} - ${formatDateDMY(analytics.longestRun.endKey)})`
-                      : t('statsNoStreakYet')}
-                  </div>
-                </div>
-                <div className="text-2xl font-bold tabular-nums mt-1.5 lg:mt-0">
-                  {bestStreak}{' '}
-                  <span className="text-sm font-medium text-[var(--text-secondary)]">
-                    {t('daysUnit')}
-                  </span>
-                </div>
-                <div className="text-xs text-[var(--text-muted)] mt-1 tabular-nums lg:hidden">
-                  {analytics.longestRun && bestStreak > 0
-                    ? `(${formatDateDMY(analytics.longestRun.startKey)} - ${formatDateDMY(analytics.longestRun.endKey)})`
-                    : t('statsNoStreakYet')}
-                </div>
-              </Card>
-
-              <Button
-                type="button"
-                variant="primary"
-                size="lg"
-                onClick={() => setAllStreaksOpen(true)}
-                className="lg:col-span-4 w-full h-11 lg:h-auto px-5"
-              >
-                {habit.type === 'quit' ? (
-                  <Ban className="w-4 h-4" strokeWidth={1.75} />
-                ) : (
-                  <Flame className="w-4 h-4 fill-current" />
-                )}
-                <span>{t('statsViewAllStreaks')}</span>
-              </Button>
-            </div>
-
-            <div className="h-px bg-[var(--border-subtle)]" />
-
-            {/* 4 Record Cards (4 columns on desktop, stacked on mobile) */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 lg:gap-3">
-              <Card className="px-4 py-4 text-center">
-                <div className="text-xs font-medium text-[var(--text-secondary)]">
-                  {t('statsDailyRecord')}
-                </div>
-                <div className="text-2xl font-bold tabular-nums mt-1.5">
-                  {analytics.bestDayVal > 0 ? (
-                    <>
-                      {formatStatNum(analytics.bestDayVal)}{' '}
-                      <span className="text-sm font-medium text-[var(--text-secondary)]">
-                        {isMeasure
-                          ? habit.type === 'weight'
-                            ? 'kg'
-                            : '/ 5'
-                          : recordUnit}
-                      </span>
-                    </>
-                  ) : (
-                    '—'
-                  )}
-                </div>
-                <div className="text-xs text-[var(--text-muted)] mt-1 tabular-nums">
-                  {analytics.bestDayKey
-                    ? t('statsRecordDateLabel', { val: formatDateDMY(analytics.bestDayKey) })
-                    : t('statsNoRecordYet')}
-                </div>
-              </Card>
-
-              <Card className="px-4 py-4 text-center">
-                <div className="text-xs font-medium text-[var(--text-secondary)]">
-                  {t('statsWeeklyRecord')}
-                </div>
-                <div className="text-2xl font-bold tabular-nums mt-1.5">
-                  {analytics.bestWeekVal > 0 ? (
-                    <>
-                      {formatStatNum(analytics.bestWeekVal)}{' '}
-                      <span className="text-sm font-medium text-[var(--text-secondary)]">
-                        {recordUnit}
-                      </span>
-                    </>
-                  ) : (
-                    '—'
-                  )}
-                </div>
-                <div className="text-xs text-[var(--text-muted)] mt-1 tabular-nums">
-                  {analytics.bestWeekMon
-                    ? t('statsRecordWeekLabel', {
-                        val: `${formatDateDMY(analytics.bestWeekMon)} - ${formatDateDMY(addDays(analytics.bestWeekMon, 6))}`,
-                      })
-                    : t('statsNoRecordYet')}
-                </div>
-              </Card>
-
-              <Card className="px-4 py-4 text-center">
-                <div className="text-xs font-medium text-[var(--text-secondary)]">
-                  {t('statsMonthlyRecord')}
-                </div>
-                <div className="text-2xl font-bold tabular-nums mt-1.5">
-                  {analytics.bestMonthVal > 0 ? (
-                    <>
-                      {formatStatNum(analytics.bestMonthVal)}{' '}
-                      <span className="text-sm font-medium text-[var(--text-secondary)]">
-                        {recordUnit}
-                      </span>
-                    </>
-                  ) : (
-                    '—'
-                  )}
-                </div>
-                <div className="text-xs text-[var(--text-muted)] mt-1 tabular-nums">
-                  {analytics.bestMonthYm
-                    ? (() => {
-                        const [y, m] = analytics.bestMonthYm.split('-').map(Number);
-                        return t('statsRecordMonthLabel', {
-                          val: formatMonthYear(y, (m || 1) - 1, lang),
-                        });
-                      })()
-                    : t('statsNoRecordYet')}
-                </div>
-              </Card>
-
-              <Card className="px-4 py-4 text-center">
-                <div className="text-xs font-medium text-[var(--text-secondary)]">
-                  {t('statsYearlyRecord')}
-                </div>
-                <div className="text-2xl font-bold tabular-nums mt-1.5">
-                  {analytics.bestYearVal > 0 ? (
-                    <>
-                      {formatStatNum(analytics.bestYearVal)}{' '}
-                      <span className="text-sm font-medium text-[var(--text-secondary)]">
-                        {recordUnit}
-                      </span>
-                    </>
-                  ) : (
-                    '—'
-                  )}
-                </div>
-                <div className="text-xs text-[var(--text-muted)] mt-1 tabular-nums">
-                  {analytics.bestYearKey
-                    ? t('statsRecordYearLabel', { val: analytics.bestYearKey })
-                    : t('statsNoRecordYet')}
-                </div>
-              </Card>
-            </div>
-
-            {/* 4 Peak Activity Insight Cards (4 columns on desktop, stacked on mobile) */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 lg:gap-3 pt-1">
-              <Card className="px-4 py-4 text-center">
-                <div className="text-xs font-medium text-[var(--text-secondary)]">
-                  {t('statsPeakHourTitle')}
-                </div>
-                <div className="text-xl font-bold tabular-nums mt-1.5">
-                  {analytics.bestHour >= 0
-                    ? `${String(analytics.bestHour).padStart(2, '0')}:00 - ${String((analytics.bestHour + 1) % 24).padStart(2, '0')}:00`
-                    : '—'}
-                </div>
-                <div className="text-xs text-[var(--text-muted)] mt-1 tabular-nums">
-                  {analytics.bestHour >= 0
-                    ? t('statsAvgHourly', {
-                        val: formatStatNum(analytics.bestHourAvg),
-                        unit: recordUnit,
-                      })
-                    : t('statsNoRecordYet')}
-                </div>
-              </Card>
-
-              <Card className="px-4 py-4 text-center">
-                <div className="text-xs font-medium text-[var(--text-secondary)]">
-                  {t('statsPeakWeekdayTitle')}
-                </div>
-                <div className="text-xl font-bold mt-1.5">
-                  {analytics.bestWeekday >= 0
-                    ? lang === 'vi'
-                      ? VI_FULL_WEEKDAYS[analytics.bestWeekday]
-                      : EN_FULL_WEEKDAYS[analytics.bestWeekday]
-                    : '—'}
-                </div>
-                <div className="text-xs text-[var(--text-muted)] mt-1 tabular-nums">
-                  {analytics.bestWeekday >= 0
-                    ? t('statsAvgDaily', {
-                        val: formatStatNum(analytics.bestWeekdayAvg),
-                        unit: recordUnit,
-                      })
-                    : t('statsNoRecordYet')}
-                </div>
-              </Card>
-
-              <Card className="px-4 py-4 text-center">
-                <div className="text-xs font-medium text-[var(--text-secondary)]">
-                  {t('statsPeakMonthWeekTitle')}
-                </div>
-                <div className="text-xl font-bold mt-1.5">
-                  {analytics.bestMonthWeekIdx >= 0
-                    ? t('statsWeekNum', { n: analytics.bestMonthWeekIdx + 1 })
-                    : '—'}
-                </div>
-                <div className="text-xs text-[var(--text-muted)] mt-1 tabular-nums">
-                  {analytics.bestMonthWeekIdx >= 0
-                    ? t('statsAvgWeekly', {
-                        val: formatStatNum(analytics.bestMonthWeekAvg),
-                        unit: recordUnit,
-                      })
-                    : t('statsNoRecordYet')}
-                </div>
-              </Card>
-
-              <Card className="px-4 py-4 text-center">
-                <div className="text-xs font-medium text-[var(--text-secondary)]">
-                  {t('statsPeakYearMonthTitle')}
-                </div>
-                <div className="text-xl font-bold mt-1.5">
-                  {analytics.bestCalMonth0 >= 0
-                    ? lang === 'vi'
-                      ? t('statsMonthNum', { n: analytics.bestCalMonth0 + 1 })
-                      : EN_FULL_MONTHS[analytics.bestCalMonth0]
-                    : '—'}
-                </div>
-                <div className="text-xs text-[var(--text-muted)] mt-1 tabular-nums">
-                  {analytics.bestCalMonth0 >= 0
-                    ? t('statsAvgMonthly', {
-                        val: formatStatNum(analytics.bestCalMonthAvg),
-                        unit: recordUnit,
-                      })
-                    : t('statsNoRecordYet')}
-                </div>
-              </Card>
-            </div>
-          </div>
-
-          {/* Quit Reset History if applicable */}
-          {habit.type === 'quit' ? (
-            <div className="space-y-2 pt-2">
-              <div className="text-xs font-semibold text-[var(--text-secondary)]">
-                {t('quitHistoryTitle', { count: resetHistory.length })}
-              </div>
-              {resetHistory.length === 0 ? (
-                <EmptyState compact description={t('quitHistoryEmpty')} />
-              ) : (
-                <div className="space-y-1.5">
-                  {resetHistory.map((item) => (
-                    <Card
-                      key={item.id}
-                      className="rounded-xl px-3 py-2 flex items-center justify-between gap-2 shadow-none"
-                    >
-                      <div className="min-w-0">
-                        <div className="text-xs font-semibold tabular-nums">
-                          {t('keptForDuration', {
-                            duration: formatDurationVerbose(item.value, lang),
-                          })}
-                        </div>
-                        <div className="text-[11px] text-[var(--text-muted)] truncate">
-                          {item.dateKey} {item.note ? `· ${item.note}` : ''}
-                        </div>
-                      </div>
-                      <IconButton
-                        variant="ghost"
-                        size="xs"
-                        onClick={() => onDeleteEntry(item.id)}
-                        title={t('deleteRecord')}
-                        aria-label={t('deleteRecord')}
-                        className="text-[var(--text-muted)]"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
-                      </IconButton>
-                    </Card>
-                  ))}
-                </div>
-              )}
-            </div>
-          ) : null}
-        </div>
+      {activeTab === 'stats' ? (
+        <HabitStatsPanel
+          habit={habit}
+          entries={entries}
+          todayKey={todayKey}
+          dayRolloverHour={dayRolloverHour}
+          nowMs={nowMs}
+          period={statsPeriod}
+          anchorKey={statsAnchorKey}
+          onPeriodChange={setStatsPeriod}
+          onAnchorKeyChange={setStatsAnchorKey}
+          onOpenAllStreaks={() => setAllStreaksOpen(true)}
+          resetHistory={resetHistory}
+          isReadOnly={isReadOnly}
+          onDeleteEntry={onDeleteEntry}
+        />
       ) : null}
 
       {/* TAB 3: ACTIVITY HISTORY (Lịch sử hoạt động) */}
       {activeTab === 'activity' ? (
         <div className="space-y-3">
-          <form
-            className="flex items-center gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const trimmed = noteInput.trim();
-              if (!trimmed) return;
-              onAddNote(habit, selectedDateKey, trimmed);
-              setNoteInput('');
-            }}
-          >
-            <Input
-              value={noteInput}
-              onChange={(e) => setNoteInput(e.target.value)}
-              placeholder={t('addQuickNotePlaceholder')}
-            />
-            <Button type="submit" variant="primary" size="icon" title={t('saveNote')}>
-              <Send className="w-4 h-4" strokeWidth={1.75} />
-            </Button>
-          </form>
+          {!isReadOnly ? (
+            <form
+              className="flex items-center gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const trimmed = noteInput.trim();
+                if (!trimmed) return;
+                onAddNote?.(habit, selectedDateKey, trimmed);
+                setNoteInput('');
+              }}
+            >
+              <Input
+                value={noteInput}
+                onChange={(e) => setNoteInput(e.target.value)}
+                placeholder={t('addQuickNotePlaceholder')}
+              />
+              <Button type="submit" variant="primary" size="icon" title={t('saveNote')}>
+                <Send className="w-4 h-4" strokeWidth={1.75} />
+              </Button>
+            </form>
+          ) : null}
 
           {habitEntries.length === 0 ? (
             <EmptyState compact description={t('noActivityYet')} />
@@ -2919,28 +1863,30 @@ export function HabitDetailSheet({
                     ) : null}
                   </div>
 
-                  <div className="flex items-center gap-1 shrink-0">
-                    <IconButton
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => openEditEntry(entry)}
-                      title={t('detailEditEntryTitle')}
-                      aria-label={t('detailEditEntryTitle')}
-                      className="text-[var(--text-muted)]"
-                    >
-                      <Pencil className="w-3.5 h-3.5" strokeWidth={1.75} />
-                    </IconButton>
-                    <IconButton
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => onDeleteEntry(entry.id)}
-                      title={t('delete')}
-                      aria-label={t('delete')}
-                      className="text-[var(--text-muted)]"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
-                    </IconButton>
-                  </div>
+                  {!isReadOnly ? (
+                    <div className="flex items-center gap-1 shrink-0">
+                      <IconButton
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => openEditEntry(entry)}
+                        title={t('detailEditEntryTitle')}
+                        aria-label={t('detailEditEntryTitle')}
+                        className="text-[var(--text-muted)]"
+                      >
+                        <Pencil className="w-3.5 h-3.5" strokeWidth={1.75} />
+                      </IconButton>
+                      <IconButton
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => onDeleteEntry?.(entry.id)}
+                        title={t('delete')}
+                        aria-label={t('delete')}
+                        className="text-[var(--text-muted)]"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+                      </IconButton>
+                    </div>
+                  ) : null}
                 </Card>
               ))}
             </div>
@@ -2960,7 +1906,7 @@ export function HabitDetailSheet({
         primaryAction={{
           label: t('skipConfirmBtn'),
           onClick: () => {
-            onSkipDay(habit, selectedDateKey, skipMode, skipNote);
+            onSkipDay?.(habit, selectedDateKey, skipMode, skipNote);
             setSkipModalOpen(false);
           },
         }}
@@ -3021,14 +1967,14 @@ export function HabitDetailSheet({
         open={allStreaksOpen}
         onClose={() => setAllStreaksOpen(false)}
         size="compact"
-        title={t('statsAllStreaksTitle', { count: analytics?.streakRuns.length || 0 })}
+        title={t('statsAllStreaksTitle', { count: streakRuns.length })}
         maxWidthClass="max-w-md"
       >
-        {!analytics || analytics.streakRuns.length === 0 ? (
+        {streakRuns.length === 0 ? (
           <EmptyState compact description={t('statsNoStreakYet')} />
         ) : (
           <div className="space-y-2">
-            {[...analytics.streakRuns].reverse().map((run, idx) => (
+            {[...streakRuns].reverse().map((run, idx) => (
               <div
                 key={`${run.startKey}-${idx}`}
                 className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-4 py-3 flex items-center justify-between gap-3"
@@ -3127,6 +2073,7 @@ export function HabitDetailSheet({
                 </label>
                 <Input
                   type="number"
+                  inputMode="numeric"
                   min={0}
                   max={9999}
                   autoFocus
@@ -3140,6 +2087,7 @@ export function HabitDetailSheet({
                 </label>
                 <Input
                   type="number"
+                  inputMode="numeric"
                   min={0}
                   max={59}
                   value={inputMins}
@@ -3154,6 +2102,7 @@ export function HabitDetailSheet({
               </label>
               <Input
                 type="number"
+                inputMode="numeric"
                 min={0}
                 max={10000}
                 autoFocus
@@ -3165,7 +2114,7 @@ export function HabitDetailSheet({
 
           <div className="space-y-1.5">
             <label className="text-xs font-medium text-[var(--text-secondary)]">
-              {t('optionalNoteLabel')}
+              {t('noteLabel')}
             </label>
             <Input
               value={inputNote}
@@ -3191,12 +2140,12 @@ export function HabitDetailSheet({
               variant="ghost"
               size="sm"
               onClick={() => {
-                onDeleteEntry(editingEntry.id);
+                onDeleteEntry?.(editingEntry.id);
                 setEditingEntry(null);
               }}
               title={t('delete')}
               aria-label={t('delete')}
-              className="text-[var(--status-danger-text)] hover:bg-[var(--status-danger-bg)]"
+              className="text-[var(--destructive)] hover:bg-[var(--destructive)]/10"
             >
               <Trash2 className="w-4 h-4" strokeWidth={1.75} />
             </IconButton>
@@ -3228,6 +2177,7 @@ export function HabitDetailSheet({
                   </label>
                   <Input
                     type="number"
+                    inputMode="numeric"
                     min={0}
                     max={9999}
                     value={editEntryVal}
@@ -3240,6 +2190,7 @@ export function HabitDetailSheet({
                   </label>
                   <Input
                     type="number"
+                    inputMode="numeric"
                     min={0}
                     max={59}
                     value={editEntryMins}
@@ -3256,6 +2207,7 @@ export function HabitDetailSheet({
                 </label>
                 <Input
                   type="number"
+                  inputMode={habit.type === 'weight' ? 'decimal' : 'numeric'}
                   step={habit.type === 'weight' ? '0.1' : '1'}
                   min={0}
                   max={habit.type === 'mood' ? 5 : 10000}
@@ -3311,7 +2263,7 @@ export function HabitDetailSheet({
           >
             <div className="space-y-3">
               {quitActionError ? (
-                <div className="rounded-2xl border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-3.5 py-2.5 flex items-center gap-2 text-xs font-medium text-[var(--status-danger-text)]">
+                <div className="rounded-2xl border border-[var(--destructive)]/45 bg-[var(--destructive)]/12 px-3.5 py-2.5 flex items-center gap-2 text-xs font-medium text-[var(--destructive)]">
                   <AlertCircle className="w-4 h-4 shrink-0" strokeWidth={1.75} />
                   <span>{quitActionError}</span>
                 </div>
@@ -3400,7 +2352,7 @@ export function HabitDetailSheet({
                     variant="secondary"
                     onClick={() => {
                       if (hasScheduledResume) {
-                        onCancelScheduledQuitResume(habit);
+                        onCancelScheduledQuitResume?.(habit);
                         setQuitActionModalOpen(false);
                       } else {
                         const nowDt = new Date();
@@ -3419,7 +2371,7 @@ export function HabitDetailSheet({
                     type="button"
                     variant="secondary"
                     onClick={() => {
-                      onQuitResumeAt(habit, new Date().toISOString(), quitActionNote);
+                      onQuitResumeAt?.(habit, new Date().toISOString(), quitActionNote);
                       setQuitActionModalOpen(false);
                     }}
                     className="min-h-[44px] h-11 text-xs font-semibold text-[var(--text-primary)] px-3"
@@ -3446,12 +2398,12 @@ export function HabitDetailSheet({
             variant="ghost"
             size="sm"
             onClick={() => {
-              onDeleteQuitStart(habit);
+              onDeleteQuitStart?.(habit);
               setQuitEditModalOpen(false);
             }}
             title={t('delete')}
             aria-label={t('delete')}
-            className="text-[var(--status-danger-text)] hover:bg-[var(--status-danger-bg)]"
+            className="text-[var(--destructive)] hover:bg-[var(--destructive)]/10"
           >
             <Trash2 className="w-4 h-4" strokeWidth={1.75} />
           </IconButton>
@@ -3463,7 +2415,7 @@ export function HabitDetailSheet({
       >
         <div className="space-y-3">
           {quitEditError ? (
-            <div className="rounded-2xl border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-3.5 py-2.5 flex items-center gap-2 text-xs font-medium text-[var(--status-danger-text)]">
+            <div className="rounded-2xl border border-[var(--destructive)]/45 bg-[var(--destructive)]/12 px-3.5 py-2.5 flex items-center gap-2 text-xs font-medium text-[var(--destructive)]">
               <AlertCircle className="w-4 h-4 shrink-0" strokeWidth={1.75} />
               <span>{quitEditError}</span>
             </div>
@@ -3513,7 +2465,7 @@ export function HabitDetailSheet({
               : t('quitKeepAndSaveBtn'),
           onClick: () => {
             if (quitEditPendingIso) {
-              onUpdateQuitStart(habit, quitEditPendingIso, quitEditAfterPolicy);
+              onUpdateQuitStart?.(habit, quitEditPendingIso, quitEditAfterPolicy);
             }
             setQuitStartConflictOpen(false);
             setQuitEditPendingIso(null);
@@ -3574,6 +2526,65 @@ export function HabitDetailSheet({
               description={t('quitKeepAfterDesc')}
             />
           </div>
+        </div>
+      </AppSheet>
+
+      {/* Layer-2 Sub-Sheet: Delete Habit Confirmation */}
+      <AppSheet
+        open={confirmDeleteOpen}
+        onClose={() => setConfirmDeleteOpen(false)}
+        size="compact"
+        title={t('detailDeleteHabit')}
+        maxWidthClass="max-w-sm"
+        primaryAction={
+          isReadOnly || !onArchiveHabit
+            ? {
+                label: t('delete'),
+                variant: 'danger',
+                onClick: () => {
+                  setConfirmDeleteOpen(false);
+                  onDeleteHabit(habit);
+                  onClose();
+                },
+              }
+            : undefined
+        }
+        footer={
+          !isReadOnly && onArchiveHabit ? (
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmDeleteOpen(false);
+                  onArchiveHabit(habit);
+                  onClose();
+                }}
+                className="min-h-[44px] h-11 px-4 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-sm font-semibold text-[var(--text-primary)] hover:border-[var(--border-strong)] active:scale-[0.98] transition-all cursor-pointer"
+              >
+                {t('archiveAction')}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmDeleteOpen(false);
+                  onDeleteHabit(habit);
+                  onClose();
+                }}
+                className="min-h-[44px] h-11 px-4 rounded-full border border-[var(--destructive)]/45 bg-[var(--destructive)]/12 text-sm font-semibold text-[var(--destructive)] hover:bg-[var(--destructive)]/18 active:scale-[0.98] transition-all cursor-pointer"
+              >
+                {t('delete')}
+              </button>
+            </div>
+          ) : undefined
+        }
+      >
+        <div className="space-y-2">
+          <p className="text-sm font-medium text-[var(--text-primary)]">
+            {t('detailDeleteConfirm', { name: habit.name })}
+          </p>
+          <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+            {t('detailDeleteWarning')}
+          </p>
         </div>
       </AppSheet>
     </AppSheet>

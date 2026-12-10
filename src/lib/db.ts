@@ -34,6 +34,16 @@ export const DEFAULT_SETTINGS: AppSettings = {
   syncPin: '',
   autoSync: true,
   customLists: [],
+  preferredMetricSources: {
+    sleep: null,
+    daily: null,
+    workouts: null,
+    stress: null,
+  },
+  integrationStates: {
+    coros: { status: 'comingSoon', lastSyncedAt: null },
+    healthConnect: { status: 'comingSoon', lastSyncedAt: null },
+  },
 };
 
 const SETTINGS_META_KEY = 'app_settings_v1';
@@ -51,6 +61,14 @@ export async function loadSettings(): Promise<AppSettings> {
       ...DEFAULT_SETTINGS,
       ...parsed,
       theme: parsed.theme === 'light' ? 'light' : 'dark',
+      preferredMetricSources: {
+        ...DEFAULT_SETTINGS.preferredMetricSources,
+        ...(parsed.preferredMetricSources ?? {}),
+      },
+      integrationStates: {
+        ...DEFAULT_SETTINGS.integrationStates,
+        ...(parsed.integrationStates ?? {}),
+      },
     };
   } catch {
     return { ...DEFAULT_SETTINGS };
@@ -135,6 +153,7 @@ function buildSeedRecords(now: Date): { habits: Habit[]; entries: HabitEntry[] }
       name: 'Tập thể dục',
       type: 'count',
       section: 'daily',
+      goalType: 'positive',
       target: 1,
       unit: 'lần',
       weeklyDays: [0, 1, 2, 3, 4, 5, 6],
@@ -150,6 +169,7 @@ function buildSeedRecords(now: Date): { habits: Habit[]; entries: HabitEntry[] }
       name: 'Học bài',
       type: 'timer',
       section: 'daily',
+      goalType: 'positive',
       target: 90,
       unit: 'phút',
       weeklyDays: [0, 1, 2, 3, 4, 5, 6],

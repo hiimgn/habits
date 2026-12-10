@@ -22,7 +22,7 @@ import {
 import { formatDurationVerbose } from '@/lib/date';
 import { displayUnit, useI18n } from '@/lib/i18n';
 import { getMoodLabel } from '@/lib/mood';
-import { cn } from '@/lib/utils';
+import { cn, getActiveHabits, isArchivedHabit } from '@/lib/utils';
 import type { Habit, HabitEntry } from '@/types/habit';
 
 interface JournalViewProps {
@@ -45,7 +45,7 @@ export function JournalView({
   onDeleteEntry,
 }: JournalViewProps) {
   const { lang, t } = useI18n();
-  const activeHabits = habits.filter((h) => !h.deletedAt);
+  const activeHabits = getActiveHabits(habits);
   const [filterHabitId, setFilterHabitId] = useState<string>('all');
   const [composeHabitId, setComposeHabitId] = useState<string>(activeHabits[0]?.id || '');
   const [noteText, setNoteText] = useState('');
@@ -69,9 +69,13 @@ export function JournalView({
     () =>
       entries
         .filter((e) => !e.deletedAt && (e.note.trim().length > 0 || e.kind === 'note' || e.kind === 'reset'))
+        .filter((e) => {
+          const h = habitMap.get(e.habitId);
+          return !h || !isArchivedHabit(h);
+        })
         .filter((e) => filterHabitId === 'all' || e.habitId === filterHabitId)
         .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt)),
-    [entries, filterHabitId],
+    [entries, filterHabitId, habitMap],
   );
 
   const selectedComposeHabit =

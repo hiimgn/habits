@@ -134,7 +134,7 @@ export function SlidingPillTrack({
         className={cn(
           'pointer-events-none absolute left-0 top-0 z-[1]',
           animate
-            ? 'transition-[transform,width,height,opacity] duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none'
+            ? 'transition-[transform,width,height,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none'
             : 'transition-none',
           pillClassName,
         )}

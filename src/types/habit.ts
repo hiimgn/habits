@@ -1,3 +1,7 @@
+import type {
+  IntegrationMetricGroup,
+  ProviderSyncState,
+} from '@/integrations/types';
 import type { Lang } from '@/lib/i18n';
 
 export type HabitType = 'count' | 'timer' | 'quit' | 'mood' | 'weight' | 'journal' | 'task';
@@ -7,7 +11,7 @@ export type ViewMode = 'compact' | 'weekly' | 'monthly' | 'yearly';
 export type CompletedBehavior = 'keep' | 'bottom' | 'hide';
 export type NavTab = 'habits' | 'journal' | 'calendar';
 
-export type HabitGoalType = 'positive' | 'negative' | 'none';
+export type HabitGoalType = 'positive' | 'negative';
 export type HabitGoalPeriod = 'day' | 'week' | 'month' | 'year' | 'custom';
 export type HabitDayScheduleMode = 'everyDay' | 'specificDays' | 'daysPerWeek';
 
@@ -67,7 +71,7 @@ export interface Habit {
   dayScheduleMode?: HabitDayScheduleMode;
   /** Target active days per week (1..7) when dayScheduleMode === 'daysPerWeek'. */
   daysPerWeek?: number;
-  /** Goal direction: positive ("at least"), negative ("at most"), or none. */
+  /** Goal direction: positive ("at least") or negative ("at most"). */
   goalType?: HabitGoalType;
   /** Goal evaluation window. */
   goalPeriod?: HabitGoalPeriod;
@@ -141,6 +145,10 @@ export interface AppSettings {
   autoSync: boolean;
   /** User-created custom habit lists for grouping/filtering. */
   customLists?: HabitList[];
+  /** Single authoritative provider ID per metric group to avoid double counting. */
+  preferredMetricSources?: Partial<Record<IntegrationMetricGroup, string | null>>;
+  /** Persisted connection status and last sync timestamp per provider ID. */
+  integrationStates?: Record<string, ProviderSyncState>;
 }
 
 export interface TimerLap {

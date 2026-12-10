@@ -44,23 +44,59 @@ export function matchesSearch(text: string, query: string): boolean {
   );
 }
 
-/** Canonicalize habit name for duplicate detection (trim, collapse spaces, case-insensitive). */
+/** Check whether a habit/task is active (not deleted and not archived). */
+export function isActiveHabit(h: { deletedAt?: string | null; archived?: boolean }): boolean {
+  return !h.deletedAt && !h.archived;
+}
+
+/** Check whether a habit/task is archived (not deleted and archived). */
+export function isArchivedHabit(h: { deletedAt?: string | null; archived?: boolean }): boolean {
+  return !h.deletedAt && Boolean(h.archived);
+}
+
+/** Shared selector for active (non-deleted, non-archived) habits/tasks. */
+export function getActiveHabits<
+  T extends { deletedAt?: string | null; archived?: boolean; type?: string },
+>(habits: T[], filter: 'all' | 'habits' | 'tasks' = 'all'): T[] {
+  return habits.filter((h) => {
+    if (!isActiveHabit(h)) return false;
+    if (filter === 'habits') return h.type !== 'task';
+    if (filter === 'tasks') return h.type === 'task';
+    return true;
+  });
+}
+
+/** Shared selector for archived (non-deleted, archived) habits. */
+export function getArchivedHabits<T extends { deletedAt?: string | null; archived?: boolean }>(
+  habits: T[],
+): T[] {
+  return habits.filter((h) => isArchivedHabit(h));
+}
+
+/** Canonicalize habit name for duplicate detection (trim, collapse spaces, case- and diacritic-insensitive). */
 export function normalizeHabitNameKey(name: string): string {
-  return name.trim().replace(/\s+/g, ' ').normalize('NFC').toLowerCase();
+  return normalizeVietnamese(name).trim().replace(/\s+/g, ' ');
 }
 
 /** Find an existing non-deleted, non-task habit matching `name` (optionally excluding `excludeId`). */
 export function findDuplicateHabit<
-  T extends { id: string; name: string; type?: string; deletedAt?: string | null },
+  T extends {
+    id: string;
+    name: string;
+    type?: string;
+    deletedAt?: string | null;
+    archived?: boolean;
+  },
 >(habits: T[], name: string, excludeId?: string): T | undefined {
   const key = normalizeHabitNameKey(name);
   if (!key) return undefined;
-  return habits.find(
+  const matches = habits.filter(
     (h) =>
       !h.deletedAt &&
       h.type !== 'task' &&
       h.id !== excludeId &&
       normalizeHabitNameKey(h.name) === key,
   );
+  return matches.find((h) => !h.archived) ?? matches[0];
 }
 

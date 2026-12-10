@@ -1,5 +1,5 @@
 import type { Lang } from '@/lib/i18n';
-import type { Habit, HabitEntry } from '@/types/habit';
+import type { Habit, HabitEntry, HabitGoalType } from '@/types/habit';
 
 export interface WeekDayInfo {
   dateKey: string;
@@ -211,8 +211,37 @@ export function getMeasureIntensity(
 }
 
 /** True for habits tracked against a numeric target (count, timer, or journal). */
-export function isTargetHabit(habit: Habit): boolean {
+export function isTargetHabit(habit: Pick<Habit, 'type'>): boolean {
   return habit.type === 'count' || habit.type === 'timer' || habit.type === 'journal';
+}
+
+/** Coerce legacy stored goalType values (including removed 'none') safely to positive | negative. */
+export function normalizeHabitGoalType(goalType?: string | null): HabitGoalType {
+  return goalType === 'negative' ? 'negative' : 'positive';
+}
+
+/** Ensure any persisted or imported habit record conforms to positive | negative goal invariants without data loss. */
+export function normalizeHabitRecord(habit: Habit): Habit {
+  const goalType = normalizeHabitGoalType(habit.goalType);
+  if (!isTargetHabit(habit)) {
+    return habit.goalType === goalType ? habit : { ...habit, goalType };
+  }
+  const safeTarget =
+    goalType === 'negative'
+      ? Number.isFinite(habit.target) && habit.target >= 0
+        ? habit.target
+        : 0
+      : Number.isFinite(habit.target) && habit.target > 0
+        ? habit.target
+        : 1;
+  if (habit.goalType === goalType && habit.target === safeTarget) {
+    return habit;
+  }
+  return {
+    ...habit,
+    goalType,
+    target: safeTarget,
+  };
 }
 
 export function isHoursUnit(unit?: string | null): boolean {
@@ -358,13 +387,10 @@ export function getHabitPeriodTotal(
 
 /** Determine whether a numeric value satisfies a habit's goalType & target. */
 export function isHabitGoalSatisfied(
-  habit: Pick<Habit, 'type' | 'target' | 'goalType'>,
+  habit: Pick<Habit, 'type' | 'target'> & { goalType?: HabitGoalType | string },
   value: number,
 ): boolean {
-  const goalType = habit.goalType || 'positive';
-  if (goalType === 'none') {
-    return value > 0;
-  }
+  const goalType = normalizeHabitGoalType(habit.goalType);
   if (goalType === 'negative') {
     return value <= Math.max(0, habit.target) + 1e-6;
   }
@@ -383,7 +409,6 @@ export function getHabitSegmentCount(
   habit: Pick<Habit, 'type' | 'target' | 'goalType'> & { unit?: string },
 ): number {
   if (habit.type !== 'count' && habit.type !== 'timer' && habit.type !== 'journal') return 1;
-  if (habit.goalType === 'none') return 1;
 
   if (isHoursUnit(habit.unit)) {
     const totalMins = splitHoursAndMinutes(habit.target || 0).totalMinutes;

@@ -63,7 +63,7 @@ export function SegmentedControl<T extends string>({
             title={opt.title}
             onClick={() => onValueChange(opt.value)}
             className={cn(
-              'relative z-10 rounded-full transition-colors cursor-pointer whitespace-nowrap flex items-center justify-center gap-1.5 min-w-0 disabled:opacity-45 disabled:pointer-events-none',
+              'relative z-10 rounded-full transition-colors cursor-pointer whitespace-nowrap flex items-center justify-center gap-1.5 min-w-0 disabled:opacity-45 disabled:pointer-events-none after:content-[""] after:absolute after:inset-x-0 after:top-1/2 after:-translate-y-1/2 after:min-h-[44px]',
               size === 'sm'
                 ? 'h-7 px-2.5 text-xs'
                 : 'h-[30px] px-3 text-[13px]',

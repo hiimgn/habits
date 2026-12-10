@@ -13,7 +13,7 @@ import {
   isTargetHabit,
 } from '@/lib/date';
 import { useI18n } from '@/lib/i18n';
-import { cn } from '@/lib/utils';
+import { cn, getActiveHabits } from '@/lib/utils';
 import type { Habit, HabitEntry } from '@/types/habit';
 
 interface MonthlyHabitGridsProps {
@@ -40,7 +40,7 @@ export function MonthlyHabitGrids({
   onCellQuickToggle,
 }: MonthlyHabitGridsProps) {
   const { t } = useI18n();
-  const displayHabits = habits.filter((h) => h.type !== 'task');
+  const displayHabits = getActiveHabits(habits, 'habits');
   const monthDays = getMonthDays(year, monthIndex0);
   const grid = getMonthCalendarGrid(year, monthIndex0);
 
@@ -113,8 +113,6 @@ export function MonthlyHabitGrids({
                     level = getQuitDayIntensity(habit, cell.dateKey, todayKey, resets, entries);
                   } else if (isMeasure) {
                     level = getMeasureIntensity(habit.type, measures.get(cell.dateKey));
-                  } else if (habit.goalType === 'none') {
-                    level = (totals.get(cell.dateKey) || 0) > 0 ? 4 : 0;
                   } else if (habit.goalType === 'negative') {
                     level = isHabitGoalSatisfied(habit, totals.get(cell.dateKey) || 0) ? 4 : 1;
                   } else {

@@ -113,6 +113,7 @@ export function TimerQuickModal({
             <div className="grid grid-cols-3 gap-2">
               <Input
                 type="number"
+                inputMode="numeric"
                 min={1}
                 max={600}
                 value={customMin}

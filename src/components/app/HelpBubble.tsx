@@ -1,5 +1,9 @@
 import {
+  createContext,
+  useCallback,
+  useContext,
   useId,
+  useMemo,
   useRef,
   useState,
   type MouseEvent,
@@ -15,6 +19,38 @@ import {
 } from '@/components/ui/popover';
 import { dispatchBackPress, useBackStack } from '@/lib/backStack';
 import { cn } from '@/lib/utils';
+
+interface HelpBubbleContextValue {
+  activeId: string | null;
+  openBubble: (id: string) => void;
+  closeBubble: (id: string) => void;
+}
+
+const HelpBubbleContext = createContext<HelpBubbleContextValue | null>(null);
+
+/**
+ * Shared coordinator so only a single HelpBubble popover stays open at any time.
+ */
+export function HelpBubbleProvider({ children }: { children: ReactNode }) {
+  const [activeId, setActiveId] = useState<string | null>(null);
+
+  const openBubble = useCallback((id: string) => {
+    setActiveId(id);
+  }, []);
+
+  const closeBubble = useCallback((id: string) => {
+    setActiveId((prev) => (prev === id ? null : prev));
+  }, []);
+
+  const value = useMemo(
+    () => ({ activeId, openBubble, closeBubble }),
+    [activeId, openBubble, closeBubble],
+  );
+
+  return (
+    <HelpBubbleContext.Provider value={value}>{children}</HelpBubbleContext.Provider>
+  );
+}
 
 /**
  * Floating help popover triggered by tapping the circled `i` (`Info`) icon.
@@ -39,9 +75,27 @@ export function HelpBubble({
     ariaDescribedBy: string | undefined;
   }) => ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
+  const [localOpen, setLocalOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const tooltipId = useId();
+  const ctx = useContext(HelpBubbleContext);
+
+  const open = ctx ? ctx.activeId === tooltipId : localOpen;
+
+  const setOpen = useCallback(
+    (next: boolean) => {
+      if (ctx) {
+        if (next) {
+          ctx.openBubble(tooltipId);
+        } else {
+          ctx.closeBubble(tooltipId);
+        }
+      } else {
+        setLocalOpen(next);
+      }
+    },
+    [ctx, tooltipId],
+  );
 
   useBackStack({
     enabled: open,

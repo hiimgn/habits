@@ -1,24 +1,15 @@
-import { useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Ban,
   BookOpen,
-  Check,
-  ChevronRight,
   Scale,
-  Search,
   Smile,
   SquareActivity,
   SquareCheck,
-  X,
 } from 'lucide-react';
-import {
-  AppSheet,
-  Chip,
-  ChipScroller,
-  EmptyState,
-  IconButton,
-} from '@/components/app';
-import { Button, Card, Input } from '@/components/ui';
+import { Chip, HelpBubble } from '@/components/app';
+import { Button, Popover, PopoverArrow, PopoverContent, PopoverTrigger } from '@/components/ui';
+import { useBackStack } from '@/lib/backStack';
 import { useI18n } from '@/lib/i18n';
 import {
   SUGGESTION_SECTIONS,
@@ -26,17 +17,13 @@ import {
   type Suggestion,
   type SuggestionSection,
 } from '@/lib/suggestions';
-import { matchesSearch, normalizeHabitNameKey } from '@/lib/utils';
+import { cn, normalizeHabitNameKey } from '@/lib/utils';
 import type { Habit, HabitDraft } from '@/types/habit';
 
 interface NewHabitPageProps {
   existingHabits?: Habit[];
-  searchMode: boolean;
-  query: string;
-  onQueryChange: (next: string) => void;
   onPickSuggestion: (draft: HabitDraft) => void;
-  onCustomHabit: (prefillName?: string) => void;
-  onOpenExistingHabit?: (habit: Habit) => void;
+  onRestoreHabit?: (habit: Habit) => Promise<boolean> | boolean | void;
 }
 
 function renderSectionIcon(name: SuggestionSection['iconName']) {
@@ -58,240 +45,239 @@ function renderSectionIcon(name: SuggestionSection['iconName']) {
   }
 }
 
+function DuplicateSuggestionChip({
+  label,
+  bubbleText,
+  restoreLabel,
+  onRestore,
+  stretched,
+}: {
+  label: string;
+  bubbleText: string;
+  restoreLabel?: string;
+  onRestore?: () => void;
+  stretched: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+
+  useBackStack({
+    enabled: open,
+    kind: 'popover',
+    onBack: () => setOpen(false),
+  });
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Chip
+          variant="muted"
+          size="lg"
+          className={cn('opacity-60', stretched && 'grow justify-center text-center')}
+        >
+          <span>{label}</span>
+        </Chip>
+      </PopoverTrigger>
+      <PopoverContent
+        side="top"
+        align="center"
+        sideOffset={8}
+        collisionPadding={12}
+        avoidCollisions
+        onOpenAutoFocus={(e) => e.preventDefault()}
+        onCloseAutoFocus={(e) => e.preventDefault()}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (!onRestore) {
+            setOpen(false);
+          }
+        }}
+        className="w-max max-w-[min(280px,calc(100vw-24px))] rounded-xl border border-[var(--border-subtle)] bg-[var(--card)] text-[var(--card-foreground)] px-3 py-2 text-xs font-medium leading-snug shadow-md"
+      >
+        <div className="flex items-center gap-2.5">
+          <span>{bubbleText}</span>
+          {restoreLabel && onRestore ? (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={(e) => {
+                e.stopPropagation();
+                setOpen(false);
+                onRestore();
+              }}
+              className="h-7 px-2.5 text-[11px] shrink-0"
+            >
+              {restoreLabel}
+            </Button>
+          ) : null}
+        </div>
+        <PopoverArrow width={12} height={7} />
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/**
+ * Hàng chip tự xuống dòng.
+ * Mọi hàng TRỪ hàng cuối giãn đều bằng flex-grow để căn lề hai bên;
+ * hàng cuối giữ kích thước tự nhiên và căn trái.
+ * Ghi chú: hiện đo offsetTop bằng DOM để xác định chip nào thuộc hàng cuối — có thể nâng cấp đo JS chi tiết hơn nếu muốn hàng cuối cũng căn đều.
+ */
+function SuggestionChipRow({
+  items,
+  rowIdx,
+  existingByKey,
+  onPick,
+  onRestoreHabit,
+}: {
+  items: Suggestion[];
+  rowIdx: number;
+  existingByKey: Map<string, Habit>;
+  onPick: (item: Suggestion) => void;
+  onRestoreHabit?: (habit: Habit) => Promise<boolean> | boolean | void;
+}) {
+  const { lang, t } = useI18n();
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [stretchedIndices, setStretchedIndices] = useState<boolean[]>([]);
+
+  useLayoutEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+
+    const measure = () => {
+      const children = Array.from(el.children) as HTMLElement[];
+      if (children.length === 0) return;
+      let maxTop = -Infinity;
+      const tops = children.map((child) => {
+        const top = child.offsetTop;
+        if (top > maxTop) maxTop = top;
+        return top;
+      });
+      const next = tops.map((top) => top < maxTop - 2);
+      setStretchedIndices((prev) =>
+        prev.length === next.length && prev.every((v, i) => v === next[i]) ? prev : next,
+      );
+    };
+
+    measure();
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(measure);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+  }, [items, lang]);
+
+  return (
+    <div ref={containerRef} className="flex flex-wrap gap-2">
+      {items.map((item, idx) => {
+        const key = normalizeHabitNameKey(item.label[lang]);
+        const existingHabit = key.length > 0 ? existingByKey.get(key) : undefined;
+        const stretched = Boolean(stretchedIndices[idx]);
+
+        if (existingHabit) {
+          const isArchived = Boolean(existingHabit.archived);
+          return (
+            <DuplicateSuggestionChip
+              key={item.label.en}
+              label={item.label[lang]}
+              bubbleText={
+                isArchived ? t('suggestionArchivedBubble') : t('suggestionDuplicateBubble')
+              }
+              restoreLabel={isArchived && onRestoreHabit ? t('archivedRestoreBtn') : undefined}
+              onRestore={
+                isArchived && onRestoreHabit
+                  ? () => {
+                      void onRestoreHabit(existingHabit);
+                    }
+                  : undefined
+              }
+              stretched={stretched}
+            />
+          );
+        }
+
+        return (
+          <Chip
+            key={item.label.en}
+            variant="accent"
+            tone={(((idx + rowIdx) % 3) + 1) as 1 | 2 | 3}
+            size="lg"
+            onClick={() => onPick(item)}
+            className={cn(stretched && 'grow justify-center text-center')}
+          >
+            <span>{item.label[lang]}</span>
+          </Chip>
+        );
+      })}
+    </div>
+  );
+}
+
 export function NewHabitPage({
   existingHabits = [],
-  searchMode,
-  query,
-  onQueryChange,
   onPickSuggestion,
-  onCustomHabit,
-  onOpenExistingHabit,
+  onRestoreHabit,
 }: NewHabitPageProps) {
   const { lang, t } = useI18n();
-  const [duplicatePromptHabit, setDuplicatePromptHabit] = useState<Habit | null>(null);
 
   const existingByKey = useMemo(() => {
     const map = new Map<string, Habit>();
     for (const h of existingHabits) {
       if (h.deletedAt || h.type === 'task') continue;
       const key = normalizeHabitNameKey(h.name);
-      if (key && !map.has(key)) {
+      if (!key) continue;
+      const prev = map.get(key);
+      if (!prev || (prev.archived && !h.archived)) {
         map.set(key, h);
       }
     }
     return map;
   }, [existingHabits]);
 
-  const allSuggestions = useMemo<Suggestion[]>(() => {
-    const items: Suggestion[] = [];
-    for (const section of SUGGESTION_SECTIONS) {
-      for (const row of section.rows) {
-        items.push(...row.items);
-      }
-    }
-    return items;
-  }, []);
-
-  const filteredSuggestions = useMemo(() => {
-    if (!query.trim()) return [];
-    return allSuggestions.filter((item) => matchesSearch(item.label[lang], query));
-  }, [allSuggestions, query, lang]);
-
-  const isSearchingWithQuery = searchMode && query.trim().length > 0;
-  const queryExistingHabit = isSearchingWithQuery
-    ? existingByKey.get(normalizeHabitNameKey(query))
-    : undefined;
-
-  const handleSuggestionClick = (item: Suggestion) => {
-    const existing = existingByKey.get(normalizeHabitNameKey(item.label[lang]));
-    if (existing) {
-      setDuplicatePromptHabit(existing);
-      return;
-    }
-    onPickSuggestion(toHabitDraft(item, lang));
-  };
-
   return (
-    <div className="space-y-4">
-      {searchMode ? (
-        <div className="relative">
-          <Search
-            className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-            strokeWidth={1.75}
-          />
-          <Input
-            value={query}
-            onChange={(e) => onQueryChange(e.target.value)}
-            placeholder={t('searchHabitsPlaceholder')}
-            autoFocus
-            className="h-10 pl-9 pr-10 rounded-full text-xs"
-          />
-          {query ? (
-            <IconButton
-              variant="ghost"
-              size="xs"
-              aria-label={t('clearSearch')}
-              onClick={() => onQueryChange('')}
-              className="absolute right-1.5 top-1/2 -translate-y-1/2"
-            >
-              <X className="w-3.5 h-3.5" strokeWidth={1.75} />
-            </IconButton>
-          ) : null}
-        </div>
-      ) : null}
-
-      {isSearchingWithQuery ? (
-        <div className="py-3 space-y-4">
-          {filteredSuggestions.length > 0 ? (
-            <div className="flex flex-wrap gap-2">
-              {filteredSuggestions.map((item, idx) => {
-                const existing = existingByKey.get(normalizeHabitNameKey(item.label[lang]));
-                return (
-                  <Chip
-                    key={`${item.label[lang]}-${idx}`}
-                    variant={existing ? 'locked' : 'accent'}
-                    tone={((idx % 3) + 1) as 1 | 2 | 3}
-                    size="lg"
-                    onClick={() => handleSuggestionClick(item)}
-                    title={existing ? t('suggestionAlreadyAdded') : undefined}
-                  >
-                    {existing ? <Check className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} /> : null}
-                    <span>{item.label[lang]}</span>
-                  </Chip>
-                );
-              })}
-            </div>
-          ) : queryExistingHabit ? (
-            <EmptyState
-              description={
-                queryExistingHabit.archived
-                  ? t('duplicateHabitArchivedWarning', { name: queryExistingHabit.name })
-                  : t('duplicateHabitWarning', { name: queryExistingHabit.name })
-              }
-              action={
-                <Button
-                  variant="primary"
-                  size="lg"
-                  onClick={() => {
-                    if (onOpenExistingHabit) {
-                      onOpenExistingHabit(queryExistingHabit);
-                    } else {
-                      setDuplicatePromptHabit(queryExistingHabit);
-                    }
-                  }}
-                >
-                  {t('duplicateHabitOpenExisting')}
-                  <ChevronRight className="w-4 h-4" strokeWidth={1.75} />
-                </Button>
-              }
-              className="max-w-sm mx-auto"
+    <div className="divide-y divide-[var(--border-subtle)]">
+      {SUGGESTION_SECTIONS.map((section, sIdx) => (
+        <section
+          key={section.id}
+          className={cn('space-y-3', sIdx === 0 ? 'pt-0.5 pb-4' : 'py-4')}
+        >
+          {/* Flat Section Header: Icon + Title + HelpBubble (i) */}
+          <div className="flex items-center gap-2">
+            {renderSectionIcon(section.iconName)}
+            <h3 className="text-[14px] font-semibold text-[var(--text-primary)]">
+              {t(section.titleKey)}
+            </h3>
+            <HelpBubble
+              helpText={t(section.descKey)}
+              ariaLabel={t(section.titleKey)}
             />
-          ) : (
-            <EmptyState
-              description={t('noSuggestionMatch', { query: query.trim() })}
-              action={
-                <Button
-                  variant="primary"
-                  size="lg"
-                  onClick={() => onCustomHabit(query.trim())}
-                >
-                  {t('createCustomQueryBtn', { query: query.trim() })}
-                  <ChevronRight className="w-4 h-4" strokeWidth={1.75} />
-                </Button>
-              }
-              className="max-w-sm mx-auto"
-            />
-          )}
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 lg:gap-4">
-          {SUGGESTION_SECTIONS.map((section) => (
-            <Card key={section.id} className="p-3.5 lg:p-4 space-y-3 min-w-0">
-              {/* Section Header Row */}
-              <div className="flex items-center gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-inset)] p-1">
-                <div className="shrink-0 self-stretch rounded-lg bg-[var(--bg-surface-2)] border border-[var(--border-subtle)]/70 flex items-center gap-1.5 px-2.5 py-1 text-[13px] font-semibold text-[var(--text-primary)] whitespace-nowrap">
-                  {renderSectionIcon(section.iconName)}
-                  <span>{t(section.titleKey)}</span>
-                </div>
-                <div className="flex-1 min-w-0 pr-2 py-0.5 text-[12px] leading-[1.35] text-[var(--text-secondary)]">
-                  {t(section.descKey)}
-                </div>
-              </div>
+          </div>
 
-              {/* Suggestion Rows */}
-              <div className="space-y-2.5">
-                {section.rows.map((row, rIdx) => (
-                  <div
-                    key={row.rowLabelKey || `${section.id}-row-${rIdx}`}
-                    className="flex items-center gap-2"
-                  >
-                    {row.rowLabelKey ? (
-                      <span className="w-[68px] shrink-0 text-[13px] text-[var(--text-secondary)]">
-                        {t(row.rowLabelKey)}
-                      </span>
-                    ) : null}
-
-                    <ChipScroller
-                      wrapOnDesktop
-                      fadeSizePx={18}
-                      className="flex-1 min-w-0"
-                      innerClassName="gap-2"
-                    >
-                      {row.items.map((item, idx) => {
-                        const existing = existingByKey.get(normalizeHabitNameKey(item.label[lang]));
-                        return (
-                          <Chip
-                            key={item.label.en}
-                            variant={existing ? 'locked' : 'accent'}
-                            tone={(((idx + rIdx) % 3) + 1) as 1 | 2 | 3}
-                            size="lg"
-                            onClick={() => handleSuggestionClick(item)}
-                            title={existing ? t('suggestionAlreadyAdded') : undefined}
-                          >
-                            {existing ? (
-                              <Check className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
-                            ) : null}
-                            <span>{item.label[lang]}</span>
-                          </Chip>
-                        );
-                      })}
-                    </ChipScroller>
+          {/* Group Rows: Label above wrapped chip row */}
+          <div className="space-y-5">
+            {section.rows.map((row, rIdx) => (
+              <div
+                key={row.rowLabelKey || `${section.id}-row-${rIdx}`}
+                className="space-y-2"
+              >
+                {row.rowLabelKey ? (
+                  <div className="text-xs font-medium text-[var(--text-secondary)]">
+                    {t(row.rowLabelKey)}
                   </div>
-                ))}
-              </div>
-            </Card>
-          ))}
-        </div>
-      )}
+                ) : null}
 
-      {/* Layer-2 Duplicate Warning Sheet */}
-      <AppSheet
-        open={Boolean(duplicatePromptHabit)}
-        onClose={() => setDuplicatePromptHabit(null)}
-        size="compact"
-        title={t('duplicateHabitDialogTitle')}
-        maxWidthClass="max-w-xs"
-        primaryAction={
-          duplicatePromptHabit && onOpenExistingHabit
-            ? {
-                label: t('duplicateHabitOpenExisting'),
-                onClick: () => {
-                  const target = duplicatePromptHabit;
-                  setDuplicatePromptHabit(null);
-                  onOpenExistingHabit(target);
-                },
-              }
-            : undefined
-        }
-      >
-        {duplicatePromptHabit ? (
-          <p className="text-sm text-[var(--text-secondary)]">
-            {duplicatePromptHabit.archived
-              ? t('duplicateHabitArchivedWarning', { name: duplicatePromptHabit.name })
-              : t('duplicateHabitWarning', { name: duplicatePromptHabit.name })}
-          </p>
-        ) : null}
-      </AppSheet>
+                <SuggestionChipRow
+                  items={row.items}
+                  rowIdx={rIdx}
+                  existingByKey={existingByKey}
+                  onPick={(item) => onPickSuggestion(toHabitDraft(item, lang))}
+                  onRestoreHabit={onRestoreHabit}
+                />
+              </div>
+            ))}
+          </div>
+        </section>
+      ))}
     </div>
   );
 }

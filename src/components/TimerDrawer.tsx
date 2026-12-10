@@ -34,7 +34,7 @@ import {
 import { isHoursUnit, isTargetHabit } from '@/lib/date';
 import { loadLastCountdownSeconds, saveLastCountdownSeconds } from '@/lib/db';
 import { displayUnit, useI18n, type Lang } from '@/lib/i18n';
-import { cn, createId } from '@/lib/utils';
+import { cn, createId, getActiveHabits } from '@/lib/utils';
 import type { ActiveTimerState, Habit, TimerEvent, TimerLap } from '@/types/habit';
 
 interface TimerDrawerProps {
@@ -187,7 +187,7 @@ export function TimerDrawer({
   const [attachNoteOpen, setAttachNoteOpen] = useState(false);
   const [entryNote, setEntryNote] = useState('');
 
-  const eligibleHabits = habits.filter((h) => !h.deletedAt && !h.archived && isTargetHabit(h));
+  const eligibleHabits = getActiveHabits(habits, 'habits').filter(isTargetHabit);
   const completedNoticeRef = useRef(false);
 
   useEffect(() => {
@@ -548,19 +548,28 @@ export function TimerDrawer({
           <SelectTrigger
             aria-label={t('timerFocusLabel')}
             className={cn(
-              'w-64 h-10 bg-[var(--bg-surface-2)]',
+              'w-fit min-w-[160px] max-w-full h-10 bg-[var(--bg-surface-2)]',
               selectedHabit && (isRunning || elapsedMs > 0) && 'border-[var(--border-strong)]',
             )}
           >
             <SelectValue placeholder={t('timerSelectHabitPlaceholder')} />
           </SelectTrigger>
-          <SelectContent align="center">
+          <SelectContent
+            align="center"
+            className="max-w-[min(280px,calc(100vw-24px))]"
+          >
             {eligibleHabits.map((h) => (
-              <SelectItem key={h.id} value={h.id}>
+              <SelectItem
+                key={h.id}
+                value={h.id}
+                className="[&>span:first-child]:truncate"
+              >
                 {h.name}
               </SelectItem>
             ))}
-            <SelectItem value="__none__">{t('timerNoHabitOption')}</SelectItem>
+            <SelectItem value="__none__" className="[&>span:first-child]:truncate">
+              {t('timerNoHabitOption')}
+            </SelectItem>
           </SelectContent>
         </Select>
       </div>
@@ -920,7 +929,7 @@ export function TimerDrawer({
                 const n = Math.round(Number(saveValue) || 0);
                 setSaveValue(String(Math.max(1, Math.min(9999, n))));
               }}
-              className="no-spinner w-20 h-10 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 text-center text-lg font-bold tabular-nums text-[var(--text-primary)] focus:outline-none focus:border-[var(--border-strong)]"
+              className="w-20 h-10 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 text-center text-lg font-bold tabular-nums text-[var(--text-primary)] focus:outline-none focus:border-[var(--border-strong)]"
             />
 
             <IconButton

@@ -4,7 +4,7 @@ import { TaskCalendar } from '@/components/TaskCalendar';
 import { IconButton, PageHeader } from '@/components/app';
 import { formatMonthYearComma, parseDateKey } from '@/lib/date';
 import { useI18n } from '@/lib/i18n';
-import { cn } from '@/lib/utils';
+import { cn, getActiveHabits } from '@/lib/utils';
 import type { Habit, HabitEntry } from '@/types/habit';
 
 interface MonthlyViewProps {
@@ -68,10 +68,7 @@ export function MonthlyView({
     onSelectedDateChange?.(calendarDateKey);
   }, [calendarDateKey, onSelectedDateChange]);
 
-  const activeTasks = useMemo(
-    () => habits.filter((h) => !h.deletedAt && !h.archived && h.type === 'task'),
-    [habits],
-  );
+  const activeTasks = useMemo(() => getActiveHabits(habits, 'tasks'), [habits]);
 
   const isCurrentMonth = viewYear === todayYear && viewMonth0 === todayMonth0;
 
