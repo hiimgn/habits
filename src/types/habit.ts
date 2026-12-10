@@ -52,6 +52,8 @@ export interface HabitDraft {
   quitStartedAt?: string | null;
   quitMilestonesEnabled?: boolean;
   quitMilestones?: string[];
+  weightGoalEnabled?: boolean;
+  weightGoalKg?: number | null;
 }
 
 export interface Habit {
@@ -103,6 +105,10 @@ export interface Habit {
   quitMilestonesEnabled?: boolean;
   /** Enabled quit milestone IDs (e.g. '1d', '1w', '1m', '1y'). */
   quitMilestones?: string[];
+  /** Whether target weight goal is enabled (weight habits only). */
+  weightGoalEnabled?: boolean;
+  /** Target body weight in kg (weight habits only, 20..300). */
+  weightGoalKg?: number | null;
   /** Optional due date (YYYY-MM-DD) for task items only; null means no deadline. */
   dueDateKey?: string | null;
   sortOrder: number;
@@ -127,6 +133,8 @@ export interface HabitEntry {
   previousQuitStart?: string | null;
   /** False when logged without a specific clock time (date-only entry). */
   hasTime?: boolean;
+  /** Explicit user-selected timestamp (ISO) for measure records; mirrors occurredAt when set. */
+  timestamp?: string;
   occurredAt: string;
   updatedAt: string;
   deletedAt: string | null;

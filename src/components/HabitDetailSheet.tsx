@@ -24,6 +24,7 @@ import {
   X,
 } from 'lucide-react';
 import { DateTimeWheelPicker } from '@/components/DateTimeWheelPicker';
+import { MeasureHistoryTab } from '@/components/measure';
 import { HabitStatsPanel } from '@/components/stats';
 import {
   AppSheet,
@@ -50,11 +51,12 @@ import {
   formatDurationVerbose,
   formatFullDate,
   formatFullMonthYear,
+  formatGoalPillNumber,
   formatHoursVerbose,
   formatQuitDetailDuration,
   formatQuitSinceTimestamp,
   getHabitPeriodTotal,
-  getHabitSegmentCount,
+  getHabitStartDateKey,
   getHabitStepAmount,
   getHabitStreakRuns,
   getLatestMeasureOnOrBefore,
@@ -70,17 +72,27 @@ import {
   isHoursUnit,
   isTargetHabit,
   parseDateKey,
+  resolveEntryTimestampIso,
   splitHoursAndMinutes,
   type SkipMode,
 } from '@/lib/date';
 import { useBackStack } from '@/lib/backStack';
+import { isHabitCompletedInPeriod } from '@/lib/grouping';
 import { displayHabitUnit, useI18n, type Lang } from '@/lib/i18n';
+import {
+  formatWeightKgValue,
+  formatWeightRecordDateParts,
+  getActiveWeightEntries,
+  getLatestWeightEntry,
+  sortMeasureEntriesNewestFirst,
+} from '@/lib/measureRecords';
 import { getMoodLabel } from '@/lib/mood';
+import { getProgressRingState } from '@/lib/progressRing';
 import type { StatsPeriod } from '@/lib/stats';
 import { cn } from '@/lib/utils';
 import type { Habit, HabitEntry } from '@/types/habit';
 
-type DetailTab = 'track' | 'stats' | 'activity';
+type DetailTab = 'track' | 'stats' | 'activity' | 'history';
 
 interface HabitDetailSheetProps {
   habit: Habit | null;
@@ -109,6 +121,9 @@ interface HabitDetailSheetProps {
   onUpdateQuitStart?: (habit: Habit, newIso: string, afterPolicy: 'delete' | 'keep') => void;
   onDeleteQuitStart?: (habit: Habit) => void;
   onOpenMeasureModal?: (habit: Habit, dateKey: string) => void;
+  onOpenWeightEntry?: (habit: Habit, editingEntry: HabitEntry | null) => void;
+  onDeleteAllWeightEntries?: (habit: Habit) => Promise<void> | void;
+  onExportWeightCsv?: (habit: Habit, weightEntries: HabitEntry[]) => void;
 }
 
 const EN_FULL_MONTHS = [
@@ -129,8 +144,12 @@ const EN_FULL_MONTHS = [
 function formatEntryDateTime(entry: HabitEntry): string {
   const [y, m, d] = entry.dateKey.split('-');
   const datePart = y && m && d ? `${d}/${m}/${y}` : entry.dateKey;
-  if (entry.hasTime === false) return datePart;
-  const dt = new Date(entry.occurredAt);
+  if (entry.hasTime === false && !entry.timestamp) return datePart;
+  const iso =
+    entry.kind === 'measure' || entry.timestamp
+      ? resolveEntryTimestampIso(entry)
+      : entry.occurredAt;
+  const dt = new Date(iso);
   if (Number.isNaN(dt.getTime())) return datePart;
   const hh = String(dt.getHours()).padStart(2, '0');
   const mm = String(dt.getMinutes()).padStart(2, '0');
@@ -173,6 +192,9 @@ export function HabitDetailSheet({
   onUpdateQuitStart,
   onDeleteQuitStart,
   onOpenMeasureModal,
+  onOpenWeightEntry,
+  onDeleteAllWeightEntries,
+  onExportWeightCsv,
 }: HabitDetailSheetProps) {
   const { lang, t } = useI18n();
   const lastHabitRef = useRef<Habit | null>(null);
@@ -347,8 +369,21 @@ export function HabitDetailSheet({
       habit
         ? entries
             .filter((e) => !e.deletedAt && e.habitId === habit.id)
-            .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))
+            .sort((a, b) => {
+              const isoA = a.kind === 'measure' || a.timestamp ? resolveEntryTimestampIso(a) : a.occurredAt;
+              const isoB = b.kind === 'measure' || b.timestamp ? resolveEntryTimestampIso(b) : b.occurredAt;
+              const msA = new Date(isoA).getTime();
+              const msB = new Date(isoB).getTime();
+              if (Number.isFinite(msA) && Number.isFinite(msB) && msA !== msB) {
+                return msB - msA;
+              }
+              return isoB.localeCompare(isoA);
+            })
         : [],
+    [entries, habit],
+  );
+  const weightMeasureEntries = useMemo(
+    () => (habit && habit.type === 'weight' ? getActiveWeightEntries(entries, habit.id) : []),
     [entries, habit],
   );
 
@@ -367,6 +402,38 @@ export function HabitDetailSheet({
       : getQuitElapsedMs(habit, Date.now());
     return (((elapsedMs % 60000) + 60000) % 60000) / 1000;
   }, [habit?.id, habit?.type, habit?.quitStartedAt, selectedDateKey]);
+
+  const [heroTransitionMs, setHeroTransitionMs] = useState(300);
+  const prevHeroTrackRef = useRef<{ contextKey: string; periodValue: number } | null>(null);
+  const heroPeriodValueForTransition = habit
+    ? getHabitPeriodTotal(habit, totalsByDate, selectedDateKey)
+    : 0;
+  const heroTargetForTransition = habit
+    ? (habit.goalType || 'positive') === 'negative'
+      ? Math.max(0, habit.target)
+      : habit.target > 0
+        ? habit.target
+        : 1
+    : 1;
+
+  useLayoutEffect(() => {
+    const contextKey = `${habit?.id ?? ''}:${selectedDateKey}`;
+    const prev = prevHeroTrackRef.current;
+    prevHeroTrackRef.current = { contextKey, periodValue: heroPeriodValueForTransition };
+
+    if (!habit || !prev || prev.contextKey !== contextKey) {
+      setHeroTransitionMs(300);
+      return;
+    }
+
+    const deltaVal = Math.abs(heroPeriodValueForTransition - prev.periodValue);
+    if (deltaVal <= 1e-6) return;
+
+    const denom = heroTargetForTransition > 0 ? heroTargetForTransition : 1;
+    const deltaRatio = Math.min(1, deltaVal / denom);
+    const nextMs = Math.min(850, Math.max(300, Math.round(280 + deltaRatio * 570)));
+    setHeroTransitionMs(nextMs);
+  }, [habit, selectedDateKey, heroPeriodValueForTransition, heroTargetForTransition]);
 
   if (!habit) {
     return (
@@ -403,14 +470,31 @@ export function HabitDetailSheet({
   const periodValue = getHabitPeriodTotal(habit, totalsByDate, selectedDateKey);
   const selectedDaySkip = skipByDate.get(selectedDateKey);
   const selectedMeasureVal = measureByDate.get(selectedDateKey);
-  const latestWeightOnDay =
+  const latestWeightEntryOnDay =
     habit.type === 'weight'
+      ? getLatestWeightEntry(entries, habit.id, selectedDateKey)
+      : null;
+  const latestWeightOnDay = latestWeightEntryOnDay
+    ? { dateKey: latestWeightEntryOnDay.dateKey, value: latestWeightEntryOnDay.value }
+    : habit.type === 'weight'
       ? getLatestMeasureOnOrBefore(measureByDate, selectedDateKey)
       : null;
 
   const isCompletedOnSelected = isMeasure
-    ? selectedMeasureVal !== undefined
+    ? isHabitCompletedInPeriod(habit, habitEntries, selectedDateKey, {
+        totalsByDate,
+        measureByDate,
+      })
     : habit.type !== 'quit' && isHabitGoalSatisfied(habit, periodValue);
+
+  const habitStartKey = getHabitStartDateKey(habit, dayRolloverHour);
+  const heroValidDate =
+    goalType === 'negative'
+      ? selectedDateKey <= todayKey && selectedDateKey >= habitStartKey
+      : selectedDateKey <= todayKey;
+  const heroRingState = targetBased
+    ? getProgressRingState(habit, periodValue, { isValidDate: heroValidDate, lang })
+    : null;
 
   const progressRatio = isMeasure
     ? isCompletedOnSelected
@@ -419,7 +503,9 @@ export function HabitDetailSheet({
     : habit.type === 'quit'
       ? 0
       : Math.min(1, Math.max(0, periodValue / Math.max(1e-6, target)));
-  const progressPercent = Math.round(progressRatio * 1000) / 10;
+  const progressPercent = heroRingState
+    ? Math.round(heroRingState.fillRatio * 1000) / 10
+    : Math.round(progressRatio * 1000) / 10;
 
   const periodSuffix =
     goalPeriod === 'week'
@@ -450,9 +536,12 @@ export function HabitDetailSheet({
   const grid = getMonthCalendarGrid(viewYear, viewMonth0);
   const nextGrid = getMonthCalendarGrid(nextMonthDt.getFullYear(), nextMonthDt.getMonth());
   const weekdayHeaders = getWeekdayHeaders(lang);
-  const segmentCount = getHabitSegmentCount(habit);
 
-  const selectedDayEntries = habitEntries.filter((e) => e.dateKey === selectedDateKey);
+  const rawSelectedDayEntries = habitEntries.filter((e) => e.dateKey === selectedDateKey);
+  const selectedDayEntries =
+    habit.type === 'weight'
+      ? sortMeasureEntriesNewestFirst(rawSelectedDayEntries)
+      : rawSelectedDayEntries;
   const resetHistory = habitEntries.filter((e) => e.kind === 'reset');
 
   const todayParsed = parseDateKey(todayKey);
@@ -523,6 +612,10 @@ export function HabitDetailSheet({
   };
 
   const openInputModal = () => {
+    if (habit.type === 'weight') {
+      onOpenWeightEntry?.(habit, null);
+      return;
+    }
     if (isMeasure) {
       onOpenMeasureModal?.(habit, selectedDateKey);
       return;
@@ -936,17 +1029,8 @@ export function HabitDetailSheet({
             >
               {(() => {
                 const displayVal = goalPeriod !== 'day' ? periodValue : currentValue;
-                const useHoursFormat =
-                  isHoursHabit &&
-                  (hasFractionalMinutes(habit.target) ||
-                    hasFractionalMinutes(displayVal) ||
-                    (habit.target > 0 && habit.target < 1));
-                const valLabel = useHoursFormat
-                  ? formatHoursVerbose(displayVal, lang)
-                  : `${displayVal} ${unit}`;
-                const targetLabel = useHoursFormat
-                  ? formatHoursVerbose(habit.target, lang)
-                  : `${habit.target}`;
+                const valLabel = formatGoalPillNumber(displayVal, lang);
+                const targetLabel = formatGoalPillNumber(habit.target, lang);
                 return `${valLabel} / ${targetLabel}`;
               })()}
             </button>
@@ -964,17 +1048,30 @@ export function HabitDetailSheet({
       }
     >
 
-      {/* 3-Tab Segmented Control */}
+      {/* 2-Tab (Weight) or 3-Tab Segmented Control */}
       <SegmentedControl
-        value={activeTab}
+        value={
+          habit.type === 'weight'
+            ? activeTab === 'history'
+              ? 'history'
+              : 'track'
+            : activeTab
+        }
         onValueChange={setActiveTab}
         className="lg:w-auto lg:inline-grid mb-4 lg:mb-6"
         itemClassName="px-2.5 sm:px-4"
-        options={[
-          { value: 'track', label: t('detailTabTrack') },
-          { value: 'stats', label: t('detailTabStats') },
-          { value: 'activity', label: t('detailTabActivity') },
-        ]}
+        options={
+          habit.type === 'weight'
+            ? [
+                { value: 'track', label: t('detailTabTrack') },
+                { value: 'history', label: t('detailTabHistory') },
+              ]
+            : [
+                { value: 'track', label: t('detailTabTrack') },
+                { value: 'stats', label: t('detailTabStats') },
+                { value: 'activity', label: t('detailTabActivity') },
+              ]
+        }
       />
 
       {/* TAB 1: TRACK (Theo dõi) */}
@@ -1226,7 +1323,18 @@ export function HabitDetailSheet({
                         const daySkip = !isFuture ? skipByDate.get(cell.dateKey) : undefined;
 
                         let cellRatio = 0;
-                        if (!isFuture) {
+                        let cellRing = null as ReturnType<typeof getProgressRingState> | null;
+                        if (targetBased) {
+                          const dv = totalsByDate.get(cell.dateKey) || 0;
+                          const isValidCell =
+                            goalType === 'negative'
+                              ? !isFuture && cell.dateKey >= habitStartKey
+                              : !isFuture && dv > 0;
+                          cellRing = getProgressRingState(habit, dv, {
+                            isValidDate: isValidCell,
+                            lang,
+                          });
+                        } else if (!isFuture) {
                           if (habit.type === 'quit') {
                             const qLevel = getQuitDayIntensity(
                               habit,
@@ -1240,12 +1348,12 @@ export function HabitDetailSheet({
                             const mVal = measureByDate.get(cell.dateKey);
                             cellRatio =
                               mVal !== undefined ? (habit.type === 'mood' ? mVal / 5 : 1) : 0;
-                          } else {
-                            const dv = totalsByDate.get(cell.dateKey) || 0;
-                            cellRatio = Math.min(1, dv / Math.max(1e-6, target));
                           }
                         }
-                        const hasAnyProgress = cellRatio > 0;
+                        const hasAnyProgress = cellRing
+                          ? cellRing.visible &&
+                            (cellRing.layers.length > 0 || goalType === 'negative')
+                          : cellRatio > 0;
                         const tileDisabled = isFuture && habit.type !== 'quit';
 
                         return (
@@ -1277,11 +1385,14 @@ export function HabitDetailSheet({
                                   size={36}
                                   radius={18}
                                   strokeWidth={2}
-                                  segments={segmentCount}
-                                  ratio={cellRatio}
+                                  segments={cellRing ? cellRing.segments : 1}
+                                  ratio={cellRing ? undefined : cellRatio}
+                                  layers={cellRing ? cellRing.layers : undefined}
                                   trackColor="var(--border-strong)"
                                   progressColor="var(--text-primary)"
-                                  trackOpacity={segmentCount > 1 ? 0.45 : 0.16}
+                                  trackOpacity={
+                                    (cellRing?.segments ?? 1) > 1 ? 0.45 : 0.16
+                                  }
                                   hideTrackWhenComplete
                                 />
                               ) : !hasAnyProgress && daySkip && !isSelected ? (
@@ -1323,25 +1434,38 @@ export function HabitDetailSheet({
                   if (!isReadOnly) openInputModal();
                 }}
                 className={cn(
-                  'relative w-40 h-40 rounded-[26px] bg-[var(--bg-surface)] flex flex-col items-center justify-center px-3 text-center overflow-hidden',
+                  'relative w-40 h-40 rounded-[26px] bg-[var(--bg-surface)] flex flex-col items-center justify-center px-3 text-center',
                   !isReadOnly && 'cursor-pointer active:scale-[0.98] transition-transform',
                 )}
               >
                 <span
                   aria-hidden="true"
-                  style={{ height: `${progressPercent}%` }}
-                  className="pointer-events-none absolute inset-x-0 bottom-0 bg-[var(--pill-bg)]/[0.06] transition-[height] duration-300"
-                />
+                  className="pointer-events-none absolute inset-[2px] rounded-[24px] overflow-hidden"
+                >
+                  <span
+                    style={{
+                      height: `${progressPercent}%`,
+                      transitionDuration: `${heroTransitionMs}ms`,
+                      transitionTimingFunction: 'cubic-bezier(0.4, 0, 0.2, 1)',
+                    }}
+                    className="absolute inset-x-0 bottom-0 bg-[var(--pill-bg)]/[0.06] transition-[height] motion-reduce:transition-none"
+                  />
+                </span>
 
                 <SegmentedProgressBorder
                   size={160}
                   radius={23}
                   strokeWidth={3.8}
-                  segments={segmentCount}
-                  ratio={progressRatio}
+                  segments={heroRingState?.segments ?? 1}
+                  layers={heroRingState?.layers ?? []}
+                  cycle={heroRingState?.cycle}
                   trackColor="var(--border-strong)"
                   progressColor="var(--text-primary)"
-                  trackOpacity={segmentCount > 1 ? 0.45 : 0.35}
+                  trackOpacity={(heroRingState?.segments ?? 1) > 1 ? 0.45 : 0.35}
+                  showHeadDot
+                  haloColor="var(--bg-surface)"
+                  dotContextKey={`${habit.id}:${selectedDateKey}`}
+                  transitionDurationMs={heroTransitionMs}
                 />
 
                 {(() => {
@@ -1358,13 +1482,29 @@ export function HabitDetailSheet({
                     <>
                       <div
                         className={cn(
-                          'relative z-10 font-bold tabular-nums leading-tight',
+                          'relative z-10 font-bold tabular-nums leading-tight flex items-baseline justify-center gap-1 flex-wrap',
                           useHoursFormat ? 'text-lg' : 'text-xl',
                         )}
                       >
-                        {useHoursFormat
-                          ? formatHoursVerbose(displayVal, lang)
-                          : `${displayVal} ${unit}`}
+                        <span>
+                          {useHoursFormat
+                            ? formatHoursVerbose(displayVal, lang)
+                            : `${displayVal} ${unit}`}
+                        </span>
+                        {heroRingState?.badgeLabel ? (
+                          <span
+                            className={cn(
+                              'text-xs font-semibold tabular-nums',
+                              heroRingState.badgeTone === 'destructive'
+                                ? 'text-[var(--destructive)]'
+                                : heroRingState.badgeTone === 'warning'
+                                  ? 'text-[var(--warning)]'
+                                  : 'text-[var(--progress-over)]',
+                            )}
+                          >
+                            {heroRingState.badgeLabel}
+                          </span>
+                        ) : null}
                       </div>
                       <div className="relative z-10 text-xs text-[var(--text-secondary)] mt-1.5 tabular-nums">
                         {goalType === 'negative'
@@ -1582,7 +1722,12 @@ export function HabitDetailSheet({
                 type="button"
                 disabled={isReadOnly}
                 onClick={() => {
-                  if (!isReadOnly) onOpenMeasureModal?.(habit, selectedDateKey);
+                  if (isReadOnly) return;
+                  if (habit.type === 'weight') {
+                    onOpenWeightEntry?.(habit, null);
+                  } else {
+                    onOpenMeasureModal?.(habit, selectedDateKey);
+                  }
                 }}
                 className={cn(
                   'w-44 h-40 rounded-[26px] border-2 border-[var(--border-subtle)] bg-[var(--bg-surface)] flex flex-col items-center justify-center px-4 text-center transition-colors',
@@ -1595,8 +1740,8 @@ export function HabitDetailSheet({
                       ? getMoodLabel(selectedMeasureVal, lang)
                       : t('notLogged')
                     : latestWeightOnDay
-                      ? `${latestWeightOnDay.value} kg`
-                      : '— kg'}
+                      ? `${formatWeightKgValue(latestWeightOnDay.value)} ${habit.unit || 'kg'}`
+                      : `— ${habit.unit || 'kg'}`}
                 </div>
                 {!isReadOnly ? (
                   <div className="text-xs text-[var(--text-muted)] mt-2">{t('detailTapToLog')}</div>
@@ -1651,7 +1796,19 @@ export function HabitDetailSheet({
                   <SquarePen className="w-4 h-4" strokeWidth={1.75} />
                 </Button>
               </div>
-            ) : habit.type === 'quit' ? null : (
+            ) : habit.type === 'quit' ? null : habit.type === 'weight' ? (
+              <div className="flex justify-center">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => onOpenWeightEntry?.(habit, null)}
+                  className="min-h-[44px] h-11 px-5 text-xs sm:text-[13px] font-semibold"
+                >
+                  <Plus className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.75} />
+                  <span>{t('weightEntryBtn')}</span>
+                </Button>
+              </div>
+            ) : (
               <div className="flex justify-center">
                 <Button variant="secondary" onClick={() => setNoteOpen((v) => !v)}>
                   <SquarePen className="w-4 h-4" strokeWidth={1.75} />
@@ -1697,7 +1854,12 @@ export function HabitDetailSheet({
                   type="button"
                   disabled={isReadOnly}
                   onClick={() => {
-                    if (!isReadOnly) openEditEntry(entry);
+                    if (isReadOnly) return;
+                    if (habit.type === 'weight' && entry.kind === 'measure') {
+                      onOpenWeightEntry?.(habit, entry);
+                    } else {
+                      openEditEntry(entry);
+                    }
                   }}
                   className={cn(
                     'rounded-2xl bg-[var(--bg-surface-2)] lg:bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-3 py-3.5 text-center transition-colors',
@@ -1716,7 +1878,7 @@ export function HabitDetailSheet({
                       : entry.kind === 'measure'
                         ? habit.type === 'mood'
                           ? getMoodLabel(entry.value, lang)
-                          : `${entry.value} kg`
+                          : `${formatWeightKgValue(entry.value)} ${habit.unit || 'kg'}`
                         : entry.kind === 'reset'
                           ? t('resetWithDuration', {
                               duration: formatDurationVerbose(entry.value, lang),
@@ -1732,7 +1894,9 @@ export function HabitDetailSheet({
                                 : t('noteLabel')}
                   </div>
                   <div className="text-[11px] text-[var(--text-muted)] tabular-nums mt-1">
-                    {formatEntryDateTime(entry)}
+                    {habit.type === 'weight' && entry.kind === 'measure'
+                      ? formatWeightRecordDateParts(entry).dateTimeDMY
+                      : formatEntryDateTime(entry)}
                   </div>
                   {entry.note ? (
                     <div className="text-[11px] text-[var(--text-secondary)] truncate mt-1">
@@ -1745,6 +1909,18 @@ export function HabitDetailSheet({
           )}
           </div>
         </div>
+      ) : null}
+
+      {/* TAB HISTORY FOR WEIGHT */}
+      {activeTab === 'history' && habit.type === 'weight' ? (
+        <MeasureHistoryTab
+          entries={weightMeasureEntries}
+          unit={habit.unit || 'kg'}
+          isReadOnly={isReadOnly}
+          onSelectEntry={(entry) => onOpenWeightEntry?.(habit, entry)}
+          onExportCsv={() => onExportWeightCsv?.(habit, weightMeasureEntries)}
+          onDeleteAll={() => onDeleteAllWeightEntries?.(habit)}
+        />
       ) : null}
 
       {/* TAB 2: STATS (Thống kê) */}

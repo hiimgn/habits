@@ -1,5 +1,5 @@
 import type { Lang, TKey } from '@/lib/i18n';
-import type { HabitDraft, HabitSection, HabitType } from '@/types/habit';
+import type { HabitDraft, HabitGoalType, HabitSection, HabitType } from '@/types/habit';
 
 export interface Suggestion {
   label: { vi: string; en: string };
@@ -7,6 +7,7 @@ export interface Suggestion {
   type: HabitType;
   section: HabitSection;
   target: number;
+  goalType?: HabitGoalType;
 }
 
 export interface SuggestionRow {
@@ -33,6 +34,7 @@ function makeSuggestion(
   target: number,
   viUnit: string,
   enUnit: string,
+  goalType: HabitGoalType = 'positive',
 ): Suggestion {
   return {
     label: { vi: viLabel, en: enLabel },
@@ -40,6 +42,7 @@ function makeSuggestion(
     type,
     section,
     target,
+    goalType,
   };
 }
 
@@ -51,7 +54,7 @@ export function toHabitDraft(item: Suggestion, lang: Lang): HabitDraft {
     target: item.target,
     unit: item.unit[lang],
     weeklyDays: [...ALL_DAYS],
-    goalType: 'positive',
+    goalType: item.goalType ?? 'positive',
     goalPeriod: 'day',
     stepAmount: 1,
     listId: 'default',
@@ -112,11 +115,11 @@ export const SUGGESTION_SECTIONS: SuggestionSection[] = [
       {
         rowLabelKey: 'rowReduce',
         items: [
-          makeSuggestion('Giảm hút thuốc', 'Less Smoking', 'count', 'daily', 1, 'lần', 'times'),
-          makeSuggestion('Giảm rượu bia', 'Less Drinking', 'count', 'daily', 1, 'lần', 'times'),
-          makeSuggestion('Giảm đồ ngọt', 'Less Sweets', 'count', 'daily', 1, 'lần', 'times'),
-          makeSuggestion('Giảm lướt điện thoại', 'Less Phone Time', 'count', 'daily', 1, 'lần', 'times'),
-          makeSuggestion('Giảm cà phê', 'Less Coffee', 'count', 'daily', 1, 'lần', 'times'),
+          makeSuggestion('Giảm hút thuốc', 'Less Smoking', 'count', 'daily', 1, 'lần', 'times', 'negative'),
+          makeSuggestion('Giảm rượu bia', 'Less Drinking', 'count', 'daily', 1, 'lần', 'times', 'negative'),
+          makeSuggestion('Giảm đồ ngọt', 'Less Sweets', 'count', 'daily', 1, 'lần', 'times', 'negative'),
+          makeSuggestion('Giảm lướt điện thoại', 'Less Phone Time', 'count', 'daily', 1, 'lần', 'times', 'negative'),
+          makeSuggestion('Giảm cà phê', 'Less Coffee', 'count', 'daily', 1, 'lần', 'times', 'negative'),
         ],
       },
     ],

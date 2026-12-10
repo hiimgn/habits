@@ -64,7 +64,9 @@ import {
   parseDateKey,
   splitHoursAndMinutes,
 } from '@/lib/date';
+import { clampCustomPeriodDays, getTimerModeSummary } from '@/lib/habitForm';
 import { displayHabitUnit, displayUnit, useI18n, type Lang } from '@/lib/i18n';
+import { formatWeightKgValue, parseWeightInput } from '@/lib/measureRecords';
 import { cn, createId, findDuplicateHabit } from '@/lib/utils';
 import type {
   Habit,
@@ -139,13 +141,14 @@ const TOUCH_PAD =
 
 /**
  * Shared width class for all right-column / value pills in HabitFormBody
- * so Loại theo dõi, Loại mục tiêu, Đơn vị, mỗi, Danh sách, Lượng tăng,
- * Cài đặt bộ hẹn giờ…, and Bộ hẹn giờ mặc định align identically.
+ * so Loại theo dõi, Chu kỳ, Lượng tăng, Danh sách, and Bộ hẹn giờ align in one column.
  */
-const FORM_VALUE_PILL_WIDTH_CLASS = 'w-[120px] shrink-0';
-const TRACKING_TYPE_PILL_WIDTH_CLASS = 'w-fit min-w-[120px] max-w-[200px] shrink-0';
+const FORM_VALUE_PILL_WIDTH_CLASS = 'w-[136px] shrink-0 whitespace-nowrap';
+const FORM_SELECT_NO_TRUNCATE_CLASS =
+  '[&>span]:!overflow-visible [&>span]:!whitespace-nowrap [&>span]:!text-clip';
+const TRACKING_TYPE_PILL_WIDTH_CLASS = 'w-[136px] shrink-0 whitespace-nowrap';
 const GOAL_STEPPER_WIDTH_CLASS = 'w-[140px] shrink-0';
-const GOAL_PILL_CLASS = 'w-[132px] min-h-[44px] h-11 shrink-0';
+const GOAL_PILL_CLASS = 'min-w-[132px] min-h-[44px] h-11 shrink-0 whitespace-nowrap';
 
 function HelpLabel({
   label,
@@ -157,10 +160,14 @@ function HelpLabel({
   optionalHint?: string;
 }) {
   return (
-    <div className="flex items-center gap-1.5 flex-wrap">
-      <span className="text-[13px] font-medium text-[var(--text-primary)]">{label}</span>
+    <div className="flex items-center gap-1.5 flex-nowrap min-w-0">
+      <span className="text-[13px] font-medium text-[var(--text-primary)] whitespace-nowrap">
+        {label}
+      </span>
       {optionalHint ? (
-        <span className="text-[11px] text-[var(--text-muted)]">{optionalHint}</span>
+        <span className="text-[11px] text-[var(--text-muted)] whitespace-nowrap">
+          {optionalHint}
+        </span>
       ) : null}
       <HelpBubble helpText={helpText} ariaLabel={label} />
     </div>
@@ -247,6 +254,8 @@ export function HabitFormBody({
   const [quitStartMinute, setQuitStartMinute] = useState(() => new Date().getMinutes());
   const [quitMilestonesEnabled, setQuitMilestonesEnabled] = useState(true);
   const [quitMilestones, setQuitMilestones] = useState<string[]>(() => DEFAULT_QUIT_MILESTONE_IDS);
+  const [weightGoalEnabled, setWeightGoalEnabled] = useState(false);
+  const [weightGoalInput, setWeightGoalInput] = useState('');
   const [nowCheckMs, setNowCheckMs] = useState(() => Date.now());
   const baselineSnapshotRef = useRef<string | null>(null);
   const goalTypeRowRef = useRef<HTMLDivElement | null>(null);
@@ -283,6 +292,7 @@ export function HabitFormBody({
   const [draftSingular, setDraftSingular] = useState('');
   const [draftPlural, setDraftPlural] = useState('');
   const [draftPeriodDays, setDraftPeriodDays] = useState('2');
+  const [inlinePeriodDaysInput, setInlinePeriodDaysInput] = useState('2');
   const [draftRemHour, setDraftRemHour] = useState(8);
   const [draftRemMinute, setDraftRemMinute] = useState(0);
   const [draftRemDays, setDraftRemDays] = useState<number[]>([0, 1, 2, 3, 4, 5, 6]);
@@ -378,6 +388,13 @@ export function HabitFormBody({
       const qM = qDt.getMinutes();
       const qMsEnabled = editingHabit.quitMilestonesEnabled ?? true;
       const qMs = editingHabit.quitMilestones ?? DEFAULT_QUIT_MILESTONE_IDS;
+      const initWeightGoalEnabled = Boolean(editingHabit.weightGoalEnabled);
+      const initWeightGoalInput =
+        editingHabit.weightGoalKg !== null &&
+        editingHabit.weightGoalKg !== undefined &&
+        Number.isFinite(editingHabit.weightGoalKg)
+          ? formatWeightKgValue(editingHabit.weightGoalKg)
+          : '';
 
       setName(editingHabit.name);
       setType(editingHabit.type);
@@ -389,6 +406,7 @@ export function HabitFormBody({
       setUnitPlural(editingHabit.unitPlural || '');
       setGoalPeriod(initGoalPeriod);
       setCustomPeriodDays(initCustomPeriodDays);
+      setInlinePeriodDaysInput(String(initCustomPeriodDays));
       setWeeklyDays(initDays);
       setDayScheduleMode(initDayMode);
       setDaysPerWeek(initDaysPerWeek);
@@ -403,6 +421,8 @@ export function HabitFormBody({
       setQuitStartMinute(qM);
       setQuitMilestonesEnabled(qMsEnabled);
       setQuitMilestones(qMs);
+      setWeightGoalEnabled(initWeightGoalEnabled);
+      setWeightGoalInput(initWeightGoalInput);
 
       baselineSnapshotRef.current = JSON.stringify({
         name: editingHabit.name,
@@ -429,6 +449,8 @@ export function HabitFormBody({
         quitStartMinute: qM,
         quitMilestonesEnabled: qMsEnabled,
         quitMilestones: qMs,
+        weightGoalEnabled: initWeightGoalEnabled,
+        weightGoalInput: initWeightGoalInput,
       });
     } else if (initialValues) {
       const initDays = initialValues.weeklyDays?.length
@@ -472,6 +494,13 @@ export function HabitFormBody({
       const qM = qDt.getMinutes();
       const qMsEnabled = initialValues.quitMilestonesEnabled ?? true;
       const qMs = initialValues.quitMilestones ?? DEFAULT_QUIT_MILESTONE_IDS;
+      const initWeightGoalEnabled = Boolean(initialValues.weightGoalEnabled);
+      const initWeightGoalInput =
+        initialValues.weightGoalKg !== null &&
+        initialValues.weightGoalKg !== undefined &&
+        Number.isFinite(initialValues.weightGoalKg)
+          ? formatWeightKgValue(initialValues.weightGoalKg)
+          : '';
 
       setName(initialValues.name);
       setType(initialValues.type);
@@ -483,6 +512,7 @@ export function HabitFormBody({
       setUnitPlural(initialValues.unitPlural ?? '');
       setGoalPeriod(initGoalPeriod);
       setCustomPeriodDays(initCustomPeriodDays);
+      setInlinePeriodDaysInput(String(initCustomPeriodDays));
       setWeeklyDays(initDays);
       setDayScheduleMode(initDayMode);
       setDaysPerWeek(initDaysPerWeek);
@@ -497,6 +527,8 @@ export function HabitFormBody({
       setQuitStartMinute(qM);
       setQuitMilestonesEnabled(qMsEnabled);
       setQuitMilestones(qMs);
+      setWeightGoalEnabled(initWeightGoalEnabled);
+      setWeightGoalInput(initWeightGoalInput);
 
       baselineSnapshotRef.current = JSON.stringify({
         name: initialValues.name,
@@ -523,6 +555,8 @@ export function HabitFormBody({
         quitStartMinute: qM,
         quitMilestonesEnabled: qMsEnabled,
         quitMilestones: qMs,
+        weightGoalEnabled: initWeightGoalEnabled,
+        weightGoalInput: initWeightGoalInput,
       });
     } else {
       const defUnit = lang === 'vi' ? 'lần' : 'times';
@@ -539,6 +573,7 @@ export function HabitFormBody({
       setUnitPlural('');
       setGoalPeriod('day');
       setCustomPeriodDays(2);
+      setInlinePeriodDaysInput('2');
       setWeeklyDays([0, 1, 2, 3, 4, 5, 6]);
       setDayScheduleMode('everyDay');
       setDaysPerWeek(5);
@@ -553,6 +588,8 @@ export function HabitFormBody({
       setQuitStartMinute(qM);
       setQuitMilestonesEnabled(true);
       setQuitMilestones(DEFAULT_QUIT_MILESTONE_IDS);
+      setWeightGoalEnabled(false);
+      setWeightGoalInput('');
 
       baselineSnapshotRef.current = JSON.stringify({
         name: '',
@@ -579,6 +616,8 @@ export function HabitFormBody({
         quitStartMinute: qM,
         quitMilestonesEnabled: true,
         quitMilestones: DEFAULT_QUIT_MILESTONE_IDS,
+        weightGoalEnabled: false,
+        weightGoalInput: '',
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -591,6 +630,8 @@ export function HabitFormBody({
         setUnitPlural('');
         setTargetMinutes('0');
         setTimerSettingsCustomized(false);
+        setWeightGoalEnabled(false);
+        setWeightGoalInput('');
         if (nextType === 'timer') {
           setTarget('30');
           setUnit(t('unitOptionMinutes'));
@@ -618,10 +659,12 @@ export function HabitFormBody({
           setTarget('5');
           setUnit('');
           setSection('other');
+          setGoalPeriod('day');
         } else if (nextType === 'weight') {
           setTarget('0');
           setUnit('kg');
           setSection('other');
+          setGoalPeriod('day');
         } else {
           setTarget('1');
           setUnit(t('unitOptionTimes'));
@@ -736,6 +779,8 @@ export function HabitFormBody({
         quitStartMinute,
         quitMilestonesEnabled,
         quitMilestones,
+        weightGoalEnabled,
+        weightGoalInput,
       }),
     [
       name,
@@ -762,6 +807,8 @@ export function HabitFormBody({
       quitStartMinute,
       quitMilestonesEnabled,
       quitMilestones,
+      weightGoalEnabled,
+      weightGoalInput,
     ],
   );
 
@@ -825,14 +872,35 @@ export function HabitFormBody({
       : rawTargetTrimmed !== '' &&
         Number.isFinite(rawTargetNum) &&
         Math.round(rawTargetNum) >= (goalType === 'negative' ? 0 : 1);
-  const canSubmit = Boolean(name.trim() && !duplicateHabit && !isQuitStartFuture && isGoalTargetValid);
+  const parsedWeightGoal = useMemo(() => parseWeightInput(weightGoalInput), [weightGoalInput]);
+  const isWeightGoalValid =
+    type !== 'weight' || !weightGoalEnabled ? true : parsedWeightGoal.ok;
+  const weightGoalErrorText =
+    type === 'weight' &&
+    weightGoalEnabled &&
+    !parsedWeightGoal.ok &&
+    parsedWeightGoal.reason !== 'empty'
+      ? t('weightRangeError')
+      : null;
+
+  const canSubmit = Boolean(
+    name.trim() && !duplicateHabit && !isQuitStartFuture && isGoalTargetValid && isWeightGoalValid,
+  );
   const unitDisplay = displayHabitUnit(unit, unitPlural, parsedTarget, lang);
   const trackingMeta = getTrackingMeta(type, t);
   const weekdays = getWeekdayPickerOrder(lang);
 
   const executeSave = useCallback(async () => {
     const trimmed = name.trim();
-    if (!trimmed || duplicateHabit || isQuitStartFuture || !isGoalTargetValid) return;
+    if (
+      !trimmed ||
+      duplicateHabit ||
+      isQuitStartFuture ||
+      !isGoalTargetValid ||
+      !isWeightGoalValid
+    ) {
+      return;
+    }
 
     let finalUnit =
       unit.trim() || (type === 'timer' ? t('unitOptionMinutes') : t('unitOptionTimes'));
@@ -879,6 +947,8 @@ export function HabitFormBody({
           : [0, 1, 2, 3, 4, 5, 6]
         : [0, 1, 2, 3, 4, 5, 6];
 
+    const hasPeriodSetting = isTargetBased || type === 'weight' || type === 'mood';
+
     const result = await onSave(
       {
         name: trimmed,
@@ -894,9 +964,11 @@ export function HabitFormBody({
             ? daysPerWeek
             : undefined,
         goalType: isTargetBased ? goalType : 'positive',
-        goalPeriod: isTargetBased ? goalPeriod : 'day',
+        goalPeriod: hasPeriodSetting ? goalPeriod : 'day',
         customPeriodDays:
-          isTargetBased && goalPeriod === 'custom' ? Math.max(2, customPeriodDays) : undefined,
+          hasPeriodSetting && goalPeriod === 'custom'
+            ? Math.max(2, customPeriodDays)
+            : undefined,
         description: description.trim() || undefined,
         listId: listId || 'default',
         stepAmount: Math.max(1, stepAmount),
@@ -906,6 +978,13 @@ export function HabitFormBody({
         quitStartedAt: type === 'quit' ? quitStartIso : undefined,
         quitMilestonesEnabled: type === 'quit' ? quitMilestonesEnabled : undefined,
         quitMilestones: type === 'quit' ? quitMilestones : undefined,
+        weightGoalEnabled: type === 'weight' ? weightGoalEnabled : undefined,
+        weightGoalKg:
+          type === 'weight'
+            ? weightGoalEnabled && parsedWeightGoal.ok
+              ? parsedWeightGoal.value
+              : null
+            : undefined,
       },
       editingHabit?.id,
     );
@@ -916,6 +995,7 @@ export function HabitFormBody({
     duplicateHabit,
     isQuitStartFuture,
     isGoalTargetValid,
+    isWeightGoalValid,
     unit,
     type,
     t,
@@ -942,6 +1022,8 @@ export function HabitFormBody({
     quitStartIso,
     quitMilestonesEnabled,
     quitMilestones,
+    weightGoalEnabled,
+    parsedWeightGoal,
     onClose,
   ]);
 
@@ -1042,12 +1124,7 @@ export function HabitFormBody({
               : timerDefaultCountdownSeconds,
         )
       : timerDefaultCountdownSeconds;
-  const cdHours = Math.floor(effectiveCountdownSeconds / 3600);
-  const cdMinutes = Math.floor((effectiveCountdownSeconds % 3600) / 60);
-  const timerSettingsSummary =
-    timerDefaultMode === 'countdown'
-      ? `${t('timerCountdownTab')} · ${cdHours}h ${String(cdMinutes).padStart(2, '0')}${lang === 'vi' ? 'ph' : 'm'}`
-      : t('timerStopwatchTab');
+  const timerSettingsSummary = getTimerModeSummary(timerDefaultMode, lang);
 
   const matchedUnitPreset =
     unitPresets.find((u) => u.toLowerCase() === unit.trim().toLowerCase()) ?? unit;
@@ -1056,13 +1133,166 @@ export function HabitFormBody({
     (a, b) => a.hour * 60 + a.minute - (b.hour * 60 + b.minute),
   );
 
+  const listRow = (
+    <div className="grid grid-cols-[minmax(0,1fr)_136px] items-center gap-3">
+      <div className="min-w-0 py-1">
+        <HelpLabel label={t('listLabel')} helpText={t('helpList')} />
+      </div>
+
+      <Select
+        value={listId}
+        onValueChange={(val) => {
+          if (val === '__create_list__') {
+            setDraftListName('');
+            setCreateListOpen(true);
+            return;
+          }
+          setListId(val);
+        }}
+      >
+        <SelectTrigger
+          aria-label={t('listLabel')}
+          className={cn(
+            FORM_VALUE_PILL_WIDTH_CLASS,
+            'min-h-[40px] h-10 px-3 bg-[var(--bg-surface-2)]',
+          )}
+        >
+          <SelectValue>{selectedListLabel}</SelectValue>
+        </SelectTrigger>
+        <SelectContent align="end">
+          <SelectItem value="default">{t('listDefault')}</SelectItem>
+          {customLists.map((lst) => (
+            <SelectItem key={lst.id} value={lst.id}>
+              {lst.name}
+            </SelectItem>
+          ))}
+          <SelectItem value="__create_list__">{t('createListOption')}</SelectItem>
+        </SelectContent>
+      </Select>
+    </div>
+  );
+
+  const renderRemindersSection = (withTopDivider: boolean) => (
+    <section
+      className={cn(
+        'space-y-3',
+        withTopDivider && 'pt-2 border-t border-[var(--border-subtle)]',
+      )}
+    >
+      <button
+        type="button"
+        onClick={() => setRemindersOpen((v) => !v)}
+        className="w-full min-h-[44px] flex items-center justify-between py-1 cursor-pointer"
+      >
+        <div className="flex items-center gap-2">
+          <Bell className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.75} />
+          <span className="text-[14px] font-semibold text-[var(--text-primary)]">
+            {t('remindersSectionTitle')}
+          </span>
+        </div>
+        <ChevronDown
+          className={cn(
+            'w-4 h-4 text-[var(--text-secondary)] transition-transform',
+            !remindersOpen && '-rotate-90',
+          )}
+          strokeWidth={1.75}
+        />
+      </button>
+
+      {remindersOpen ? (
+        <div className="space-y-3">
+          <p className="text-xs text-[var(--text-secondary)] text-center">
+            {t('remindersCountSummary', { count: reminders.length })}
+          </p>
+
+          {reminders.length > 0 ? (
+            <div className="space-y-2">
+              {sortedReminders.map((rem) => (
+                <div
+                  key={rem.id}
+                  className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-3.5 py-2.5 flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <div className="text-sm font-bold tabular-nums text-[var(--text-primary)]">
+                      {String(rem.hour).padStart(2, '0')}:{String(rem.minute).padStart(2, '0')}
+                      {rem.label ? (
+                        <span className="ml-2 text-xs font-medium text-[var(--text-secondary)]">
+                          · {rem.label}
+                        </span>
+                      ) : null}
+                    </div>
+                    <div className="text-[11px] text-[var(--text-muted)]">
+                      {formatReminderDays(rem.days, lang)}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <Switch
+                      checked={rem.enabled}
+                      onCheckedChange={(checked) =>
+                        setReminders((prev) =>
+                          prev.map((r) => (r.id === rem.id ? { ...r, enabled: checked } : r)),
+                        )
+                      }
+                      label={t('remindersSectionTitle')}
+                    />
+                    <IconButton
+                      variant="ghost"
+                      size="sm"
+                      onClick={() =>
+                        setReminders((prev) => prev.filter((r) => r.id !== rem.id))
+                      }
+                      aria-label={t('delete')}
+                      className="text-[var(--text-muted)] hover:bg-[var(--bg-surface)]"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+                    </IconButton>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : null}
+
+          <div className="grid grid-cols-2 gap-2.5">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setScheduleOpen(true)}
+              className="h-10 text-xs sm:text-[13px]"
+            >
+              <CalendarClock className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.75} />
+              <span>{t('viewScheduleBtn')}</span>
+            </Button>
+
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                setDraftRemHour(8);
+                setDraftRemMinute(0);
+                setDraftRemDays([0, 1, 2, 3, 4, 5, 6]);
+                setDraftRemLabel('');
+                setRemEditingCol(null);
+                setAddReminderOpen(true);
+              }}
+              className="h-10 text-xs sm:text-[13px]"
+            >
+              <Plus className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.75} />
+              <span>{t('addReminderBtn')}</span>
+            </Button>
+          </div>
+        </div>
+      ) : null}
+    </section>
+  );
+
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
         void executeSave();
       }}
-      className="space-y-5"
+      className="space-y-5 pb-6"
     >
       {/* 1. Tên (tối đa 30 ký tự) */}
       <div className="space-y-2">
@@ -1169,9 +1399,9 @@ export function HabitFormBody({
         />
       </div>
 
-      {/* 2. Loại theo dõi */}
-      <div className="flex items-center justify-between gap-2">
-        <div className="shrink-0">
+      {/* 3. Loại theo dõi */}
+      <div className="grid grid-cols-[minmax(0,1fr)_136px] items-center gap-3">
+        <div className="min-w-0">
           <HelpLabel label={t('trackingTypeLabel')} helpText={t('helpTrackingType')} />
         </div>
 
@@ -1192,7 +1422,7 @@ export function HabitFormBody({
                   'h-10 px-3 inline-flex items-center justify-between gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-xs sm:text-[13px] font-medium text-[var(--text-muted)] opacity-70 cursor-not-allowed transition-colors',
                 )}
               >
-                <span className="flex items-center gap-1.5 min-w-0 flex-1 text-left">
+                <span className="flex items-center gap-1.5 min-w-0 text-left">
                   {trackingMeta.icon}
                   <span className="truncate">{trackingMeta.label}</span>
                 </span>
@@ -1221,7 +1451,7 @@ export function HabitFormBody({
               'h-10 px-3 inline-flex items-center justify-between gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-xs sm:text-[13px] font-medium text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer transition-colors',
             )}
           >
-            <span className="flex items-center gap-1.5 min-w-0 flex-1 text-left">
+            <span className="flex items-center gap-1.5 min-w-0 text-left">
               {trackingMeta.icon}
               <span className="truncate">{trackingMeta.label}</span>
             </span>
@@ -1235,12 +1465,12 @@ export function HabitFormBody({
 
       {/* 4. Goal Configuration (for target-based habits: count, timer, journal) */}
       {isTargetBased ? (
-        <div className="space-y-4 pt-1 border-t border-[var(--border-subtle)]">
+        <div className="space-y-4">
           {/* Loại mục tiêu */}
           <div
             ref={goalTypeRowRef}
             className={cn(
-              'flex gap-x-3 gap-y-2 pt-3',
+              'flex gap-x-3 gap-y-2',
               goalTypeWrapped
                 ? 'flex-col items-stretch'
                 : 'flex-row items-center justify-between',
@@ -1288,7 +1518,7 @@ export function HabitFormBody({
                   {goalType === 'negative' ? t('goalAtMost') : t('goalAtLeast')}
                 </div>
 
-                <div className="grid grid-cols-[140px_132px] items-center justify-center gap-2.5">
+                <div className="grid grid-cols-[140px_minmax(132px,auto)] items-center justify-center gap-2.5">
                   {/* Value Stepper */}
                   <div
                     className={cn(
@@ -1383,7 +1613,11 @@ export function HabitFormBody({
                     <SelectTrigger
                       centered
                       aria-label={t('unitLabel')}
-                      className={cn(GOAL_PILL_CLASS, 'bg-[var(--bg-surface)]')}
+                      className={cn(
+                        GOAL_PILL_CLASS,
+                        FORM_SELECT_NO_TRUNCATE_CLASS,
+                        'w-full bg-[var(--bg-surface)]',
+                      )}
                     >
                       <SelectValue>{unitDisplay}</SelectValue>
                     </SelectTrigger>
@@ -1414,7 +1648,7 @@ export function HabitFormBody({
                         {t('goalAndConnector')}
                       </div>
 
-                      <div className="grid grid-cols-[140px_132px] items-center justify-center gap-2.5">
+                      <div className="grid grid-cols-[140px_minmax(132px,auto)] items-center justify-center gap-2.5">
                         <div
                           className={cn(
                             GOAL_STEPPER_WIDTH_CLASS,
@@ -1473,10 +1707,12 @@ export function HabitFormBody({
                         <div
                           className={cn(
                             GOAL_PILL_CLASS,
-                            'rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 flex items-center justify-center text-[13px] font-medium text-[var(--text-primary)] select-none',
+                            'w-full rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 flex items-center justify-center text-[13px] font-medium text-[var(--text-primary)] select-none',
                           )}
                         >
-                          <span className="truncate text-center">{t('unitOptionMinutes')}</span>
+                          <span className="whitespace-nowrap text-center">
+                            {t('unitOptionMinutes')}
+                          </span>
                         </div>
                       </div>
                     </div>
@@ -1503,7 +1739,11 @@ export function HabitFormBody({
                     <SelectTrigger
                       centered
                       aria-label={t('goalPerConnector')}
-                      className={cn(GOAL_PILL_CLASS, 'bg-[var(--bg-surface)]')}
+                      className={cn(
+                        GOAL_PILL_CLASS,
+                        FORM_SELECT_NO_TRUNCATE_CLASS,
+                        'w-fit bg-[var(--bg-surface)]',
+                      )}
                     >
                       <SelectValue>{periodLabel}</SelectValue>
                     </SelectTrigger>
@@ -1617,309 +1857,49 @@ export function HabitFormBody({
         </div>
       ) : null}
 
-      {/* 4b. Quit Configuration */}
-      {type === 'quit' ? (
-        <div className="space-y-4 pt-3 border-t border-[var(--border-subtle)]">
-          <div className="space-y-2.5">
-            <HelpLabel label={t('quitStartDateLabel')} helpText={t('helpQuitStartDate')} />
-
-            <WheelPickerFrame className="bg-[var(--bg-surface-2)] p-3 space-y-2.5">
-              <DateTimeWheelPicker
-                dateKey={quitStartDateKey}
-                todayKey={realTodayKey}
-                includeTime
-                hour={quitStartHour}
-                minute={quitStartMinute}
-                visibleRows={5}
-                showWeekday
-                onChangeDateKey={(nextKey) => {
-                  setNowCheckMs(Date.now());
-                  setQuitStartDateKey(nextKey);
-                }}
-                onChangeHour={(nextH) => {
-                  setNowCheckMs(Date.now());
-                  setQuitStartHour(nextH);
-                }}
-                onChangeMinute={(nextM) => {
-                  setNowCheckMs(Date.now());
-                  setQuitStartMinute(nextM);
-                }}
-              />
-
-              {isQuitStartFuture ? (
-                <div className="rounded-full border border-[var(--destructive)]/45 bg-[var(--destructive)]/12 px-3.5 py-2 flex items-center justify-center gap-2 text-xs font-medium text-[var(--destructive)]">
-                  <AlertCircle
-                    className="w-4 h-4 shrink-0 text-[var(--destructive)]"
-                    strokeWidth={1.75}
-                  />
-                  <span>{t('quitStartFutureError')}</span>
-                </div>
-              ) : null}
-            </WheelPickerFrame>
-          </div>
-
-          {/* Thông báo cột mốc */}
-          <div className="rounded-2xl bg-[var(--bg-surface-2)] p-3.5 space-y-3">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-start gap-2.5 min-w-0">
-                <Award
-                  className="w-4 h-4 text-[var(--text-secondary)] shrink-0 mt-0.5"
-                  strokeWidth={1.75}
-                />
-                <div className="min-w-0 space-y-0.5">
-                  <div className="text-[13px] font-semibold text-[var(--text-primary)] leading-snug">
-                    {t('quitMilestoneTitle')}
-                  </div>
-                  <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-                    {t('quitMilestoneSubtitle')}
-                  </p>
-                </div>
-              </div>
-              <Switch
-                checked={quitMilestonesEnabled}
-                onCheckedChange={setQuitMilestonesEnabled}
-                label={t('quitMilestoneTitle')}
-              />
-            </div>
-
-            {quitMilestonesEnabled ? (
-              <ChipScroller fadeSizePx={14} className="gap-1.5 pt-0.5">
-                {QUIT_MILESTONES.map((ms, idx) => {
-                  const active = quitMilestones.includes(ms.id);
-                  return (
-                    <div key={ms.id} className="flex items-center gap-1.5 shrink-0">
-                      <Chip
-                        size="md"
-                        variant={active ? 'default' : 'muted'}
-                        onClick={() => toggleMilestone(ms.id)}
-                        aria-pressed={active}
-                        className={cn(
-                          active
-                            ? 'bg-[var(--bg-surface)] border-[var(--border-strong)]/80 text-[var(--text-primary)]'
-                            : 'bg-transparent opacity-50 hover:opacity-80',
-                        )}
-                      >
-                        {lang === 'vi' ? ms.vi : ms.en}
-                      </Chip>
-                      {idx < QUIT_MILESTONES.length - 1 ? (
-                        <ArrowRight
-                          aria-hidden="true"
-                          className="w-3 h-3 text-[var(--text-muted)] shrink-0"
-                          strokeWidth={1.75}
-                        />
-                      ) : null}
-                    </div>
-                  );
-                })}
-              </ChipScroller>
-            ) : null}
-          </div>
-        </div>
-      ) : null}
-
-      {/* 5. Lời nhắc (Reminders) Collapsible Accordion */}
-      <section className="pt-2 border-t border-[var(--border-subtle)] space-y-3">
-        <button
-          type="button"
-          onClick={() => setRemindersOpen((v) => !v)}
-          className="w-full min-h-[44px] flex items-center justify-between py-1 cursor-pointer"
-        >
-          <div className="flex items-center gap-2">
-            <Bell className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.75} />
-            <span className="text-[14px] font-semibold text-[var(--text-primary)]">
-              {t('remindersSectionTitle')}
-            </span>
-          </div>
-          <ChevronDown
-            className={cn(
-              'w-4 h-4 text-[var(--text-secondary)] transition-transform',
-              !remindersOpen && '-rotate-90',
-            )}
-            strokeWidth={1.75}
-          />
-        </button>
-
-        {remindersOpen ? (
-          <div className="space-y-3">
-            <p className="text-xs text-[var(--text-secondary)] text-center">
-              {t('remindersCountSummary', { count: reminders.length })}
-            </p>
-
-            {reminders.length > 0 ? (
-              <div className="space-y-2">
-                {sortedReminders.map((rem) => (
-                  <div
-                    key={rem.id}
-                    className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-3.5 py-2.5 flex items-center justify-between gap-3"
-                  >
-                    <div className="min-w-0">
-                      <div className="text-sm font-bold tabular-nums text-[var(--text-primary)]">
-                        {String(rem.hour).padStart(2, '0')}:{String(rem.minute).padStart(2, '0')}
-                        {rem.label ? (
-                          <span className="ml-2 text-xs font-medium text-[var(--text-secondary)]">
-                            · {rem.label}
-                          </span>
-                        ) : null}
-                      </div>
-                      <div className="text-[11px] text-[var(--text-muted)]">
-                        {formatReminderDays(rem.days, lang)}
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2 shrink-0">
-                      <Switch
-                        checked={rem.enabled}
-                        onCheckedChange={(checked) =>
-                          setReminders((prev) =>
-                            prev.map((r) => (r.id === rem.id ? { ...r, enabled: checked } : r)),
-                          )
-                        }
-                        label={t('remindersSectionTitle')}
-                      />
-                      <IconButton
-                        variant="ghost"
-                        size="sm"
-                        onClick={() =>
-                          setReminders((prev) => prev.filter((r) => r.id !== rem.id))
-                        }
-                        aria-label={t('delete')}
-                        className="text-[var(--text-muted)] hover:bg-[var(--bg-surface)]"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
-                      </IconButton>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : null}
-
-            <div className="grid grid-cols-2 gap-2.5">
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => setScheduleOpen(true)}
-                className="h-10 text-xs sm:text-[13px]"
-              >
-                <CalendarClock className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.75} />
-                <span>{t('viewScheduleBtn')}</span>
-              </Button>
-
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => {
-                  setDraftRemHour(8);
-                  setDraftRemMinute(0);
-                  setDraftRemDays([0, 1, 2, 3, 4, 5, 6]);
-                  setDraftRemLabel('');
-                  setRemEditingCol(null);
-                  setAddReminderOpen(true);
-                }}
-                className="h-10 text-xs sm:text-[13px]"
-              >
-                <Plus className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.75} />
-                <span>{t('addReminderBtn')}</span>
-              </Button>
-            </div>
-          </div>
-        ) : null}
-      </section>
-
-      {/* 6. Cài đặt bổ sung (Additional Settings) Collapsible Accordion */}
-      <section className="pt-2 border-t border-[var(--border-subtle)] space-y-3.5">
-        <button
-          type="button"
-          onClick={() => setAdditionalOpen((v) => !v)}
-          className="w-full min-h-[44px] flex items-center justify-between py-1 cursor-pointer"
-        >
-          <span className="text-[14px] font-semibold text-[var(--text-primary)]">
-            {t('additionalSettingsTitle')}
-          </span>
-          <ChevronDown
-            className={cn(
-              'w-4 h-4 text-[var(--text-secondary)] transition-transform',
-              !additionalOpen && '-rotate-90',
-            )}
-            strokeWidth={1.75}
-          />
-        </button>
-
-        {additionalOpen ? (
+      {/* 4a-tail: Lượng tăng → Danh sách → Bộ hẹn giờ → Lời nhắc (for target-based habits) */}
+      {isTargetBased ? (
+        <>
           <div className="space-y-4">
-            {/* Danh sách (shadcn Select pill dropdown) */}
-            <div className="flex items-center justify-between gap-3">
-              <HelpLabel label={t('listLabel')} helpText={t('helpList')} />
-
-              <Select
-                value={listId}
-                onValueChange={(val) => {
-                  if (val === '__create_list__') {
-                    setDraftListName('');
-                    setCreateListOpen(true);
-                    return;
-                  }
-                  setListId(val);
-                }}
-              >
-                <SelectTrigger
-                  aria-label={t('listLabel')}
-                  className={cn(
-                    FORM_VALUE_PILL_WIDTH_CLASS,
-                    'min-h-[40px] h-10 px-3 bg-[var(--bg-surface-2)]',
-                  )}
-                >
-                  <SelectValue>{selectedListLabel}</SelectValue>
-                </SelectTrigger>
-                <SelectContent align="end">
-                  <SelectItem value="default">{t('listDefault')}</SelectItem>
-                  {customLists.map((lst) => (
-                    <SelectItem key={lst.id} value={lst.id}>
-                      {lst.name}
-                    </SelectItem>
-                  ))}
-                  <SelectItem value="__create_list__">{t('createListOption')}</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
             {/* Lượng tăng */}
-            {isTargetBased ? (
+            <div className="grid grid-cols-[minmax(0,1fr)_136px] items-center gap-3">
               <div
                 onClick={() => {
                   setDraftStep(String(stepAmount));
                   setIncrementOpen(true);
                 }}
-                className="w-full flex items-center justify-between gap-3 py-1 cursor-pointer group"
+                className="min-w-0 py-1 text-left cursor-pointer group"
               >
-                <div className="text-left">
-                  <HelpLabel label={t('incrementLabel')} helpText={t('helpIncrement')} />
-                </div>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setDraftStep(String(stepAmount));
-                    setIncrementOpen(true);
-                  }}
-                  className={cn(
-                    TOUCH_PAD,
-                    FORM_VALUE_PILL_WIDTH_CLASS,
-                    'h-10 px-3 inline-flex items-center justify-between gap-1.5 text-xs sm:text-[13px] font-medium text-[var(--text-primary)] rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] hover:border-[var(--border-strong)] cursor-pointer transition-colors',
-                  )}
-                >
-                  <span className="tabular-nums truncate min-w-0 flex-1 text-left">
-                    {stepAmount} {displayHabitUnit(unit, unitPlural, stepAmount, lang)}
-                  </span>
-                  <ChevronRight
-                    className="w-4 h-4 text-[var(--text-muted)] shrink-0 group-hover:text-[var(--text-primary)] transition-colors"
-                    strokeWidth={1.75}
-                  />
-                </button>
+                <HelpLabel label={t('incrementLabel')} helpText={t('helpIncrement')} />
               </div>
-            ) : null}
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setDraftStep(String(stepAmount));
+                  setIncrementOpen(true);
+                }}
+                className={cn(
+                  TOUCH_PAD,
+                  FORM_VALUE_PILL_WIDTH_CLASS,
+                  'h-10 px-3 inline-flex items-center justify-between gap-1.5 text-xs sm:text-[13px] font-medium text-[var(--text-primary)] rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] hover:border-[var(--border-strong)] cursor-pointer transition-colors group',
+                )}
+              >
+                <span className="tabular-nums truncate flex-1 text-left">
+                  {stepAmount} {displayHabitUnit(unit, unitPlural, stepAmount, lang)}
+                </span>
+                <ChevronRight
+                  className="w-4 h-4 text-[var(--text-muted)] shrink-0 group-hover:text-[var(--text-primary)] transition-colors"
+                  strokeWidth={1.75}
+                />
+              </button>
+            </div>
 
-            {/* Cài đặt bộ hẹn giờ */}
-            {isTargetBased ? (
+            {/* Danh sách */}
+            {listRow}
+
+            {/* Bộ hẹn giờ */}
+            <div className="grid grid-cols-[minmax(0,1fr)_136px] items-center gap-3">
               <div
                 onClick={() => {
                   setDraftTimerMode(timerDefaultMode);
@@ -1928,56 +1908,355 @@ export function HabitFormBody({
                   setCdEditingCol(null);
                   setTimerSettingsOpen(true);
                 }}
-                className="w-full flex items-center justify-between gap-3 py-1 cursor-pointer group"
+                className="min-w-0 py-1 text-left cursor-pointer group"
               >
-                <div className="text-left min-w-0">
-                  <HelpLabel
-                    label={t('timerSettingsLabel')}
-                    helpText={t('helpTimerSettings')}
-                  />
-                </div>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setDraftTimerMode(timerDefaultMode);
-                    setDraftCdHour(Math.floor(effectiveCountdownSeconds / 3600));
-                    setDraftCdMinute(Math.floor((effectiveCountdownSeconds % 3600) / 60));
-                    setCdEditingCol(null);
-                    setTimerSettingsOpen(true);
+                <HelpLabel label={t('timerRowLabel')} helpText={t('helpTimerSettings')} />
+              </div>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setDraftTimerMode(timerDefaultMode);
+                  setDraftCdHour(Math.floor(effectiveCountdownSeconds / 3600));
+                  setDraftCdMinute(Math.floor((effectiveCountdownSeconds % 3600) / 60));
+                  setCdEditingCol(null);
+                  setTimerSettingsOpen(true);
+                }}
+                className={cn(
+                  TOUCH_PAD,
+                  FORM_VALUE_PILL_WIDTH_CLASS,
+                  'h-10 px-3 inline-flex items-center justify-between gap-1.5 text-xs sm:text-[13px] font-medium text-[var(--text-primary)] rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] hover:border-[var(--border-strong)] cursor-pointer transition-colors group',
+                )}
+              >
+                <span className="truncate flex-1 text-left">{timerSettingsSummary}</span>
+                <ChevronRight
+                  className="w-4 h-4 text-[var(--text-muted)] shrink-0 group-hover:text-[var(--text-primary)] transition-colors"
+                  strokeWidth={1.75}
+                />
+              </button>
+            </div>
+          </div>
+
+          {renderRemindersSection(false)}
+        </>
+      ) : null}
+
+      {/* 4b. Quit Configuration (kept 100% unchanged) */}
+      {type === 'quit' ? (
+        <>
+          <div className="space-y-4 pt-3 border-t border-[var(--border-subtle)]">
+            <div className="space-y-2.5">
+              <HelpLabel label={t('quitStartDateLabel')} helpText={t('helpQuitStartDate')} />
+
+              <WheelPickerFrame className="bg-[var(--bg-surface-2)] p-3 space-y-2.5">
+                <DateTimeWheelPicker
+                  dateKey={quitStartDateKey}
+                  todayKey={realTodayKey}
+                  includeTime
+                  hour={quitStartHour}
+                  minute={quitStartMinute}
+                  visibleRows={5}
+                  showWeekday
+                  onChangeDateKey={(nextKey) => {
+                    setNowCheckMs(Date.now());
+                    setQuitStartDateKey(nextKey);
                   }}
-                  className={cn(
-                    TOUCH_PAD,
-                    FORM_VALUE_PILL_WIDTH_CLASS,
-                    'h-10 px-3 inline-flex items-center justify-between gap-1.5 text-xs sm:text-[13px] font-medium text-[var(--text-primary)] rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] hover:border-[var(--border-strong)] cursor-pointer transition-colors',
-                  )}
-                >
-                  <span className="truncate min-w-0 flex-1 text-left">{timerSettingsSummary}</span>
-                  <ChevronRight
-                    className="w-4 h-4 text-[var(--text-muted)] shrink-0 group-hover:text-[var(--text-primary)] transition-colors"
+                  onChangeHour={(nextH) => {
+                    setNowCheckMs(Date.now());
+                    setQuitStartHour(nextH);
+                  }}
+                  onChangeMinute={(nextM) => {
+                    setNowCheckMs(Date.now());
+                    setQuitStartMinute(nextM);
+                  }}
+                />
+
+                {isQuitStartFuture ? (
+                  <div className="rounded-full border border-[var(--destructive)]/45 bg-[var(--destructive)]/12 px-3.5 py-2 flex items-center justify-center gap-2 text-xs font-medium text-[var(--destructive)]">
+                    <AlertCircle
+                      className="w-4 h-4 shrink-0 text-[var(--destructive)]"
+                      strokeWidth={1.75}
+                    />
+                    <span>{t('quitStartFutureError')}</span>
+                  </div>
+                ) : null}
+              </WheelPickerFrame>
+            </div>
+
+            {/* Thông báo cột mốc */}
+            <div className="rounded-2xl bg-[var(--bg-surface-2)] p-3.5 space-y-3">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <Award
+                    className="w-4 h-4 text-[var(--text-secondary)] shrink-0 mt-0.5"
                     strokeWidth={1.75}
                   />
-                </button>
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="text-[13px] font-semibold text-[var(--text-primary)] leading-snug">
+                      {t('quitMilestoneTitle')}
+                    </div>
+                    <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                      {t('quitMilestoneSubtitle')}
+                    </p>
+                  </div>
+                </div>
+                <Switch
+                  checked={quitMilestonesEnabled}
+                  onCheckedChange={setQuitMilestonesEnabled}
+                  label={t('quitMilestoneTitle')}
+                />
+              </div>
+
+              {quitMilestonesEnabled ? (
+                <ChipScroller fadeSizePx={14} className="gap-1.5 pt-0.5">
+                  {QUIT_MILESTONES.map((ms, idx) => {
+                    const active = quitMilestones.includes(ms.id);
+                    return (
+                      <div key={ms.id} className="flex items-center gap-1.5 shrink-0">
+                        <Chip
+                          size="md"
+                          variant={active ? 'default' : 'muted'}
+                          onClick={() => toggleMilestone(ms.id)}
+                          aria-pressed={active}
+                          className={cn(
+                            active
+                              ? 'bg-[var(--bg-surface)] border-[var(--border-strong)]/80 text-[var(--text-primary)]'
+                              : 'bg-transparent opacity-50 hover:opacity-80',
+                          )}
+                        >
+                          {lang === 'vi' ? ms.vi : ms.en}
+                        </Chip>
+                        {idx < QUIT_MILESTONES.length - 1 ? (
+                          <ArrowRight
+                            aria-hidden="true"
+                            className="w-3 h-3 text-[var(--text-muted)] shrink-0"
+                            strokeWidth={1.75}
+                          />
+                        ) : null}
+                      </div>
+                    );
+                  })}
+                </ChipScroller>
+              ) : null}
+            </div>
+          </div>
+
+          {renderRemindersSection(true)}
+
+          {/* Cài đặt bổ sung (giữ nguyên cho Từ bỏ) */}
+          <section className="pt-2 border-t border-[var(--border-subtle)] space-y-3.5">
+            <button
+              type="button"
+              onClick={() => setAdditionalOpen((v) => !v)}
+              className="w-full min-h-[44px] flex items-center justify-between py-1 cursor-pointer"
+            >
+              <span className="text-[14px] font-semibold text-[var(--text-primary)]">
+                {t('additionalSettingsTitle')}
+              </span>
+              <ChevronDown
+                className={cn(
+                  'w-4 h-4 text-[var(--text-secondary)] transition-transform',
+                  !additionalOpen && '-rotate-90',
+                )}
+                strokeWidth={1.75}
+              />
+            </button>
+
+            {additionalOpen ? (
+              <div className="space-y-4">
+                {listRow}
+
+                {/* Nhóm hiển thị */}
+                <div className="space-y-2 pt-1">
+                  <div className="text-xs font-medium text-[var(--text-secondary)]">
+                    {t('groupLabel')}
+                  </div>
+                  <SegmentedControl
+                    value={section}
+                    onValueChange={setSection}
+                    options={[
+                      { value: 'daily', label: t('dailySection') },
+                      { value: 'other', label: t('otherSection') },
+                    ]}
+                  />
+                </div>
+              </div>
+            ) : null}
+          </section>
+        </>
+      ) : null}
+
+      {/* 4c. Weight & Mood: (chỉ Cân nặng: Mục tiêu) → Chu kỳ → Danh sách → Lời nhắc */}
+      {type === 'weight' || type === 'mood' ? (
+        <>
+          <div className="space-y-4">
+            {type === 'weight' ? (
+              <div className="rounded-2xl bg-[var(--bg-surface-2)] p-3.5 space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <HelpLabel label={t('weightGoalToggleLabel')} helpText={t('helpWeightGoal')} />
+                  </div>
+                  <Switch
+                    checked={weightGoalEnabled}
+                    onCheckedChange={setWeightGoalEnabled}
+                    label={t('weightGoalToggleLabel')}
+                  />
+                </div>
+
+                {weightGoalEnabled ? (
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-[var(--text-secondary)] block">
+                      {t('weightGoalInputLabel')}
+                    </label>
+                    <div
+                      className={cn(
+                        'flex items-center gap-2 rounded-full border bg-[var(--bg-surface)] h-11 px-4 transition-colors',
+                        weightGoalErrorText
+                          ? 'border-[var(--destructive)] focus-within:border-[var(--destructive)]'
+                          : 'border-[var(--border-subtle)] focus-within:border-[var(--border-strong)]',
+                      )}
+                    >
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        value={weightGoalInput}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          if (/^[0-9.,]*$/.test(raw)) {
+                            setWeightGoalInput(raw);
+                          }
+                        }}
+                        placeholder="60.0"
+                        aria-label={t('weightGoalInputLabel')}
+                        aria-invalid={Boolean(weightGoalErrorText)}
+                        className="flex-1 min-w-0 h-full bg-transparent text-sm font-semibold tabular-nums text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
+                      />
+                      <span className="text-xs font-medium text-[var(--text-muted)] shrink-0 select-none">
+                        kg
+                      </span>
+                    </div>
+                    {weightGoalErrorText ? (
+                      <p className="text-xs font-medium text-[var(--destructive)] px-1">
+                        {weightGoalErrorText}
+                      </p>
+                    ) : null}
+                  </div>
+                ) : null}
               </div>
             ) : null}
 
-            {/* Nhóm hiển thị */}
-            <div className="space-y-2 pt-1">
-              <div className="text-xs font-medium text-[var(--text-secondary)]">
-                {t('groupLabel')}
+            <div className="space-y-3">
+              <div className="grid grid-cols-[minmax(0,1fr)_136px] items-center gap-3">
+                <div className="min-w-0 py-1">
+                  <HelpLabel label={t('weightGoalPeriodLabel')} helpText={t('helpWeightGoalPeriod')} />
+                </div>
+
+                <Select
+                  value={goalPeriod}
+                  onValueChange={(val) => {
+                    const nextPeriod = val as HabitGoalPeriod;
+                    setGoalPeriod(nextPeriod);
+                    if (nextPeriod === 'custom') {
+                      const safe = clampCustomPeriodDays(customPeriodDays);
+                      setCustomPeriodDays(safe);
+                      setInlinePeriodDaysInput(String(safe));
+                    }
+                  }}
+                >
+                  <SelectTrigger
+                    aria-label={t('weightGoalPeriodLabel')}
+                    className={cn(
+                      FORM_VALUE_PILL_WIDTH_CLASS,
+                      'min-h-[40px] h-10 px-3 bg-[var(--bg-surface-2)]',
+                    )}
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent align="end">
+                    <SelectItem value="day">{t('goalPeriodDay')}</SelectItem>
+                    <SelectItem value="week">{t('goalPeriodWeek')}</SelectItem>
+                    <SelectItem value="month">{t('goalPeriodMonth')}</SelectItem>
+                    <SelectItem value="year">{t('goalPeriodYear')}</SelectItem>
+                    <SelectItem value="custom">{t('goalPeriodCustom')}</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
-              <SegmentedControl
-                value={section}
-                onValueChange={setSection}
-                options={[
-                  { value: 'daily', label: t('dailySection') },
-                  { value: 'other', label: t('otherSection') },
-                ]}
-              />
+
+              {goalPeriod === 'custom' ? (
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-[13px] font-medium text-[var(--text-secondary)]">
+                    {t('customPeriodEveryLabel')}
+                  </span>
+
+                  <div className="flex items-center gap-2.5 shrink-0">
+                    <div className="inline-flex items-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] h-11 px-1 overflow-hidden">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = clampCustomPeriodDays(customPeriodDays - 1);
+                          setCustomPeriodDays(next);
+                          setInlinePeriodDaysInput(String(next));
+                        }}
+                        aria-label="-1"
+                        className={cn(
+                          TOUCH_PAD,
+                          'w-9 h-9 rounded-full flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface)] cursor-pointer transition-colors',
+                        )}
+                      >
+                        <ChevronDown className="w-4 h-4" strokeWidth={1.75} />
+                      </button>
+                      <input
+                        type="number"
+                        inputMode="numeric"
+                        min={2}
+                        max={365}
+                        value={inlinePeriodDaysInput}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          setInlinePeriodDaysInput(raw);
+                          const num = Number(raw);
+                          if (raw.trim() !== '' && Number.isFinite(num) && num >= 2) {
+                            setCustomPeriodDays(clampCustomPeriodDays(num));
+                          }
+                        }}
+                        onBlur={() => {
+                          const safe = clampCustomPeriodDays(inlinePeriodDaysInput);
+                          setCustomPeriodDays(safe);
+                          setInlinePeriodDaysInput(String(safe));
+                        }}
+                        aria-label={t('customPeriodInterval')}
+                        className="w-12 h-full bg-transparent text-center text-base font-bold tabular-nums text-[var(--text-primary)] focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = clampCustomPeriodDays(customPeriodDays + 1);
+                          setCustomPeriodDays(next);
+                          setInlinePeriodDaysInput(String(next));
+                        }}
+                        aria-label="+1"
+                        className={cn(
+                          TOUCH_PAD,
+                          'w-9 h-9 rounded-full flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface)] cursor-pointer transition-colors',
+                        )}
+                      >
+                        <ChevronUp className="w-4 h-4" strokeWidth={1.75} />
+                      </button>
+                    </div>
+                    <span className="text-[13px] font-medium text-[var(--text-secondary)] whitespace-nowrap">
+                      {t('customPeriodDaysUnit')}
+                    </span>
+                  </div>
+                </div>
+              ) : null}
             </div>
+
+            {listRow}
           </div>
-        ) : null}
-      </section>
+
+          {renderRemindersSection(false)}
+        </>
+      ) : null}
 
       {/* Layer-2 Sub-Modal: Đơn vị tùy chỉnh */}
       <AppSheet
@@ -2365,8 +2644,10 @@ export function HabitFormBody({
         }}
       >
         <div className="space-y-4">
-          <div className="flex items-center justify-between gap-2">
-            <HelpLabel label={t('defaultTimerLabel')} helpText={t('helpTimerSettings')} />
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <HelpLabel label={t('defaultTimerLabel')} helpText={t('helpTimerSettings')} />
+            </div>
 
             <Select
               value={draftTimerMode}
@@ -2374,7 +2655,8 @@ export function HabitFormBody({
             >
               <SelectTrigger
                 className={cn(
-                  FORM_VALUE_PILL_WIDTH_CLASS,
+                  'w-fit min-w-[120px] shrink-0 whitespace-nowrap',
+                  FORM_SELECT_NO_TRUNCATE_CLASS,
                   'min-h-[40px] h-10 px-3 bg-[var(--bg-surface-2)]',
                 )}
                 aria-label={t('defaultTimerLabel')}

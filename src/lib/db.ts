@@ -1,5 +1,6 @@
 import Dexie, { type Table } from 'dexie';
 import { addDays, getEffectiveDateKey, getMondayWeekDays } from '@/lib/date';
+import { collectUpgradedMeasureEntriesV1ToV2 } from '@/lib/measureRecords';
 import type { ActiveTimerState, AppSettings, Habit, HabitEntry } from '@/types/habit';
 
 export interface MetaRecord {
@@ -19,6 +20,20 @@ class HabitsDatabase extends Dexie {
       entries: 'id, habitId, dateKey, kind, updatedAt, deletedAt',
       meta: 'key',
     });
+    this.version(2)
+      .stores({
+        habits: 'id, section, sortOrder, updatedAt, deletedAt',
+        entries: 'id, habitId, dateKey, kind, updatedAt, deletedAt',
+        meta: 'key',
+      })
+      .upgrade(async (tx) => {
+        const entriesTable = tx.table<HabitEntry, string>('entries');
+        const allEntries = await entriesTable.toArray();
+        const upgrades = collectUpgradedMeasureEntriesV1ToV2(allEntries);
+        if (upgrades.length > 0) {
+          await entriesTable.bulkPut(upgrades);
+        }
+      });
   }
 }
 

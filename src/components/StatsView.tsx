@@ -220,7 +220,7 @@ export function StatsView({
     let chartLine = '#60a5fa';
     let chartPrevious = '#8a8a8a';
     let successColor = '#4ade80';
-    let destructiveColor = '#f87171';
+    let destructiveColor = '#e56458';
 
     try {
       const resolveCssColor = (cssVar: string, fallback: string) => {
@@ -239,7 +239,7 @@ export function StatsView({
       chartLine = resolveCssColor('--chart-line', textPrimary);
       chartPrevious = resolveCssColor('--chart-previous', '#8a8a8a');
       successColor = resolveCssColor('--success', '#4ade80');
-      destructiveColor = resolveCssColor('--destructive', '#f87171');
+      destructiveColor = resolveCssColor('--destructive', '#e56458');
     } finally {
       colorProbe.remove();
     }

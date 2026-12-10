@@ -160,14 +160,40 @@ export function buildHabitSkipsByDate(
   return result;
 }
 
-/** Map dateKey -> latest measure value (mood 1..5 or weight kg) by occurredAt. */
+/**
+ * Resolve the canonical ISO timestamp for an entry:
+ * prefers explicit `timestamp`, falls back to `occurredAt` when time is present,
+ * otherwise local 12:00 on `entry.dateKey`.
+ */
+export function resolveEntryTimestampIso(
+  entry: Pick<HabitEntry, 'timestamp' | 'occurredAt' | 'dateKey' | 'hasTime'>,
+): string {
+  if (entry.timestamp) {
+    const tMs = new Date(entry.timestamp).getTime();
+    if (Number.isFinite(tMs)) return entry.timestamp;
+  }
+  if (entry.hasTime !== false && entry.occurredAt) {
+    const oMs = new Date(entry.occurredAt).getTime();
+    if (Number.isFinite(oMs)) return entry.occurredAt;
+  }
+  const base = parseDateKey(entry.dateKey);
+  return new Date(base.getFullYear(), base.getMonth(), base.getDate(), 12, 0, 0, 0).toISOString();
+}
+
+/** Map dateKey -> latest measure value (mood 1..5 or weight kg) by canonical timestamp / occurredAt. */
 export function buildMeasureByDate(entries: HabitEntry[], habitId: string): Map<string, number> {
-  const latestByDate = new Map<string, { occurredAt: string; value: number }>();
+  const latestByDate = new Map<string, { tsMs: number; updatedAt: string; value: number }>();
   for (const entry of entries) {
     if (entry.deletedAt || entry.habitId !== habitId || entry.kind !== 'measure') continue;
+    const iso = resolveEntryTimestampIso(entry);
+    const tsMs = new Date(iso).getTime();
     const prev = latestByDate.get(entry.dateKey);
-    if (!prev || entry.occurredAt >= prev.occurredAt) {
-      latestByDate.set(entry.dateKey, { occurredAt: entry.occurredAt, value: entry.value });
+    if (
+      !prev ||
+      tsMs > prev.tsMs ||
+      (tsMs === prev.tsMs && entry.updatedAt >= prev.updatedAt)
+    ) {
+      latestByDate.set(entry.dateKey, { tsMs, updatedAt: entry.updatedAt, value: entry.value });
     }
   }
   const result = new Map<string, number>();
@@ -308,6 +334,18 @@ export function formatHoursVerbose(hoursValue: number, lang: Lang = 'vi'): strin
   return `${minutes} min`;
 }
 
+/**
+ * Format numeric values for the bottom counter pill in HabitDetailSheet:
+ * rounds to max 2 decimal places, strips trailing zeros, uses comma for Vietnamese.
+ */
+export function formatGoalPillNumber(value: number, lang: Lang = 'vi'): string {
+  const safe = Number.isFinite(value) ? value : 0;
+  const rounded = Math.round(safe * 100) / 100;
+  const normalized = Object.is(rounded, -0) ? 0 : rounded;
+  const raw = normalized.toFixed(2).replace(/\.?0+$/, '');
+  return lang === 'vi' ? raw.replace('.', ',') : raw;
+}
+
 export function getHabitStepAmount(
   habit: Pick<Habit, 'type' | 'target' | 'stepAmount'> & { unit?: string },
 ): number {
@@ -399,74 +437,40 @@ export function isHabitGoalSatisfied(
 }
 
 /**
- * General formula computing how many progress segments/dashes a habit displays
- * on its + button, detail progress box, and calendar tiles:
- * - Single-step habits (target <= 1, quit, mood, weight, task) -> 1 solid segment
- * - Count/Journal habits (target > 1) -> exact target when <= 12, otherwise clean divisor in [4..10]
- * - Timer habits (target > 1) -> clean time chunking (e.g. 60m -> 4x15m, 90m -> 6x15m, 25m -> 5x5m)
+ * Return the local effective start date key (YYYY-MM-DD) derived from habit.createdAt.
+ */
+export function getHabitStartDateKey(
+  habit: Pick<Habit, 'createdAt'>,
+  dayRolloverHour = 0,
+): string {
+  if (habit.createdAt) {
+    const dt = new Date(habit.createdAt);
+    if (Number.isFinite(dt.getTime())) {
+      return dayRolloverHour > 0
+        ? getEffectiveDateKey(dt, dayRolloverHour)
+        : formatDateKey(dt);
+    }
+  }
+  return getEffectiveDateKey(new Date(), dayRolloverHour);
+}
+
+/**
+ * Determine segment count for a habit border:
+ * - 'count' with integer target in [1..12] -> target segments
+ * - All other cases (target > 12, timer, journal, decimals, quit, mood, weight, task) -> 1 (solid)
  */
 export function getHabitSegmentCount(
-  habit: Pick<Habit, 'type' | 'target' | 'goalType'> & { unit?: string },
+  habit: Pick<Habit, 'type' | 'target'>,
 ): number {
-  if (habit.type !== 'count' && habit.type !== 'timer' && habit.type !== 'journal') return 1;
-
-  if (isHoursUnit(habit.unit)) {
-    const totalMins = splitHoursAndMinutes(habit.target || 0).totalMinutes;
-    if (totalMins <= 1) return 1;
-    if (habit.type !== 'timer' && totalMins % 60 === 0) {
-      const hrs = Math.round(totalMins / 60);
-      if (hrs <= 1) return 1;
-      if (hrs <= 12) return hrs;
-      for (const candidate of [6, 5, 8, 4, 10, 7, 9, 3, 12]) {
-        if (hrs % candidate === 0) return candidate;
-      }
-      return 6;
-    }
-    const hourStepCandidates = [30, 15, 60, 10, 5, 20, 2, 1];
-    for (const stepSize of hourStepCandidates) {
-      if (totalMins % stepSize === 0) {
-        const segs = totalMins / stepSize;
-        if (segs >= 2 && segs <= 8) return segs;
-      }
-    }
-    for (const stepSize of hourStepCandidates) {
-      if (totalMins % stepSize === 0) {
-        const segs = totalMins / stepSize;
-        if (segs >= 2 && segs <= 12) return segs;
-      }
-    }
-    return Math.min(6, Math.max(1, totalMins));
+  if (
+    habit.type === 'count' &&
+    Number.isInteger(habit.target) &&
+    habit.target >= 1 &&
+    habit.target <= 12
+  ) {
+    return habit.target;
   }
-
-  const target = Math.max(1, Math.round(habit.target || 1));
-  if (target <= 1) return 1;
-
-  if (habit.type === 'count' || habit.type === 'journal') {
-    if (target <= 12) return target;
-    for (const candidate of [6, 5, 8, 4, 10, 7, 9, 3, 12]) {
-      if (target % candidate === 0) return candidate;
-    }
-    return 6;
-  }
-
-  // Timer habits: prefer clean human intervals (15m, 30m, 10m, 5m, 20m, 60m, 2m, 1m)
-  const stepCandidates = [15, 30, 10, 5, 20, 60, 2, 1];
-  for (const stepSize of stepCandidates) {
-    if (target % stepSize === 0) {
-      const segs = target / stepSize;
-      if (segs >= 2 && segs <= 8) return segs;
-    }
-  }
-  for (const stepSize of stepCandidates) {
-    if (target % stepSize === 0) {
-      const segs = target / stepSize;
-      if (segs >= 2 && segs <= 12) return segs;
-    }
-  }
-  for (const candidate of [6, 5, 4, 8, 3, 2]) {
-    if (target % candidate === 0) return candidate;
-  }
-  return Math.min(6, target);
+  return 1;
 }
 
 /** Format YYYY-MM-DD as dd/MM. */

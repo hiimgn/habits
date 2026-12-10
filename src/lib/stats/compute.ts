@@ -18,6 +18,7 @@ import {
   isTargetHabit,
   normalizeHabitGoalType,
   parseDateKey,
+  resolveEntryTimestampIso,
   type SkipMode,
 } from '../date';
 import { displayHabitUnit, translate, type Lang } from '../i18n';
@@ -274,9 +275,10 @@ function buildResolvedHabitMaps(
       const arr = measureEntriesByDate.get(dk) || [];
       arr.push(entry.value);
       measureEntriesByDate.set(dk, arr);
+      const measureIso = resolveEntryTimestampIso(entry);
       const prevM = latestMeasureRecByDate.get(dk);
-      if (!prevM || entry.occurredAt >= prevM.occurredAt) {
-        latestMeasureRecByDate.set(dk, { occurredAt: entry.occurredAt, value: entry.value });
+      if (!prevM || new Date(measureIso).getTime() >= new Date(prevM.occurredAt).getTime()) {
+        latestMeasureRecByDate.set(dk, { occurredAt: measureIso, value: entry.value });
       }
     }
   }
@@ -546,7 +548,7 @@ function buildRecordsSummary(
   for (const e of maps.resolvedEntries) {
     if (e.dateKey > todayKey) continue;
     if (isMeasure && e.kind === 'measure') {
-      const hr = new Date(e.occurredAt).getHours();
+      const hr = new Date(resolveEntryTimestampIso(e)).getHours();
       if (Number.isFinite(hr)) {
         hourSums[hr] += 1;
         hasHourActivity = true;
@@ -1212,7 +1214,8 @@ export function computeHabitPeriodStats(
         .sort((a, b) =>
           a.dateKey !== b.dateKey
             ? a.dateKey.localeCompare(b.dateKey)
-            : a.occurredAt.localeCompare(b.occurredAt),
+            : new Date(resolveEntryTimestampIso(a)).getTime() -
+              new Date(resolveEntryTimestampIso(b)).getTime(),
         );
       if (inRange.length === 0) {
         return { count: 0, avg: null, latest: null, first: null, min: null, max: null };

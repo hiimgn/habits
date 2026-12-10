@@ -12,15 +12,26 @@ interface TaskCardProps {
   todayKey: string;
   onEdit: (task: Habit) => void;
   onToggle: (task: Habit) => void;
+  overdueSectionStyle?: boolean;
 }
 
-export function TaskCard({ task, done, todayKey, onEdit, onToggle }: TaskCardProps) {
+export function TaskCard({
+  task,
+  done,
+  todayKey,
+  onEdit,
+  onToggle,
+  overdueSectionStyle = false,
+}: TaskCardProps) {
   const { t } = useI18n();
   let dueLabel = '';
   let isOverdue = false;
 
   if (task.dueDateKey) {
-    if (task.dueDateKey === todayKey) {
+    if (overdueSectionStyle) {
+      dueLabel = t('dueShort', { date: formatDayMonth(task.dueDateKey) });
+      isOverdue = true;
+    } else if (task.dueDateKey === todayKey) {
       dueLabel = t('today');
     } else if (task.dueDateKey < todayKey && !done) {
       dueLabel = t('dueOverdue', { date: formatDayMonth(task.dueDateKey) });
@@ -35,7 +46,10 @@ export function TaskCard({ task, done, todayKey, onEdit, onToggle }: TaskCardPro
       <button
         type="button"
         onClick={() => onEdit(task)}
-        className="flex items-center gap-2 min-w-0 text-left cursor-pointer group"
+        className={cn(
+          'flex items-center gap-2 min-w-0 text-left cursor-pointer group',
+          overdueSectionStyle && 'flex-1 justify-between',
+        )}
       >
         <ChipBadge
           variant={done ? 'muted' : 'selected'}
@@ -47,10 +61,16 @@ export function TaskCard({ task, done, todayKey, onEdit, onToggle }: TaskCardPro
         >
           {task.name}
         </ChipBadge>
+
+        {overdueSectionStyle && dueLabel ? (
+          <span className="text-xs tabular-nums font-medium text-[var(--destructive)] shrink-0">
+            {dueLabel}
+          </span>
+        ) : null}
       </button>
 
       <div className="flex items-center gap-2.5 shrink-0">
-        {dueLabel ? (
+        {!overdueSectionStyle && dueLabel ? (
           <span
             className={cn(
               'text-xs tabular-nums',

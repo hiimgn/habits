@@ -80,7 +80,7 @@ export function TaskFormModal({
             }}
             aria-label={t('delete')}
             title={t('delete')}
-            className="text-[var(--status-danger-text)]"
+            className="text-[var(--destructive)] hover:bg-[var(--destructive)]/10"
           >
             <Trash2 className="w-4 h-4" strokeWidth={1.75} />
           </IconButton>

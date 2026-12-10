@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  Calendar,
+  CalendarClock,
+  CalendarRange,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -7,10 +10,10 @@ import {
   Columns3,
   Grid3x3,
   LayoutGrid,
-  ListChecks,
   Menu,
   RefreshCw,
   Rows3,
+  SlidersHorizontal,
   Timer,
   X,
 } from 'lucide-react';
@@ -34,13 +37,19 @@ import {
   formatQuitDuration,
   formatRelativeDateTitle,
   formatWeekHeaderSubtitle,
-  getHabitPeriodTotal,
   getMondayWeekDays,
   getQuitDaysOnDate,
-  isHabitGoalSatisfied,
   isHabitQuitPaused,
 } from '@/lib/date';
 import { useHasOpenSheet } from '@/lib/backStack';
+import {
+  getGroupProgress,
+  getOverdueTasks,
+  groupHabitsByPeriod,
+  isHabitCompletedInPeriod,
+  type HabitCompletionSnapshot,
+  type HabitGroupKey,
+} from '@/lib/grouping';
 import { useI18n } from '@/lib/i18n';
 import { cn, getActiveHabits } from '@/lib/utils';
 import type {
@@ -117,9 +126,12 @@ export function HabitsView({
   const { lang, t } = useI18n();
   const hasOpenSheet = useHasOpenSheet();
   const [homeFilter, setHomeFilter] = useState<HomeFilter>('today');
-  const [tasksCollapsed, setTasksCollapsed] = useState(false);
-  const [dailyCollapsed, setDailyCollapsed] = useState(false);
-  const [otherCollapsed, setOtherCollapsed] = useState(false);
+  const [overdueCollapsed, setOverdueCollapsed] = useState(false);
+  const [collapsedGroups, setCollapsedGroups] = useState<Partial<Record<HabitGroupKey, boolean>>>({});
+
+  const toggleGroupCollapsed = (key: HabitGroupKey) => {
+    setCollapsedGroups((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
 
   // Pull-to-refresh state (Home touch pull when at scroll top)
   const ptrStartRef = useRef<{ x: number; y: number; active: boolean } | null>(null);
@@ -186,39 +198,8 @@ export function HabitsView({
 
   const activeHabits = getActiveHabits(habits);
 
-  // Tasks computation
-  const allTasks = activeHabits
-    .filter((h) => h.type === 'task')
-    .map((task) => {
-      const progressEntries = entries
-        .filter((e) => !e.deletedAt && e.habitId === task.id && e.kind === 'progress')
-        .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt));
-      const total = progressEntries.reduce((sum, e) => sum + e.value, 0);
-      const done = total >= 1;
-      const completedDateKey = progressEntries[0]?.dateKey || '';
-      return { task, done, completedDateKey };
-    })
-    .sort((a, b) => {
-      if (a.done !== b.done) return a.done ? 1 : -1;
-      const da = a.task.dueDateKey || '9999-12-31';
-      const db = b.task.dueDateKey || '9999-12-31';
-      if (da !== db) return da.localeCompare(db);
-      return a.task.createdAt.localeCompare(b.task.createdAt);
-    });
-
-  const visibleTodayTasks = allTasks.filter(({ task, done, completedDateKey }) => {
-    if (!done) {
-      return !task.dueDateKey || task.dueDateKey <= selectedDateKey;
-    }
-    return completedDateKey === selectedDateKey;
-  });
-
-  const displayedTasks =
-    homeFilter === 'habits'
-      ? []
-      : homeFilter === 'tasks'
-        ? allTasks
-        : visibleTodayTasks;
+  const overdueTasks =
+    homeFilter === 'habits' ? [] : getOverdueTasks(habits, entries, { todayKey });
 
   // Per-date habit state
   const nonTaskHabits = activeHabits.filter((h) => h.type !== 'task');
@@ -228,13 +209,12 @@ export function HabitsView({
     const quitResetDates = buildQuitResetDates(entries, habit.id);
     const measureByDate = buildMeasureByDate(entries, habit.id);
     const habitEntries = entries.filter((e) => !e.deletedAt && e.habitId === habit.id);
-    const periodTotal = getHabitPeriodTotal(habit, totalsByDate, selectedDateKey);
     const skipToday = skipByDate.get(selectedDateKey);
 
-    const isCompleted =
-      habit.type === 'mood' || habit.type === 'weight'
-        ? measureByDate.has(selectedDateKey)
-        : habit.type !== 'quit' && isHabitGoalSatisfied(habit, periodTotal);
+    const isCompleted = isHabitCompletedInPeriod(habit, entries, selectedDateKey, {
+      totalsByDate,
+      measureByDate,
+    });
 
     const currentStreak = isFutureSelected
       ? 0
@@ -295,33 +275,55 @@ export function HabitsView({
     };
   });
 
-  const filterAndSort = (section: 'daily' | 'other') => {
-    if (homeFilter === 'tasks') return [];
-    let list = enriched.filter((item) => item.habit.section === section);
-    if (settings.completedBehavior === 'hide') {
-      list = list.filter((item) => !item.isCompleted && !item.skipToday);
-    }
-    list.sort((a, b) => {
-      const aDone = a.isCompleted || Boolean(a.skipToday);
-      const bDone = b.isCompleted || Boolean(b.skipToday);
-      if (settings.completedBehavior === 'bottom' && aDone !== bDone) {
-        return aDone ? 1 : -1;
+  const groupedRaw = homeFilter === 'tasks' ? [] : groupHabitsByPeriod(nonTaskHabits);
+  const enrichedById = new Map(enriched.map((item) => [item.habit.id, item]));
+  const completionSnapshotsById = new Map<string, HabitCompletionSnapshot>(
+    enriched.map((item) => [
+      item.habit.id,
+      { totalsByDate: item.totalsByDate, measureByDate: item.measureByDate },
+    ]),
+  );
+
+  const visibleHabitGroups = groupedRaw
+    .map(({ key, habits: groupHabits }) => {
+      const progress =
+        key !== 'other'
+          ? getGroupProgress(groupHabits, entries, selectedDateKey, completionSnapshotsById)
+          : null;
+      let list = groupHabits
+        .map((h) => enrichedById.get(h.id))
+        .filter((item): item is (typeof enriched)[number] => Boolean(item));
+      if (settings.completedBehavior === 'hide') {
+        list = list.filter((item) => !item.isCompleted && !item.skipToday);
       }
-      return a.habit.sortOrder - b.habit.sortOrder;
-    });
-    return list;
+      list.sort((a, b) => {
+        const aDone = a.isCompleted || Boolean(a.skipToday);
+        const bDone = b.isCompleted || Boolean(b.skipToday);
+        if (settings.completedBehavior === 'bottom' && aDone !== bDone) {
+          return aDone ? 1 : -1;
+        }
+        return a.habit.sortOrder - b.habit.sortOrder;
+      });
+      return { key, items: list, progress };
+    })
+    .filter((group) => group.items.length > 0);
+
+  const getGroupMeta = (key: HabitGroupKey) => {
+    switch (key) {
+      case 'day':
+        return { icon: Rows3, label: t('dailySection') };
+      case 'week':
+        return { icon: CalendarRange, label: t('weeklySection') };
+      case 'month':
+        return { icon: Calendar, label: t('monthlySection') };
+      case 'year':
+        return { icon: CalendarClock, label: t('yearlySection') };
+      case 'custom':
+        return { icon: SlidersHorizontal, label: t('customSection') };
+      case 'other':
+        return { icon: CircleDashed, label: t('otherSection') };
+    }
   };
-
-  const allDailyInSection =
-    homeFilter === 'tasks'
-      ? []
-      : enriched.filter((item) => item.habit.section === 'daily');
-  const dailyTotalCount = allDailyInSection.length;
-  const dailyCompletedCount = allDailyInSection.filter((item) => item.isCompleted).length;
-  const dailyProgressRatio = dailyTotalCount > 0 ? dailyCompletedCount / dailyTotalCount : 0;
-
-  const dailyList = filterAndSort('daily');
-  const otherList = filterAndSort('other');
 
   const hasActiveFilter = homeFilter !== 'today';
   const activeFilterLabel =
@@ -718,29 +720,32 @@ export function HabitsView({
 
       {/* Main Card Lists */}
       <div className="space-y-5">
-        {/* Tasks Section */}
-        {displayedTasks.length > 0 || homeFilter === 'tasks' ? (
+        {/* Overdue Tasks Section (topmost, hidden when empty) */}
+        {overdueTasks.length > 0 ? (
           <section>
             <button
               type="button"
-              onClick={() => setTasksCollapsed((v) => !v)}
+              onClick={() => setOverdueCollapsed((v) => !v)}
               className="w-full flex items-center justify-between py-1.5 mb-2 cursor-pointer"
             >
               <div className="flex items-center gap-2.5">
-                <ListChecks className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.75} />
+                <span
+                  className="w-2 h-2 rounded-full bg-[var(--dot-red)] shrink-0"
+                  aria-hidden="true"
+                />
                 <span className="text-[15px] font-medium text-[var(--text-primary)]">
-                  {t('tasksSection')}
+                  {t('overdueSection')}
                 </span>
               </div>
               <div className="flex items-center gap-2.5">
                 <span className="text-sm text-[var(--text-muted)] tabular-nums">
-                  {displayedTasks.length}
+                  {overdueTasks.length}
                 </span>
                 <span className="w-7 h-7 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-secondary)]">
                   <ChevronDown
                     className={cn(
                       'w-4 h-4 transition-transform',
-                      tasksCollapsed && '-rotate-90',
+                      overdueCollapsed && '-rotate-90',
                     )}
                     strokeWidth={1.75}
                   />
@@ -748,98 +753,120 @@ export function HabitsView({
               </div>
             </button>
 
-            {!tasksCollapsed ? (
-              displayedTasks.length === 0 ? (
-                <EmptyState compact description={t('emptyTasksFilter')} />
-              ) : (
-                <div className="grid grid-cols-1 xl:grid-cols-2 gap-2.5">
-                  {displayedTasks.map(({ task, done }) => (
-                    <TaskCard
-                      key={task.id}
-                      task={task}
-                      done={done}
-                      todayKey={todayKey}
-                      onEdit={onEditTask}
-                      onToggle={onToggleTask}
-                    />
-                  ))}
-                </div>
-              )
+            {!overdueCollapsed ? (
+              <div className="grid grid-cols-1 xl:grid-cols-2 gap-2.5">
+                {overdueTasks.map((task) => (
+                  <TaskCard
+                    key={task.id}
+                    task={task}
+                    done={false}
+                    todayKey={todayKey}
+                    overdueSectionStyle
+                    onEdit={onEditTask}
+                    onToggle={onToggleTask}
+                  />
+                ))}
+              </div>
             ) : null}
           </section>
         ) : null}
 
-        {/* Daily Habits Section */}
-        {homeFilter !== 'tasks' ? (
-          <section>
-            <button
-              type="button"
-              onClick={() => setDailyCollapsed((v) => !v)}
-              className="w-full flex items-center justify-between py-1.5 mb-2 cursor-pointer group"
-            >
-              <div className="flex items-center gap-2.5">
-                <Rows3 className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.75} />
-                <span className="text-[15px] font-medium text-[var(--text-primary)]">
-                  {t('dailySection')}
-                </span>
-              </div>
-              <div className="flex items-center gap-2.5">
-                <span className="text-sm text-[var(--text-muted)] tabular-nums">
-                  {dailyList.length}
-                </span>
-                <span className="relative w-8 h-8 rounded-full bg-[var(--bg-surface-2)] flex items-center justify-center text-[var(--text-secondary)]">
-                  <svg
-                    viewBox="0 0 32 32"
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 w-full h-full -rotate-90"
-                  >
-                    <circle
-                      cx="16"
-                      cy="16"
-                      r="14.5"
-                      fill="none"
-                      stroke="var(--border-subtle)"
-                      strokeWidth="2.5"
-                    />
-                    {dailyProgressRatio > 0 ? (
-                      <circle
-                        cx="16"
-                        cy="16"
-                        r="14.5"
-                        fill="none"
-                        pathLength={100}
-                        stroke="var(--text-primary)"
-                        strokeWidth="2.5"
-                        strokeLinecap="round"
-                        strokeDasharray="100 100"
-                        strokeDashoffset={100 - Math.round(dailyProgressRatio * 1000) / 10}
-                        className="transition-[stroke-dashoffset] duration-300 ease-out"
-                      />
-                    ) : null}
-                  </svg>
-                  <ChevronDown
-                    className={cn(
-                      'w-4 h-4 relative z-10 transition-transform',
-                      dailyCollapsed && '-rotate-90',
-                    )}
-                    strokeWidth={1.75}
-                  />
-                </span>
-              </div>
-            </button>
+        {/* Overdue Tasks Only — non-overdue tasks live in Calendar tab (MonthlyView / TaskCalendar) */}
+        {homeFilter === 'tasks' && overdueTasks.length === 0 ? (
+          <EmptyState compact description={t('emptyTasksFilter')} />
+        ) : null}
 
-            {!dailyCollapsed ? (
-              <div
-                className={cn(
-                  settings.viewMode === 'yearly'
-                    ? 'space-y-3'
-                    : 'grid grid-cols-1 xl:grid-cols-2 gap-3 items-start',
-                )}
+        {/* Period-Grouped Habit Sections */}
+        {visibleHabitGroups.map(({ key, items, progress }) => {
+          const { icon: GroupIcon, label } = getGroupMeta(key);
+          const isCollapsed = Boolean(collapsedGroups[key]);
+          const showProgressRing =
+            key !== 'other' && progress !== null && progress.total > 0;
+          const groupProgressRatio = progress?.ratio ?? 0;
+          const groupProgressOffset =
+            100 - Math.min(100, Math.max(0, Math.round(groupProgressRatio * 1000) / 10));
+
+          return (
+            <section key={key}>
+              <button
+                type="button"
+                onClick={() => toggleGroupCollapsed(key)}
+                className="w-full flex items-center justify-between py-1.5 mb-2 cursor-pointer group"
               >
-                {dailyList.length === 0 ? (
-                  <EmptyState compact description={t('emptyDaily')} className="xl:col-span-2" />
-                ) : (
-                  dailyList.map((item) => (
+                <div className="flex items-center gap-2.5">
+                  <GroupIcon className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.75} />
+                  <span className="text-[15px] font-medium text-[var(--text-primary)]">
+                    {label}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2.5">
+                  <span className="text-sm text-[var(--text-muted)] tabular-nums">
+                    {items.length}
+                  </span>
+                  {showProgressRing ? (
+                    <span className="relative w-8 h-8 rounded-full bg-[var(--bg-surface-2)] flex items-center justify-center text-[var(--text-secondary)]">
+                      <svg
+                        viewBox="0 0 32 32"
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0 w-full h-full -rotate-90"
+                      >
+                        <circle
+                          cx="16"
+                          cy="16"
+                          r="14.5"
+                          fill="none"
+                          stroke="var(--border-subtle)"
+                          strokeWidth="2.5"
+                        />
+                        <circle
+                          cx="16"
+                          cy="16"
+                          r="14.5"
+                          fill="none"
+                          pathLength={100}
+                          stroke="var(--text-primary)"
+                          strokeWidth="2.5"
+                          strokeLinecap="round"
+                          strokeDasharray="100 100"
+                          data-active={groupProgressRatio > 0 ? 'true' : 'false'}
+                          style={{
+                            strokeDashoffset: groupProgressOffset,
+                            opacity: groupProgressRatio > 0 ? 1 : 0,
+                          }}
+                          className="group-progress-ring-arc"
+                        />
+                      </svg>
+                      <ChevronDown
+                        className={cn(
+                          'w-4 h-4 relative z-10 transition-transform',
+                          isCollapsed && '-rotate-90',
+                        )}
+                        strokeWidth={1.75}
+                      />
+                    </span>
+                  ) : (
+                    <span className="w-7 h-7 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-secondary)]">
+                      <ChevronDown
+                        className={cn(
+                          'w-4 h-4 transition-transform',
+                          isCollapsed && '-rotate-90',
+                        )}
+                        strokeWidth={1.75}
+                      />
+                    </span>
+                  )}
+                </div>
+              </button>
+
+              {!isCollapsed ? (
+                <div
+                  className={cn(
+                    settings.viewMode === 'yearly'
+                      ? 'space-y-3'
+                      : 'grid grid-cols-1 xl:grid-cols-2 gap-3 items-start',
+                  )}
+                >
+                  {items.map((item) => (
                     <HabitCard
                       key={item.habit.id}
                       habit={item.habit}
@@ -847,6 +874,7 @@ export function HabitsView({
                       weekDays={weekDays}
                       selectedDateKey={selectedDateKey}
                       todayKey={todayKey}
+                      dayRolloverHour={settings.dayRolloverHour}
                       isFuture={isFutureSelected}
                       quitLines={item.quitLines}
                       totalsByDate={item.totalsByDate}
@@ -863,79 +891,17 @@ export function HabitsView({
                       onSelectDateKey={onSelectDateKey}
                       onQuickAction={onQuickAction}
                     />
-                  ))
-                )}
-              </div>
-            ) : null}
-          </section>
-        ) : null}
+                  ))}
+                </div>
+              ) : null}
+            </section>
+          );
+        })}
 
-        {/* Other Habits Section */}
-        {homeFilter !== 'tasks' && (otherList.length > 0 || nonTaskHabits.length === 0) ? (
-          <section>
-            <button
-              type="button"
-              onClick={() => setOtherCollapsed((v) => !v)}
-              className="w-full flex items-center justify-between py-1.5 mb-2 cursor-pointer"
-            >
-              <div className="flex items-center gap-2.5">
-                <CircleDashed className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.75} />
-                <span className="text-[15px] font-medium text-[var(--text-primary)]">
-                  {t('otherSection')}
-                </span>
-              </div>
-              <div className="flex items-center gap-2.5">
-                <span className="text-sm text-[var(--text-muted)] tabular-nums">
-                  {otherList.length}
-                </span>
-                <span className="w-7 h-7 rounded-full flex items-center justify-center text-[var(--text-secondary)]">
-                  <ChevronDown
-                    className={cn(
-                      'w-4 h-4 transition-transform',
-                      otherCollapsed && '-rotate-90',
-                    )}
-                    strokeWidth={1.75}
-                  />
-                </span>
-              </div>
-            </button>
-
-            {!otherCollapsed ? (
-              <div
-                className={cn(
-                  settings.viewMode === 'yearly'
-                    ? 'space-y-3'
-                    : 'grid grid-cols-1 xl:grid-cols-2 gap-3 items-start',
-                )}
-              >
-                {otherList.map((item) => (
-                  <HabitCard
-                    key={item.habit.id}
-                    habit={item.habit}
-                    viewMode={settings.viewMode}
-                    weekDays={weekDays}
-                    selectedDateKey={selectedDateKey}
-                    todayKey={todayKey}
-                    isFuture={isFutureSelected}
-                    quitLines={item.quitLines}
-                    totalsByDate={item.totalsByDate}
-                    quitResetDates={item.quitResetDates}
-                    measureByDate={item.measureByDate}
-                    habitEntries={item.habitEntries}
-                    streak={item.currentStreak}
-                    skipMode={item.skipToday}
-                    isTimerRunningHere={
-                      Boolean(activeTimer?.startedAtMs) &&
-                      activeTimer?.habitId === item.habit.id
-                    }
-                    onSelectHabit={onSelectHabit}
-                    onSelectDateKey={onSelectDateKey}
-                    onQuickAction={onQuickAction}
-                  />
-                ))}
-              </div>
-            ) : null}
-          </section>
+        {homeFilter !== 'tasks' &&
+        visibleHabitGroups.length === 0 &&
+        overdueTasks.length === 0 ? (
+          <EmptyState compact description={t('emptyDaily')} />
         ) : null}
       </div>
     </div>

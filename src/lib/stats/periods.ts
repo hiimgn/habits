@@ -44,13 +44,14 @@ export function diffDaysInclusive(startKey: string, endKey: string): number {
  * preserve their stored `dateKey`.
  */
 export function resolveEntryEffectiveDateKey(
-  entry: Pick<HabitEntry, 'id' | 'dateKey' | 'occurredAt' | 'hasTime'>,
+  entry: Pick<HabitEntry, 'id' | 'dateKey' | 'timestamp' | 'occurredAt' | 'hasTime'>,
   dayRolloverHour = 0,
 ): string {
-  if (entry.hasTime === false || !entry.occurredAt || entry.id.startsWith('demo-')) {
+  const iso = entry.timestamp || entry.occurredAt;
+  if (entry.hasTime === false || !iso || entry.id.startsWith('demo-')) {
     return entry.dateKey;
   }
-  const dt = new Date(entry.occurredAt);
+  const dt = new Date(iso);
   if (Number.isNaN(dt.getTime())) {
     return entry.dateKey;
   }

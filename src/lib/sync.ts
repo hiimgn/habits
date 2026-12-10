@@ -1,4 +1,5 @@
 import { db } from '@/lib/db';
+import { normalizeLegacyMeasureRecord } from '@/lib/measureRecords';
 import type { AppSettings, Habit, HabitEntry } from '@/types/habit';
 
 const META_LAST_SEQ = 'last_server_seq';
@@ -101,7 +102,8 @@ export async function mergeRecordsIntoLocal(
       }
     }
 
-    for (const e of incomingEntries) {
+    for (const rawEntry of incomingEntries) {
+      const e = normalizeLegacyMeasureRecord(rawEntry);
       const existing = await db.entries.get(e.id);
       if (!existing || e.updatedAt >= existing.updatedAt) {
         await db.entries.put(e);

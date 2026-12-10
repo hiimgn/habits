@@ -83,6 +83,8 @@ function buildDefaultDraftForType(
       weeklyDays: [0, 1, 2, 3, 4, 5, 6],
       goalType: 'positive',
       goalPeriod: 'day',
+      weightGoalEnabled: false,
+      weightGoalKg: null,
       stepAmount: 1,
       listId: 'default',
       timerDefaultMode: 'stopwatch',

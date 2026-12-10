@@ -29,6 +29,32 @@
   --color-info: var(--info);
   --color-chart-line: var(--chart-line);
   --color-chart-previous: var(--chart-previous);
+  --color-progress-over: var(--progress-over);
+
+  /* Notion tag utilities (e.g. bg-tag-red, text-tag-red-fg) */
+  --color-tag-gray: var(--tag-gray-bg);
+  --color-tag-gray-fg: var(--tag-gray-fg);
+  --color-tag-brown: var(--tag-brown-bg);
+  --color-tag-brown-fg: var(--tag-brown-fg);
+  --color-tag-orange: var(--tag-orange-bg);
+  --color-tag-orange-fg: var(--tag-orange-fg);
+  --color-tag-yellow: var(--tag-yellow-bg);
+  --color-tag-yellow-fg: var(--tag-yellow-fg);
+  --color-tag-green: var(--tag-green-bg);
+  --color-tag-green-fg: var(--tag-green-fg);
+  --color-tag-blue: var(--tag-blue-bg);
+  --color-tag-blue-fg: var(--tag-blue-fg);
+  --color-tag-purple: var(--tag-purple-bg);
+  --color-tag-purple-fg: var(--tag-purple-fg);
+  --color-tag-pink: var(--tag-pink-bg);
+  --color-tag-pink-fg: var(--tag-pink-fg);
+  --color-tag-red: var(--tag-red-bg);
+  --color-tag-red-fg: var(--tag-red-fg);
+
+  /* Priority / status dot utilities */
+  --color-dot-red: var(--dot-red);
+  --color-dot-blue: var(--dot-blue);
+  --color-dot-gray: var(--dot-gray);
 }
 
 :root {
@@ -59,18 +85,38 @@
   --contrast-pill-bg: rgba(255, 255, 255, 0.65);
   --contrast-pill-bg-hover: rgba(255, 255, 255, 0.85);
   --contrast-pill-fg: #09090b;
-  --status-warning-border: rgba(245, 158, 11, 0.65);
-  --status-warning-bg: rgba(245, 158, 11, 0.12);
-  --status-warning-text: #fbbf24;
-  --status-danger-border: rgba(239, 68, 68, 0.48);
-  --status-danger-bg: rgba(239, 68, 68, 0.12);
-  --status-danger-text: #fca5a5;
   --success: #4ade80;
-  --destructive: #f87171;
+  --destructive: #e56458;
   --warning: #fb923c;
-  --info: #60a5fa;
+  --info: #2783de;
+  --progress-over: #2783de;
   --chart-line: #60a5fa;
   --chart-previous: #8a8a8a;
+
+  /* Notion dot tokens (theme-independent) */
+  --dot-red: #e56458;
+  --dot-blue: #2783de;
+  --dot-gray: #8e8b86;
+
+  /* Notion tag tokens (dark default) */
+  --tag-gray-bg: #5f5e59;
+  --tag-gray-fg: #f0efed;
+  --tag-brown-bg: #6f5542;
+  --tag-brown-fg: #f5ede9;
+  --tag-orange-bg: #8e5835;
+  --tag-orange-fg: #fbebde;
+  --tag-yellow-bg: #836426;
+  --tag-yellow-fg: #f9f3dc;
+  --tag-green-bg: #37674c;
+  --tag-green-fg: #e8f1ec;
+  --tag-blue-bg: #355f8b;
+  --tag-blue-fg: #e5f2fc;
+  --tag-purple-bg: #684e7c;
+  --tag-purple-fg: #f3ebf9;
+  --tag-pink-bg: #7c4861;
+  --tag-pink-fg: #fae9f1;
+  --tag-red-bg: #924943;
+  --tag-red-fg: #fce9e7;
 
   /* shadcn semantic mapping */
   --background: var(--bg-app);
@@ -127,18 +173,32 @@ html[data-theme="dark"] {
   --contrast-pill-bg: rgba(255, 255, 255, 0.65);
   --contrast-pill-bg-hover: rgba(255, 255, 255, 0.85);
   --contrast-pill-fg: #09090b;
-  --status-warning-border: rgba(245, 158, 11, 0.65);
-  --status-warning-bg: rgba(245, 158, 11, 0.12);
-  --status-warning-text: #fbbf24;
-  --status-danger-border: rgba(239, 68, 68, 0.48);
-  --status-danger-bg: rgba(239, 68, 68, 0.12);
-  --status-danger-text: #fca5a5;
   --success: #4ade80;
-  --destructive: #f87171;
+  --destructive: #e56458;
   --warning: #fb923c;
-  --info: #60a5fa;
+  --info: #2783de;
   --chart-line: #60a5fa;
   --chart-previous: #8a8a8a;
+
+  /* Notion tag tokens (dark) */
+  --tag-gray-bg: #5f5e59;
+  --tag-gray-fg: #f0efed;
+  --tag-brown-bg: #6f5542;
+  --tag-brown-fg: #f5ede9;
+  --tag-orange-bg: #8e5835;
+  --tag-orange-fg: #fbebde;
+  --tag-yellow-bg: #836426;
+  --tag-yellow-fg: #f9f3dc;
+  --tag-green-bg: #37674c;
+  --tag-green-fg: #e8f1ec;
+  --tag-blue-bg: #355f8b;
+  --tag-blue-fg: #e5f2fc;
+  --tag-purple-bg: #684e7c;
+  --tag-purple-fg: #f3ebf9;
+  --tag-pink-bg: #7c4861;
+  --tag-pink-fg: #fae9f1;
+  --tag-red-bg: #924943;
+  --tag-red-fg: #fce9e7;
 }
 
 html[data-theme="light"] {
@@ -168,18 +228,32 @@ html[data-theme="light"] {
   --contrast-pill-bg: rgba(255, 255, 255, 0.78);
   --contrast-pill-bg-hover: rgba(255, 255, 255, 0.94);
   --contrast-pill-fg: #09090b;
-  --status-warning-border: rgba(217, 119, 6, 0.65);
-  --status-warning-bg: rgba(245, 158, 11, 0.12);
-  --status-warning-text: #b45309;
-  --status-danger-border: rgba(220, 38, 38, 0.45);
-  --status-danger-bg: rgba(239, 68, 68, 0.1);
-  --status-danger-text: #b91c1c;
   --success: #15803d;
-  --destructive: #dc2626;
+  --destructive: #e56458;
   --warning: #c2410c;
-  --info: #2563eb;
+  --info: #2783de;
   --chart-line: var(--foreground);
   --chart-previous: #8a8a8a;
+
+  /* Notion tag tokens (light) */
+  --tag-gray-bg: #e6e5e3;
+  --tag-gray-fg: #494846;
+  --tag-brown-bg: #ebdfd7;
+  --tag-brown-fg: #584437;
+  --tag-orange-bg: #ebd4c2;
+  --tag-orange-fg: #694122;
+  --tag-yellow-bg: #f2e3b7;
+  --tag-yellow-fg: #635020;
+  --tag-green-bg: #d7e6dd;
+  --tag-green-fg: #29523b;
+  --tag-blue-bg: #cbe3f7;
+  --tag-blue-fg: #254970;
+  --tag-purple-bg: #e8dbf2;
+  --tag-purple-fg: #543a67;
+  --tag-pink-bg: #f4d8e4;
+  --tag-pink-fg: #66344d;
+  --tag-red-bg: #f7d9d5;
+  --tag-red-fg: #6d3531;
 }
 
 html, body {
@@ -406,6 +480,18 @@ input[type="number"] {
   animation-delay: calc(var(--anim-menu-stagger) * 2);
 }
 
+.group-progress-ring-arc {
+  transition:
+    stroke-dashoffset 480ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 120ms ease-in 360ms;
+}
+
+.group-progress-ring-arc[data-active="true"] {
+  transition:
+    stroke-dashoffset 480ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 100ms ease-out;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-sheet-step-forward,
   .animate-sheet-step-backward,
@@ -437,5 +523,10 @@ input[type="number"] {
     animation-delay: 0ms;
     opacity: 1;
     transform: none;
+  }
+
+  .group-progress-ring-arc,
+  .group-progress-ring-arc[data-active="true"] {
+    transition: none;
   }
 }

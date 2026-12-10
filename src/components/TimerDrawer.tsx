@@ -859,7 +859,7 @@ export function TimerDrawer({
       >
         <div className="space-y-4">
           {isFutureDate ? (
-            <div className="rounded-2xl border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-3.5 py-2.5 text-xs font-medium text-[var(--status-danger-text)] flex items-center gap-2">
+            <div className="rounded-2xl border border-[var(--destructive)]/45 bg-[var(--destructive)]/12 px-3.5 py-2.5 text-xs font-medium text-[var(--destructive)] flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" strokeWidth={1.75} />
               <span>{t('timerFutureDateError')}</span>
             </div>

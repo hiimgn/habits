@@ -59,6 +59,7 @@ export interface AppSheetProps {
   maxWidthClass?: string;
   centered?: boolean;
   hideCloseButton?: boolean;
+  closeIcon?: 'close' | 'back';
   hideHandle?: boolean;
   zIndexClass?: string;
   contentClassName?: string;
@@ -110,6 +111,7 @@ export function AppSheet({
   maxWidthClass = 'max-w-lg',
   centered = false,
   hideCloseButton = false,
+  closeIcon = 'close',
   hideHandle = false,
   zIndexClass,
   contentClassName,
@@ -310,9 +312,9 @@ export function AppSheet({
                               variant="ghost"
                               size="sm"
                               onClick={() => attemptClose(showStepBackButton ? 'back' : 'dismiss')}
-                              aria-label={showStepBackButton ? t('back') : t('close')}
+                              aria-label={showStepBackButton || closeIcon === 'back' ? t('back') : t('close')}
                             >
-                              {showStepBackButton ? (
+                              {showStepBackButton || closeIcon === 'back' ? (
                                 <ArrowLeft className="w-4 h-4" strokeWidth={1.75} />
                               ) : (
                                 <X className="w-4 h-4" strokeWidth={1.75} />

@@ -14,3 +14,9 @@ export function getMoodLabel(value: number | undefined, lang: Lang = 'vi'): stri
   const found = MOOD_LEVELS.find((m) => m.value === value);
   return found ? found.label[lang] : lang === 'vi' ? `Mức ${value}` : `Level ${value}`;
 }
+
+export function getMoodIcon(value: number | undefined) {
+  if (value === undefined) return Smile;
+  const found = MOOD_LEVELS.find((m) => m.value === value);
+  return found ? found.icon : Smile;
+}

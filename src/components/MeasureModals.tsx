@@ -72,14 +72,14 @@ export function MoodPickerModal({
                   data-pill-active={active ? 'true' : undefined}
                   onClick={() => setSelected(level.value)}
                   className={cn(
-                    'relative min-h-[64px] rounded-2xl border py-3 px-1 flex flex-col items-center justify-center gap-1.5 cursor-pointer transition-colors active:scale-95',
+                    'relative min-h-[64px] rounded-2xl border py-3 px-1 flex flex-col items-center justify-start gap-1.5 cursor-pointer transition-colors active:scale-95',
                     active
                       ? 'bg-transparent text-[var(--pill-fg)] border-transparent'
                       : 'bg-[var(--bg-surface-2)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:border-[var(--border-strong)]',
                   )}
                 >
-                  <Icon className="w-6 h-6 relative z-10" strokeWidth={1.75} />
-                  <span className="relative z-10 text-[11px] font-medium leading-tight text-center">
+                  <Icon className="w-6 h-6 shrink-0 relative z-10" strokeWidth={1.75} />
+                  <span className="relative z-10 flex-1 flex items-center justify-center text-[11px] font-medium leading-tight text-center">
                     {level.label[lang]}
                   </span>
                 </button>

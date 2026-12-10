@@ -24,7 +24,7 @@ import {
   formatDayMonth,
   formatHoursCompact,
   getHabitPeriodTotal,
-  getHabitSegmentCount,
+  getHabitStartDateKey,
   getIntensityLevel,
   getLatestMeasureOnOrBefore,
   getMeasureIntensity,
@@ -34,12 +34,16 @@ import {
   hasFractionalMinutes,
   isHabitGoalSatisfied,
   isHoursUnit,
+  isTargetHabit,
   parseDateKey,
   type SkipMode,
   type WeekDayInfo,
 } from '@/lib/date';
+import { isHabitCompletedInPeriod } from '@/lib/grouping';
 import { displayHabitUnit, useI18n } from '@/lib/i18n';
-import { getMoodLabel } from '@/lib/mood';
+import { formatWeightKgValue, getLatestWeightEntry } from '@/lib/measureRecords';
+import { getMoodIcon, getMoodLabel } from '@/lib/mood';
+import { getProgressRingState } from '@/lib/progressRing';
 import { cn } from '@/lib/utils';
 import type { Habit, HabitEntry, ViewMode } from '@/types/habit';
 
@@ -49,6 +53,7 @@ interface HabitCardProps {
   weekDays: WeekDayInfo[];
   selectedDateKey: string;
   todayKey: string;
+  dayRolloverHour?: number;
   isFuture: boolean;
   quitLines: { line1: string; line2?: string } | null;
   totalsByDate: Map<string, number>;
@@ -76,6 +81,7 @@ export function HabitCard({
   weekDays,
   selectedDateKey,
   todayKey,
+  dayRolloverHour = 0,
   isFuture,
   quitLines,
   totalsByDate,
@@ -91,7 +97,7 @@ export function HabitCard({
 }: HabitCardProps) {
   const { lang, t } = useI18n();
   const goalType = habit.goalType || 'positive';
-  const goalPeriod = habit.goalPeriod || 'day';
+  const targetBased = isTargetHabit(habit);
   const periodValue = getHabitPeriodTotal(habit, totalsByDate, selectedDateKey);
   const target =
     goalType === 'negative'
@@ -99,15 +105,34 @@ export function HabitCard({
       : habit.target > 0
         ? habit.target
         : 1;
+  const startDateKey = getHabitStartDateKey(habit, dayRolloverHour);
+  const isValidCardDate =
+    goalType === 'negative'
+      ? selectedDateKey <= todayKey && selectedDateKey >= startDateKey
+      : selectedDateKey <= todayKey;
+  const ringState = targetBased
+    ? getProgressRingState(habit, periodValue, { isValidDate: isValidCardDate, lang })
+    : null;
   const measureSelectedValue = measureByDate.get(selectedDateKey);
-  const latestWeight =
-    habit.type === 'weight'
+  const latestWeightEntry = useMemo(
+    () =>
+      habit.type === 'weight'
+        ? getLatestWeightEntry(habitEntries, habit.id, selectedDateKey)
+        : null,
+    [habit.type, habit.id, habitEntries, selectedDateKey],
+  );
+  const latestWeight = latestWeightEntry
+    ? { dateKey: latestWeightEntry.dateKey, value: latestWeightEntry.value }
+    : habit.type === 'weight'
       ? getLatestMeasureOnOrBefore(measureByDate, selectedDateKey)
       : null;
 
   const isCompleted =
     habit.type === 'mood' || habit.type === 'weight'
-      ? measureSelectedValue !== undefined
+      ? isHabitCompletedInPeriod(habit, habitEntries, selectedDateKey, {
+          totalsByDate,
+          measureByDate,
+        })
       : habit.type !== 'quit' && isHabitGoalSatisfied(habit, periodValue);
 
   const isTargetCompleted =
@@ -153,17 +178,6 @@ export function HabitCard({
     lang,
   );
 
-  const periodSuffix =
-    goalPeriod === 'week'
-      ? ` ${t('periodWeekSuffix')}`
-      : goalPeriod === 'month'
-        ? ` ${t('periodMonthSuffix')}`
-        : goalPeriod === 'year'
-          ? ` ${t('periodYearSuffix')}`
-          : goalPeriod === 'custom'
-            ? ` ${t('periodCustomSuffix', { n: habit.customPeriodDays || 2 })}`
-            : '';
-
   return (
     <Card
       onClick={() => onSelectHabit(habit)}
@@ -184,8 +198,10 @@ export function HabitCard({
         >
           <span
             className={cn(
-              'inline-flex items-center rounded-full px-3.5 py-1.5 text-[13px] font-semibold leading-none tracking-[-0.01em] truncate max-w-[148px] sm:max-w-[230px] bg-[var(--pill-bg)] text-[var(--pill-fg)] group-hover:opacity-90 transition-opacity',
-              isTargetCompleted && 'line-through',
+              'inline-flex items-center rounded-full px-3.5 py-1.5 text-[13px] font-semibold leading-none tracking-[-0.01em] truncate max-w-[148px] sm:max-w-[230px] group-hover:opacity-90 transition-[background-color,color,opacity] duration-300 ease-out motion-reduce:transition-none',
+              isTargetCompleted
+                ? 'bg-[var(--bar-1)] text-[var(--text-primary)]'
+                : 'bg-[var(--pill-bg)] text-[var(--pill-fg)]',
             )}
           >
             {habit.name}
@@ -273,7 +289,9 @@ export function HabitCard({
           ) : habit.type === 'weight' ? (
             latestWeight ? (
               <div className="text-right text-[12px] font-medium leading-[1.25] tabular-nums">
-                <div className="text-[var(--text-primary)]">{latestWeight.value} kg</div>
+                <div className="text-[var(--text-primary)]">
+                  {formatWeightKgValue(latestWeight.value)} {habit.unit || 'kg'}
+                </div>
                 {latestWeight.dateKey < selectedDateKey ? (
                   <div className="text-[var(--text-muted)]">
                     {formatDayMonth(latestWeight.dateKey)}
@@ -294,15 +312,49 @@ export function HabitCard({
                 )}
               >
                 {(() => {
+                  const valueColorClass =
+                    goalType === 'negative'
+                      ? ringState && ringState.overAmount > 0
+                        ? 'text-[var(--destructive)] font-semibold'
+                        : ''
+                      : ringState && ringState.cycle >= 2
+                        ? ringState.badgeTone === 'warning'
+                          ? 'text-[var(--warning)] font-semibold'
+                          : 'text-[var(--progress-over)] font-semibold'
+                        : '';
                   const useHoursDuration =
                     isHoursUnit(habit.unit) &&
                     (hasFractionalMinutes(habit.target) ||
                       hasFractionalMinutes(periodValue) ||
                       (habit.target > 0 && habit.target < 1));
                   if (useHoursDuration) {
-                    return `${formatHoursCompact(periodValue, lang, habit.target)} / ${formatHoursCompact(habit.target, lang)}${periodSuffix}`;
+                    return (
+                      <>
+                        <span
+                          className={cn(
+                            'transition-colors duration-300 ease-out motion-reduce:transition-none',
+                            valueColorClass,
+                          )}
+                        >
+                          {formatHoursCompact(periodValue, lang, habit.target)}
+                        </span>
+                        {` / ${formatHoursCompact(habit.target, lang)}`}
+                      </>
+                    );
                   }
-                  return `${periodValue} / ${habit.target} ${unitLabel}${periodSuffix}`;
+                  return (
+                    <>
+                      <span
+                        className={cn(
+                          'transition-colors duration-300 ease-out motion-reduce:transition-none',
+                          valueColorClass,
+                        )}
+                      >
+                        {periodValue}
+                      </span>
+                      {` / ${habit.target} ${unitLabel}`}
+                    </>
+                  );
                 })()}
               </span>
               {skipMode && !isCompleted ? (
@@ -315,20 +367,24 @@ export function HabitCard({
 
           {(() => {
             const hasProgressRing = habit.type !== 'quit';
-            const segments = getHabitSegmentCount(habit);
-            const progressRatio =
+            const segments = ringState ? ringState.segments : 1;
+            const measureRatio =
               habit.type === 'mood' || habit.type === 'weight'
                 ? isCompleted
                   ? 1
                   : 0
-                : habit.type === 'quit'
-                  ? 0
-                  : target === 0
-                    ? 1
-                    : Math.min(1, Math.max(0, periodValue / Math.max(1e-6, target)));
+                : 0;
 
             const showCheckStyle =
               goalType === 'negative' ? false : isCompleted;
+            const isNegativeOver =
+              goalType === 'negative' && Boolean(ringState && ringState.overAmount > 0);
+            const isNegativeAtLimit =
+              goalType === 'negative' &&
+              Boolean(ringState && ringState.overAmount <= 0 && ringState.remainingRatio <= 0);
+            const cardRingLayers =
+              showCheckStyle && ringState ? ringState.layers.slice(0, 1) : ringState?.layers;
+            const MoodIcon = getMoodIcon(measureSelectedValue);
 
             return (
               <button
@@ -339,7 +395,7 @@ export function HabitCard({
                 }}
                 aria-label={t('quickActionAria', { name: habit.name })}
                 className={cn(
-                  'relative w-11 h-11 rounded-full flex items-center justify-center shrink-0 transition-all active:scale-95 cursor-pointer',
+                  'relative w-11 h-11 rounded-full flex items-center justify-center shrink-0 transition-[background-color,color,border-color,transform,opacity] duration-300 ease-out motion-reduce:transition-none active:scale-95 cursor-pointer',
                   actionDimmed && 'opacity-40',
                   habit.type === 'timer' &&
                     isTimerRunningHere &&
@@ -348,36 +404,53 @@ export function HabitCard({
                     !isTimerRunningHere &&
                     (showCheckStyle
                       ? 'bg-[var(--pill-bg)] text-[var(--pill-fg)]'
-                      : 'bg-transparent text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)]'),
+                      : isNegativeOver
+                        ? 'bg-[var(--destructive)]/12 text-[var(--destructive)] hover:bg-[var(--destructive)]/20'
+                        : isNegativeAtLimit
+                          ? 'bg-[var(--warning)]/12 text-[var(--warning)] hover:bg-[var(--warning)]/20'
+                          : 'bg-transparent text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)]'),
                   (habit.type === 'count' ||
                     habit.type === 'journal' ||
                     habit.type === 'mood' ||
                     habit.type === 'weight') &&
                     (showCheckStyle
                       ? 'bg-[var(--pill-bg)] text-[var(--pill-fg)]'
-                      : 'bg-[var(--bg-surface-2)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-elevated)]'),
+                      : isNegativeOver
+                        ? 'bg-[var(--destructive)]/12 text-[var(--destructive)] hover:bg-[var(--destructive)]/20'
+                        : isNegativeAtLimit
+                          ? 'bg-[var(--warning)]/12 text-[var(--warning)] hover:bg-[var(--warning)]/20'
+                          : 'bg-[var(--bg-surface-2)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-elevated)]'),
                   habit.type === 'quit' &&
                     'bg-[var(--bg-surface-2)] text-[var(--text-primary)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)]',
                 )}
               >
                 {hasProgressRing && !isTimerRunningHere ? (
-                  <SegmentedProgressBorder
-                    size={44}
-                    radius={22}
-                    strokeWidth={2.4}
-                    segments={segments}
-                    ratio={progressRatio}
-                    trackColor={segments > 1 ? 'var(--border-strong)' : 'var(--border-subtle)'}
-                    progressColor={showCheckStyle ? 'var(--pill-bg)' : 'var(--text-primary)'}
-                    trackOpacity={segments > 1 ? 0.65 : 1}
-                    hideTrackWhenComplete
-                  />
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      'pointer-events-none absolute inset-0 transition-opacity duration-300 ease-out motion-reduce:transition-none',
+                      isNegativeOver || isNegativeAtLimit ? 'opacity-0' : 'opacity-100',
+                    )}
+                  >
+                    <SegmentedProgressBorder
+                      size={44}
+                      radius={22}
+                      strokeWidth={2.4}
+                      segments={segments}
+                      ratio={ringState ? undefined : measureRatio}
+                      layers={isNegativeOver || isNegativeAtLimit ? [] : cardRingLayers}
+                      trackColor={segments > 1 ? 'var(--border-strong)' : 'var(--border-subtle)'}
+                      progressColor={showCheckStyle ? 'var(--pill-bg)' : 'var(--text-primary)'}
+                      trackOpacity={segments > 1 ? 0.65 : 1}
+                      hideTrackWhenComplete
+                    />
+                  </span>
                 ) : null}
 
                 {habit.type === 'quit' ? (
                   <RotateCw className="w-4 h-4 relative z-10" strokeWidth={1.75} />
                 ) : habit.type === 'mood' ? (
-                  <Smile className="w-5 h-5 relative z-10" strokeWidth={1.75} />
+                  <MoodIcon className="w-5 h-5 relative z-10" strokeWidth={1.75} />
                 ) : habit.type === 'weight' ? (
                   isCompleted ? (
                     <Check className="w-5 h-5 stroke-[2.5] relative z-10" />
@@ -393,9 +466,19 @@ export function HabitCard({
                 ) : skipMode === 'fail' ? (
                   <X className="w-4 h-4 relative z-10 text-[var(--text-muted)]" strokeWidth={1.75} />
                 ) : habit.type === 'journal' ? (
-                  <NotebookPen className="w-4 h-4 relative z-10" strokeWidth={1.75} />
+                  isNegativeOver ? (
+                    <X className="w-5 h-5 relative z-10" strokeWidth={2.25} />
+                  ) : (
+                    <NotebookPen className="w-4 h-4 relative z-10" strokeWidth={1.75} />
+                  )
                 ) : (
-                  <Plus className="w-5 h-5 relative z-10" strokeWidth={1.75} />
+                  <Plus
+                    className={cn(
+                      'w-5 h-5 relative z-10 transition-transform duration-300 ease-out motion-reduce:transition-none',
+                      isNegativeOver && 'rotate-45 scale-105',
+                    )}
+                    strokeWidth={isNegativeOver || isNegativeAtLimit ? 2.15 : 1.75}
+                  />
                 )}
               </button>
             );

@@ -168,3 +168,102 @@ test('SYNC_PIN blocks unauthorized LAN clients with 401 and allows matching head
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('OMV sync preserves Weight habit goal fields, new measure timestamp/note, and legacy measure records', async () => {
+  const { dir, dbPath } = makeTempDbPath('weight-sync');
+  const srv = createHabitsServer({ port: 0, host: '127.0.0.1', dbPath, syncPin: '' });
+  const { port } = await srv.start();
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  try {
+    const weightHabit = {
+      id: 'h-weight',
+      name: 'Cân nặng',
+      type: 'weight',
+      section: 'other',
+      target: 0,
+      unit: 'kg',
+      weeklyDays: [0, 1, 2, 3, 4, 5, 6],
+      goalPeriod: 'week',
+      weightGoalEnabled: true,
+      weightGoalKg: 62.5,
+      quitStartedAt: null,
+      sortOrder: 0,
+      archived: false,
+      createdAt: '2026-12-01T08:00:00.000Z',
+      updatedAt: '2026-12-09T08:00:00.000Z',
+      deletedAt: null,
+    };
+
+    const newWeightEntry = {
+      id: 'w-new-1',
+      habitId: 'h-weight',
+      dateKey: '2026-12-09',
+      kind: 'measure',
+      value: 63.4,
+      timestamp: '2026-12-09T07:15:00.000Z',
+      note: 'Sau ngủ dậy',
+      occurredAt: '2026-12-09T07:15:00.000Z',
+      updatedAt: '2026-12-09T07:16:00.000Z',
+      deletedAt: null,
+    };
+
+    const legacyWeightEntry = {
+      id: 'w-legacy-1',
+      habitId: 'h-weight',
+      dateKey: '2026-12-05',
+      kind: 'measure',
+      value: 64.1,
+      occurredAt: '2026-12-05T12:00:00.000Z',
+      updatedAt: '2026-12-05T12:00:00.000Z',
+      deletedAt: null,
+    };
+
+    // Device A pushes Weight habit + new-format entry
+    const pushA = await fetch(`${baseUrl}/api/sync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sinceSeq: 0, habits: [weightHabit], entries: [newWeightEntry] }),
+    });
+    assert.equal(pushA.status, 200);
+    const dA = await pushA.json();
+    assert.equal(dA.habits[0].goalPeriod, 'week');
+    assert.equal(dA.habits[0].weightGoalEnabled, true);
+    assert.equal(dA.habits[0].weightGoalKg, 62.5);
+    assert.equal(dA.entries[0].timestamp, '2026-12-09T07:15:00.000Z');
+    assert.equal(dA.entries[0].note, 'Sau ngủ dậy');
+
+    // Device B pushes a legacy v1 Weight entry without timestamp/note fields
+    const pushB = await fetch(`${baseUrl}/api/sync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sinceSeq: 0, habits: [], entries: [legacyWeightEntry] }),
+    });
+    assert.equal(pushB.status, 200);
+    const dB = await pushB.json();
+    assert.equal(dB.entries.length, 2);
+
+    // Device A incremental pull receives legacyWeightEntry intact
+    const pullA = await fetch(`${baseUrl}/api/sync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sinceSeq: dA.serverSeq, habits: [], entries: [] }),
+    });
+    assert.equal(pullA.status, 200);
+    const pulled = await pullA.json();
+    assert.equal(pulled.entries.length, 1);
+    assert.equal(pulled.entries[0].id, 'w-legacy-1');
+    assert.equal(pulled.entries[0].value, 64.1);
+
+    // /api/export preserves all Weight habit fields and both entries
+    const expRes = await fetch(`${baseUrl}/api/export`);
+    assert.equal(expRes.status, 200);
+    const expJson = await expRes.json();
+    assert.equal(expJson.habits[0].weightGoalKg, 62.5);
+    assert.equal(expJson.entries.length, 2);
+  } finally {
+    await srv.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
