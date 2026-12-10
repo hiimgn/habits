@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -248,6 +249,11 @@ export function HabitFormBody({
   const [quitMilestones, setQuitMilestones] = useState<string[]>(() => DEFAULT_QUIT_MILESTONE_IDS);
   const [nowCheckMs, setNowCheckMs] = useState(() => Date.now());
   const baselineSnapshotRef = useRef<string | null>(null);
+  const goalTypeRowRef = useRef<HTMLDivElement | null>(null);
+  const goalTypeLabelRef = useRef<HTMLDivElement | null>(null);
+  const goalTypeSegRef = useRef<HTMLDivElement | null>(null);
+  const goalTypeSegNaturalWRef = useRef<number>(0);
+  const [goalTypeWrapped, setGoalTypeWrapped] = useState(false);
 
   // Accordion open states
   const [remindersOpen, setRemindersOpen] = useState(true);
@@ -763,6 +769,39 @@ export function HabitFormBody({
     open && baselineSnapshotRef.current !== null && currentSnapshot !== baselineSnapshotRef.current,
   );
   const isTargetBased = type === 'count' || type === 'timer' || type === 'journal';
+
+  useLayoutEffect(() => {
+    goalTypeSegNaturalWRef.current = 0;
+    setGoalTypeWrapped(false);
+  }, [lang, open, isTargetBased]);
+
+  useLayoutEffect(() => {
+    if (!open || !isTargetBased) return;
+    const rowEl = goalTypeRowRef.current;
+    const labelEl = goalTypeLabelRef.current;
+    const segEl = goalTypeSegRef.current;
+    if (!rowEl || !labelEl || !segEl) return;
+
+    const evaluateWrap = () => {
+      const rowW = rowEl.clientWidth;
+      const labelW = labelEl.offsetWidth;
+      if (!goalTypeWrapped || goalTypeSegNaturalWRef.current === 0) {
+        goalTypeSegNaturalWRef.current = segEl.offsetWidth;
+      }
+      const naturalSegW = goalTypeSegNaturalWRef.current || segEl.offsetWidth;
+      if (rowW <= 0 || naturalSegW <= 0) return;
+      const needed = labelW + 12 + naturalSegW;
+      const shouldWrap = rowW < needed;
+      setGoalTypeWrapped((prev) => (prev === shouldWrap ? prev : shouldWrap));
+    };
+
+    evaluateWrap();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(evaluateWrap);
+    observer.observe(rowEl);
+    observer.observe(labelEl);
+    return () => observer.disconnect();
+  }, [open, isTargetBased, lang, goalTypeWrapped]);
   const isHoursSelected = isHoursUnit(unit);
   const rawTargetTrimmed = target.trim();
   const rawTargetNum = Number(target);
@@ -1198,33 +1237,48 @@ export function HabitFormBody({
       {isTargetBased ? (
         <div className="space-y-4 pt-1 border-t border-[var(--border-subtle)]">
           {/* Loại mục tiêu */}
-          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 pt-3">
-            <HelpLabel label={t('goalTypeLabel')} helpText={t('helpGoalType')} />
+          <div
+            ref={goalTypeRowRef}
+            className={cn(
+              'flex gap-x-3 gap-y-2 pt-3',
+              goalTypeWrapped
+                ? 'flex-col items-stretch'
+                : 'flex-row items-center justify-between',
+            )}
+          >
+            <div ref={goalTypeLabelRef} className="shrink-0 self-start sm:self-auto">
+              <HelpLabel label={t('goalTypeLabel')} helpText={t('helpGoalType')} />
+            </div>
 
-            <SegmentedControl
-              value={goalType}
-              onValueChange={(nextGoalType) => {
-                setGoalType(nextGoalType);
-                if (nextGoalType === 'positive') {
-                  if (isHoursSelected) {
-                    const h = Math.round(Number(target) || 0);
-                    const m = Math.round(Number(targetMinutes) || 0);
-                    if (h <= 0 && m <= 0) {
-                      setTargetMinutes('1');
+            <div
+              ref={goalTypeSegRef}
+              className={cn(goalTypeWrapped ? 'w-full' : 'shrink-0 ml-auto')}
+            >
+              <SegmentedControl
+                value={goalType}
+                onValueChange={(nextGoalType) => {
+                  setGoalType(nextGoalType);
+                  if (nextGoalType === 'positive') {
+                    if (isHoursSelected) {
+                      const h = Math.round(Number(target) || 0);
+                      const m = Math.round(Number(targetMinutes) || 0);
+                      if (h <= 0 && m <= 0) {
+                        setTargetMinutes('1');
+                      }
+                    } else if (!target.trim() || (Number(target) || 0) < 1) {
+                      setTarget('1');
                     }
-                  } else if (!target.trim() || (Number(target) || 0) < 1) {
-                    setTarget('1');
                   }
-                }
-              }}
-              fullWidth={false}
-              className="h-10 p-[3px] shrink-0 max-w-full ml-auto"
-              itemClassName="h-[32px] px-3.5 text-[13px]"
-              options={[
-                { value: 'positive', label: t('goalPositive') },
-                { value: 'negative', label: t('goalNegative') },
-              ]}
-            />
+                }}
+                fullWidth={goalTypeWrapped}
+                className={cn('h-10 p-[3px] max-w-full', goalTypeWrapped && 'w-full')}
+                itemClassName="h-[32px] px-3.5 text-[13px]"
+                options={[
+                  { value: 'positive', label: t('goalPositive') },
+                  { value: 'negative', label: t('goalNegative') },
+                ]}
+              />
+            </div>
           </div>
 
           {/* Target Value + Unit + Period (1 level solid shadcn container) */}

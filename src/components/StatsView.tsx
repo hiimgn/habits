@@ -198,27 +198,51 @@ export function StatsView({
       rowsBoxH +
       28;
 
+    const dpr = 2;
     const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
+    canvas.width = width * dpr;
+    canvas.height = height * dpr;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
+    ctx.scale(dpr, dpr);
 
-    const styles = getComputedStyle(document.documentElement);
     const bodyStyles = getComputedStyle(document.body);
-    const readVar = (name: string, fallback: string) =>
-      styles.getPropertyValue(name).trim() || fallback;
+    const colorProbe = document.createElement('span');
+    colorProbe.style.display = 'none';
+    document.body.appendChild(colorProbe);
 
-    const bgApp = readVar('--bg-app', bodyStyles.backgroundColor || '#09090b');
-    const cardBg = readVar('--card', '#111113');
-    const borderSubtle = readVar('--border-subtle', '#27272a');
-    const textPrimary = readVar('--text-primary', bodyStyles.color || '#fafafa');
-    const textSecondary = readVar('--text-secondary', '#a1a1aa');
-    const textMuted = readVar('--text-muted', '#71717a');
-    const chartLine = readVar('--chart-line', textPrimary);
-    const chartPrevious = readVar('--chart-previous', '#8a8a8a');
-    const successColor = readVar('--success', '#4ade80');
-    const destructiveColor = readVar('--destructive', '#f87171');
+    let bgApp = '#09090b';
+    let cardBg = '#111113';
+    let borderSubtle = '#27272a';
+    let textPrimary = '#fafafa';
+    let textSecondary = '#a1a1aa';
+    let textMuted = '#71717a';
+    let chartLine = '#60a5fa';
+    let chartPrevious = '#8a8a8a';
+    let successColor = '#4ade80';
+    let destructiveColor = '#f87171';
+
+    try {
+      const resolveCssColor = (cssVar: string, fallback: string) => {
+        colorProbe.style.color = '';
+        colorProbe.style.color = `var(${cssVar})`;
+        const computed = getComputedStyle(colorProbe).color.trim();
+        return computed || fallback;
+      };
+
+      bgApp = resolveCssColor('--bg-app', bodyStyles.backgroundColor || '#09090b');
+      cardBg = resolveCssColor('--card', '#111113');
+      borderSubtle = resolveCssColor('--border-subtle', '#27272a');
+      textPrimary = resolveCssColor('--text-primary', bodyStyles.color || '#fafafa');
+      textSecondary = resolveCssColor('--text-secondary', '#a1a1aa');
+      textMuted = resolveCssColor('--text-muted', '#71717a');
+      chartLine = resolveCssColor('--chart-line', textPrimary);
+      chartPrevious = resolveCssColor('--chart-previous', '#8a8a8a');
+      successColor = resolveCssColor('--success', '#4ade80');
+      destructiveColor = resolveCssColor('--destructive', '#f87171');
+    } finally {
+      colorProbe.remove();
+    }
 
     // Background
     ctx.fillStyle = bgApp;

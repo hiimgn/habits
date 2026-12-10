@@ -49,19 +49,19 @@ export function ChartContainer({
 export const ChartTooltip = Tooltip;
 
 export interface ChartTooltipPayloadItem {
-  dataKey?: string | number;
+  dataKey?: string | number | ((obj: never) => unknown);
   name?: string | number;
-  value?: number | string | null;
+  value?: number | string | readonly (string | number)[] | null;
   color?: string;
   payload?: Record<string, unknown>;
 }
 
 interface ChartTooltipContentProps {
   active?: boolean;
-  payload?: ChartTooltipPayloadItem[];
+  payload?: readonly ChartTooltipPayloadItem[];
   label?: string | number;
   config: ChartConfig;
-  labelFormatter?: (label: string | number | undefined, payload: ChartTooltipPayloadItem[]) => ReactNode;
+  labelFormatter?: (label: string | number | undefined, payload: readonly ChartTooltipPayloadItem[]) => ReactNode;
   valueFormatter?: (value: number, dataKey: string) => ReactNode;
 }
 
@@ -75,9 +75,10 @@ export function ChartTooltipContent({
 }: ChartTooltipContentProps) {
   if (!active || !payload || payload.length === 0) return null;
 
-  const visibleItems = payload.filter(
-    (item) => item.value !== null && item.value !== undefined && Number.isFinite(Number(item.value)),
-  );
+  const visibleItems = payload.filter((item) => {
+    const scalar = Array.isArray(item.value) ? item.value[0] : item.value;
+    return scalar !== null && scalar !== undefined && Number.isFinite(Number(scalar));
+  });
   if (visibleItems.length === 0) return null;
 
   const header = labelFormatter ? labelFormatter(label, visibleItems) : label;
@@ -91,9 +92,10 @@ export function ChartTooltipContent({
       ) : null}
       <div className="space-y-1">
         {visibleItems.map((item) => {
-          const key = String(item.dataKey ?? item.name ?? 'value');
+          const rawDataKey = typeof item.dataKey === 'function' ? undefined : item.dataKey;
+          const key = String(rawDataKey ?? item.name ?? 'value');
           const cfg = config[key];
-          const numVal = Number(item.value);
+          const numVal = Number(Array.isArray(item.value) ? item.value[0] : item.value);
           const indicatorColor = cfg?.color || item.color || 'var(--chart-line)';
           return (
             <div key={key} className="flex items-center justify-between gap-3">

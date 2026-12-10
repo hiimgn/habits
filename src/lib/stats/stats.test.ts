@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { Habit, HabitEntry } from '../../types/habit';
+import { normalizeHabitGoalType, normalizeHabitRecord } from '../date';
+import type { Habit, HabitEntry, HabitGoalType } from '../../types/habit';
 import {
   classifyHabitStatGroup,
   computeHabitPeriodStats,
@@ -13,27 +14,34 @@ function makeHabit(overrides: Partial<Habit>): Habit {
     id: overrides.id ?? 'h1',
     name: overrides.name ?? 'Test Habit',
     type: overrides.type ?? 'count',
+    section: overrides.section ?? 'daily',
     goalType: overrides.goalType ?? 'positive',
     target: overrides.target ?? 1,
     unit: overrides.unit ?? 'lần',
-    increment: overrides.increment ?? 1,
-    streak: overrides.streak ?? 0,
-    list: overrides.list ?? 'default',
+    weeklyDays: overrides.weeklyDays ?? [0, 1, 2, 3, 4, 5, 6],
+    quitStartedAt: overrides.quitStartedAt ?? null,
+    sortOrder: overrides.sortOrder ?? 0,
+    archived: overrides.archived ?? false,
     createdAt: overrides.createdAt ?? '2025-01-01T00:00:00.000Z',
     updatedAt: overrides.updatedAt ?? '2025-01-01T00:00:00.000Z',
+    deletedAt: overrides.deletedAt ?? null,
     ...overrides,
   };
 }
 
 function makeEntry(overrides: Partial<HabitEntry>): HabitEntry {
   const dateKey = overrides.dateKey ?? '2026-12-01';
+  const occurredAt = overrides.occurredAt ?? `${dateKey}T10:00:00.000Z`;
   return {
     id: overrides.id ?? `e-${Math.random().toString(36).slice(2)}`,
     habitId: overrides.habitId ?? 'h1',
     dateKey,
-    occurredAt: overrides.occurredAt ?? `${dateKey}T10:00:00.000Z`,
     kind: overrides.kind ?? 'progress',
     value: overrides.value ?? 1,
+    note: overrides.note ?? '',
+    occurredAt,
+    updatedAt: overrides.updatedAt ?? occurredAt,
+    deletedAt: overrides.deletedAt ?? null,
     ...overrides,
   };
 }
@@ -364,7 +372,7 @@ test('Case 9: Quit resets (fewer = positive), All history > 24 months groups by 
   assert.equal(shortStats.kpis.find((k) => k.id === 'most-missed')?.value, '—');
 
   // Overview excludes archived habits
-  const archived = makeHabit({ id: 'h-arch', archived: true, archivedAt: '2026-12-01T00:00:00.000Z' });
+  const archived = makeHabit({ id: 'h-arch', archived: true });
   const ov = computeOverviewPeriodStats([newBinary, archived], [makeEntry({ habitId: 'h-arch', dateKey: '2026-12-05', value: 1 })], {
     period: 'month',
     anchorKey: '2026-12-09',
@@ -373,4 +381,71 @@ test('Case 9: Quit resets (fewer = positive), All history > 24 months groups by 
   });
   assert.equal(ov.habitRows.length, 1);
   assert.equal(ov.habitRows[0].habit.id, 'h1');
+});
+
+test('Case 10: Legacy goalType "none" coerces safely to positive without losing entries, plus Mood/Weight Day ref & negative worsening', () => {
+  assert.equal(normalizeHabitGoalType('none'), 'positive');
+  const legacyHabit = makeHabit({
+    type: 'count',
+    goalType: 'none' as unknown as HabitGoalType,
+    target: 0,
+    unit: 'lần',
+    createdAt: '2026-11-01T00:00:00.000Z',
+  });
+  const coerced = normalizeHabitRecord(legacyHabit);
+  assert.equal(coerced.goalType, 'positive');
+  assert.equal(coerced.target, 1);
+
+  const legacyEntries = [
+    makeEntry({ dateKey: '2026-12-01', value: 2 }),
+    makeEntry({ dateKey: '2026-12-05', value: 1 }),
+  ];
+  const coercedStats = computeHabitPeriodStats(coerced, legacyEntries, {
+    period: 'month',
+    anchorKey: '2026-12-09',
+    todayKey: '2026-12-09',
+    lang: 'vi',
+  });
+  assert.equal(coercedStats.group, 'binary');
+  assert.equal(coercedStats.headlineNumeric, 2);
+
+  // Mood & Weight Day view hides chart and renders neutral yesterday reference
+  const moodHabit = makeHabit({ type: 'mood', target: 5, unit: '' });
+  const moodDay = computeHabitPeriodStats(
+    moodHabit,
+    [
+      makeEntry({ kind: 'measure', dateKey: '2026-12-08', value: 4 }),
+      makeEntry({ kind: 'measure', dateKey: '2026-12-09', value: 5 }),
+    ],
+    { period: 'day', anchorKey: '2026-12-09', todayKey: '2026-12-09', lang: 'vi' },
+  );
+  assert.equal(moodDay.chartKind, 'none');
+  assert.equal(moodDay.headlineValue, '5');
+  assert.equal(moodDay.dayReferenceText, 'Hôm qua: 4 / 5');
+
+  // Negative goal worsening (2 -> 5): up arrow AND negative red sentiment; unchanged (4 -> 4): neutral
+  const negHabit = makeHabit({ type: 'count', goalType: 'negative', target: 2, unit: 'cốc', createdAt: '2026-10-01T00:00:00.000Z' });
+  const worsenStats = computeHabitPeriodStats(
+    negHabit,
+    [
+      makeEntry({ dateKey: '2026-11-03', value: 2 }),
+      makeEntry({ dateKey: '2026-12-03', value: 5 }),
+    ],
+    { period: 'month', anchorKey: '2026-12-09', todayKey: '2026-12-09', lang: 'vi' },
+  );
+  assert.equal(worsenStats.comparison.direction, 'up');
+  assert.equal(worsenStats.comparison.sentiment, 'negative');
+  assert.equal(worsenStats.comparison.formattedText, '▲ +3 cốc so với tháng trước');
+
+  const unchangedStats = computeHabitPeriodStats(
+    negHabit,
+    [
+      makeEntry({ dateKey: '2026-11-03', value: 4 }),
+      makeEntry({ dateKey: '2026-12-03', value: 4 }),
+    ],
+    { period: 'month', anchorKey: '2026-12-09', todayKey: '2026-12-09', lang: 'vi' },
+  );
+  assert.equal(unchangedStats.comparison.direction, 'flat');
+  assert.equal(unchangedStats.comparison.sentiment, 'neutral');
+  assert.equal(unchangedStats.comparison.formattedText, 'Không đổi so với tháng trước');
 });

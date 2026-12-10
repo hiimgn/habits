@@ -3,8 +3,6 @@ import {
   AlertCircle,
   Archive,
   Ban,
-  ChevronLeft,
-  ChevronRight,
   FastForward,
   Flame,
   Hash,
@@ -41,13 +39,11 @@ import {
 } from '@/components/app';
 import { Button, Card, Input, Popover, PopoverContent, PopoverTrigger } from '@/components/ui';
 import {
-  addDays,
   buildHabitSkipsByDate,
   buildHabitTotalsByDate,
   buildMeasureByDate,
   buildQuitResetDates,
   calculateHabitStreakAsOf,
-  calculateHabitStreaks,
   formatDateDMY,
   formatDateKey,
   formatDateTimeDMY,
@@ -57,13 +53,11 @@ import {
   formatHoursVerbose,
   formatQuitDetailDuration,
   formatQuitSinceTimestamp,
-  formatWeekRange,
   getHabitPeriodTotal,
   getHabitSegmentCount,
   getHabitStepAmount,
   getHabitStreakRuns,
   getLatestMeasureOnOrBefore,
-  getMondayWeekDays,
   getMonthCalendarGrid,
   getQuitDayIntensity,
   getQuitDaysOnDate,
@@ -438,14 +432,6 @@ export function HabitDetailSheet({
             ? ` ${t('periodCustomSuffix', { n: habit.customPeriodDays || 2 })}`
             : '';
 
-  const { bestStreak } = calculateHabitStreaks(
-    habit,
-    totalsByDate,
-    todayKey,
-    nowMs,
-    skipByDate,
-    habitEntries,
-  );
   const selectedStreak = calculateHabitStreakAsOf(
     habit,
     totalsByDate,

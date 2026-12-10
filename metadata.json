@@ -1,0 +1,5 @@
+{
+  "name": "Habits",
+  "description": "Minimalist habit, task, timer, and daily journal tracker with offline-first IndexedDB storage and optional LAN sync.",
+  "requestFramePermissions": []
+}
