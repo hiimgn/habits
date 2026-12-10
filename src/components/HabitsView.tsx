@@ -30,7 +30,6 @@ import {
 import {
   addDays,
   buildHabitSkipsByDate,
-  buildHabitTotalsByDate,
   buildMeasureByDate,
   buildQuitResetDates,
   calculateHabitStreakAsOf,
@@ -40,9 +39,11 @@ import {
   getQuitDaysOnDate,
   getQuitElapsedMs,
   isHabitQuitPaused,
+  resolveEntryEffectiveDateKey,
 } from '@/lib/date';
 import { formatElapsedAriaLabel, formatElapsedTwoLines } from '@/lib/elapsed';
 import { useHasOpenSheet } from '@/lib/backStack';
+import { buildHabitTotalsByDateForHabit, isFreeNoteEntry } from '@/lib/journalNotes';
 import {
   getGroupProgress,
   getOverdueTasks,
@@ -205,16 +206,29 @@ export function HabitsView({
   // Per-date habit state
   const nonTaskHabits = activeHabits.filter((h) => h.type !== 'task');
   const enriched = nonTaskHabits.map((habit) => {
-    const totalsByDate = buildHabitTotalsByDate(entries, habit.id);
+    const totalsByDate = buildHabitTotalsByDateForHabit(habit, entries, settings.dayRolloverHour);
     const skipByDate = buildHabitSkipsByDate(entries, habit.id);
     const quitResetDates = buildQuitResetDates(entries, habit.id);
     const measureByDate = buildMeasureByDate(entries, habit.id);
-    const habitEntries = entries.filter((e) => !e.deletedAt && e.habitId === habit.id);
+    const habitEntries =
+      habit.type === 'journal'
+        ? entries
+            .filter(
+              (e) =>
+                !e.deletedAt &&
+                (isFreeNoteEntry(e) || (e.habitId === habit.id && e.kind === 'skip')),
+            )
+            .map((e) => {
+              const dk = resolveEntryEffectiveDateKey(e, settings.dayRolloverHour);
+              return dk === e.dateKey ? e : { ...e, dateKey: dk };
+            })
+        : entries.filter((e) => !e.deletedAt && e.habitId === habit.id);
     const skipToday = skipByDate.get(selectedDateKey);
 
     const isCompleted = isHabitCompletedInPeriod(habit, entries, selectedDateKey, {
       totalsByDate,
       measureByDate,
+      dayRolloverHour: settings.dayRolloverHour,
     });
 
     const currentStreak = isFutureSelected

@@ -55,3 +55,20 @@ export function resolveQuitHabitSaveFields(
   };
 }
 
+/**
+ * Find any existing non-deleted journal habit (including archived).
+ * Prefers an active journal habit if legacy data contains more than one.
+ */
+export function findExistingJournalHabit(
+  habits: readonly Habit[],
+  excludeId?: string,
+): Habit | undefined {
+  let archivedMatch: Habit | undefined;
+  for (const h of habits) {
+    if (h.deletedAt || h.type !== 'journal') continue;
+    if (excludeId && h.id === excludeId) continue;
+    if (!h.archived) return h;
+    if (!archivedMatch) archivedMatch = h;
+  }
+  return archivedMatch;
+}

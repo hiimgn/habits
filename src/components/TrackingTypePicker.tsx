@@ -9,9 +9,10 @@ import {
   Timer,
 } from 'lucide-react';
 import { HelpBubble, IconButton } from '@/components/app';
+import { Button } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
-import type { HabitType } from '@/types/habit';
+import type { Habit, HabitType } from '@/types/habit';
 
 interface TrackingOption {
   id: HabitType;
@@ -23,11 +24,15 @@ interface TrackingOption {
 interface TrackingTypeContentProps {
   selectedType: HabitType;
   onSelectType: (nextType: HabitType) => void;
+  existingJournalHabit?: Habit;
+  onRestoreHabit?: (habit: Habit) => Promise<boolean | void> | boolean | void;
 }
 
 export function TrackingTypeContent({
   selectedType,
   onSelectType,
+  existingJournalHabit,
+  onRestoreHabit,
 }: TrackingTypeContentProps) {
   const { t } = useI18n();
   const [manualOpen, setManualOpen] = useState(true);
@@ -77,6 +82,48 @@ export function TrackingTypeContent({
 
   const renderCard = (opt: TrackingOption) => {
     const active = selectedType === opt.id;
+    const journalBlocked = opt.id === 'journal' && Boolean(existingJournalHabit);
+
+    if (journalBlocked && existingJournalHabit) {
+      return (
+        <div
+          key={opt.id}
+          aria-disabled="true"
+          className="w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3.5 text-center opacity-65"
+        >
+          <div className="inline-flex items-center justify-center gap-2 text-[15px] font-semibold text-[var(--text-primary)]">
+            <span className="inline-flex items-center justify-center text-[var(--text-secondary)]">
+              {opt.icon}
+            </span>
+            <span>{opt.title}</span>
+          </div>
+          <div className="mt-1.5 text-[12px] leading-relaxed text-[var(--text-secondary)] whitespace-pre-line">
+            {opt.desc}
+          </div>
+          <div className="mt-2.5 flex items-center justify-center gap-2 flex-wrap text-xs font-medium text-[var(--destructive)]">
+            <span>
+              {existingJournalHabit.archived
+                ? t('singleJournalArchivedError')
+                : t('singleJournalActiveError')}
+            </span>
+            {existingJournalHabit.archived && onRestoreHabit ? (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  void onRestoreHabit(existingJournalHabit);
+                }}
+                className="h-7 px-2.5 text-[11px]"
+              >
+                {t('archivedRestoreBtn')}
+              </Button>
+            ) : null}
+          </div>
+        </div>
+      );
+    }
+
     return (
       <button
         key={opt.id}

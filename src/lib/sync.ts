@@ -1,4 +1,5 @@
 import { db } from '@/lib/db';
+import { collectJournalV4Upgrades } from '@/lib/journalNotes';
 import { normalizeLegacyMeasureRecord } from '@/lib/measureRecords';
 import type { AppSettings, Habit, HabitEntry, HabitType } from '@/types/habit';
 
@@ -115,6 +116,12 @@ export async function mergeRecordsIntoLocal(
         await db.entries.put(e);
         mergedEntries += 1;
       }
+    }
+
+    const allEntries = await db.entries.toArray();
+    const journalUpgrades = collectJournalV4Upgrades(allHabits, allEntries);
+    if (journalUpgrades.length > 0) {
+      await db.entries.bulkPut(journalUpgrades);
     }
   });
 

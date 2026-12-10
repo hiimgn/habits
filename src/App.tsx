@@ -61,8 +61,13 @@ import {
   useHasOpenSheet,
 } from '@/lib/backStack';
 import { getDefaultTaskDueDateKey } from '@/lib/grouping';
-import { resolveQuitHabitSaveFields } from '@/lib/habitForm';
+import { findExistingJournalHabit, resolveQuitHabitSaveFields } from '@/lib/habitForm';
 import { I18nContext, displayUnit, translate, type TKey } from '@/lib/i18n';
+import {
+  JOURNAL_FREE_NOTE_HABIT_ID,
+  createFreeNote,
+  updateFreeNote,
+} from '@/lib/journalNotes';
 import {
   buildMoodCsv,
   buildWeightCsv,
@@ -572,6 +577,17 @@ export function App() {
       showToast(t('duplicateHabitToast', { name: duplicate.name }));
       return false;
     }
+    if (values.type === 'journal') {
+      const existingJournal = findExistingJournalHabit(habits, existingId);
+      if (existingJournal) {
+        showToast(
+          existingJournal.archived
+            ? t('singleJournalArchivedError')
+            : t('singleJournalActiveError'),
+        );
+        return false;
+      }
+    }
 
     const nowIso = new Date().toISOString();
     if (existingId) {
@@ -698,12 +714,14 @@ export function App() {
   };
 
   const handleRestoreHabit = async (habit: Habit): Promise<boolean> => {
-    const activeConflict = findDuplicateHabit(
-      getActiveHabits(habits).filter((h) => h.id !== habit.id),
-      habit.name,
-    );
+    const activeHabitsList = getActiveHabits(habits).filter((h) => h.id !== habit.id);
+    const activeConflict = findDuplicateHabit(activeHabitsList, habit.name);
     if (activeConflict) {
       showToast(t('restoreDuplicateBlockedToast', { name: activeConflict.name }));
+      return false;
+    }
+    if (habit.type === 'journal' && findExistingJournalHabit(activeHabitsList)) {
+      showToast(t('restoreJournalBlockedToast'));
       return false;
     }
     const nowIso = new Date().toISOString();
@@ -742,7 +760,8 @@ export function App() {
       habit.type === 'quit' ||
       habit.type === 'mood' ||
       habit.type === 'weight' ||
-      habit.type === 'task'
+      habit.type === 'task' ||
+      habit.type === 'journal'
     ) {
       return;
     }
@@ -777,7 +796,7 @@ export function App() {
       return;
     }
 
-    if (habit.type === 'count' || habit.type === 'journal') {
+    if (habit.type === 'count') {
       await addProgressEntry(habit, dateKey, stepAmt);
       return;
     }
@@ -980,7 +999,7 @@ export function App() {
   };
 
   const handleAdjustDayProgress = async (habit: Habit, dateKey: string, delta: number) => {
-    if (dateKey > todayKey || delta === 0) return;
+    if (habit.type === 'journal' || dateKey > todayKey || delta === 0) return;
     if (delta > 0) {
       await addProgressEntry(habit, dateKey, delta);
     } else {
@@ -994,7 +1013,7 @@ export function App() {
     newTotal: number,
     note = '',
   ) => {
-    if (dateKey > todayKey) return;
+    if (habit.type === 'journal' || dateKey > todayKey) return;
     const safeTarget = Math.max(0, newTotal);
     const currentTotal = entries
       .filter(
@@ -1021,7 +1040,22 @@ export function App() {
   const handleUpdateEntry = async (entryId: string, value: number, note: string) => {
     const existing = entries.find((e) => e.id === entryId);
     if (!existing) return;
-    const nowIso = new Date().toISOString();
+    const now = new Date();
+    const nowIso = now.toISOString();
+    if (existing.kind === 'note') {
+      if (existing.habitId === JOURNAL_FREE_NOTE_HABIT_ID) {
+        await db.entries.put(updateFreeNote(existing, note, now));
+      } else {
+        const trimmed = note.trim();
+        await db.entries.put(
+          trimmed
+            ? { ...existing, value: 0, note: trimmed, updatedAt: nowIso }
+            : { ...existing, note: '', updatedAt: nowIso, deletedAt: nowIso },
+        );
+      }
+      await reloadFromDb();
+      return;
+    }
     const syncedMeasureFields =
       existing.kind === 'measure'
         ? (() => {
@@ -1366,41 +1400,33 @@ export function App() {
   };
 
   const handleAddNote = async (habitId: string, dateKey: string, note: string) => {
-    const nowIso = new Date().toISOString();
-    const targetHabit = habits.find((h) => h.id === habitId);
     const trimmed = note.trim();
-    const itemsToPut: HabitEntry[] = [
-      {
+    if (!trimmed) return;
+    const targetHabit = habits.find((h) => h.id === habitId);
+    if (habitId === JOURNAL_FREE_NOTE_HABIT_ID || targetHabit?.type === 'journal') {
+      const entry = createFreeNote({
         id: createId(),
-        habitId,
-        dateKey,
-        kind: 'note',
-        value: 0,
-        note,
-        occurredAt: nowIso,
-        updatedAt: nowIso,
-        deletedAt: null,
-      },
-    ];
-    if (targetHabit?.type === 'journal' && trimmed) {
-      const unitLower = (targetHabit.unit || '').trim().toLowerCase();
-      const autoAmount =
-        unitLower === 'từ' || unitLower === 'word' || unitLower === 'words'
-          ? Math.max(1, trimmed.split(/\s+/).length)
-          : 1;
-      itemsToPut.push({
-        id: createId(),
-        habitId,
-        dateKey,
-        kind: 'progress',
-        value: autoAmount,
         note: trimmed,
-        occurredAt: nowIso,
-        updatedAt: nowIso,
-        deletedAt: null,
+        dateKey,
+        dayRolloverHour: settings.dayRolloverHour,
       });
+      await db.entries.put(entry);
+      await reloadFromDb();
+      showToast(t('toastSavedNote'));
+      return;
     }
-    await db.entries.bulkPut(itemsToPut);
+    const nowIso = new Date().toISOString();
+    await db.entries.put({
+      id: createId(),
+      habitId,
+      dateKey,
+      kind: 'note',
+      value: 0,
+      note: trimmed,
+      occurredAt: nowIso,
+      updatedAt: nowIso,
+      deletedAt: null,
+    });
     await reloadFromDb();
     showToast(t('toastSavedNote'));
   };
@@ -1862,7 +1888,7 @@ export function App() {
                     onClick: async () => {
                       const trimmed = journalQuickNote.trim();
                       if (!trimmed) return;
-                      await handleAddNote(journalQuickHabit.id, selectedDateKey, trimmed);
+                      await handleAddNote(JOURNAL_FREE_NOTE_HABIT_ID, selectedDateKey, trimmed);
                       setJournalQuickHabitId(null);
                       setJournalQuickNote('');
                     },
@@ -1877,7 +1903,7 @@ export function App() {
                   e.preventDefault();
                   const trimmed = journalQuickNote.trim();
                   if (!trimmed) return;
-                  await handleAddNote(journalQuickHabit.id, selectedDateKey, trimmed);
+                  await handleAddNote(JOURNAL_FREE_NOTE_HABIT_ID, selectedDateKey, trimmed);
                   setJournalQuickHabitId(null);
                   setJournalQuickNote('');
                 }}

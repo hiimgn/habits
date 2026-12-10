@@ -366,7 +366,7 @@ test('Case 9: Quit resets (fewer = positive), All history > 24 months groups by 
   });
   const allStats = computeHabitPeriodStats(
     longHabit,
-    [makeEntry({ dateKey: '2024-01-10', kind: 'note', value: 1, note: 'hi' })],
+    [makeEntry({ habitId: 'journal-free-note', dateKey: '2024-01-10', kind: 'note', value: 0, note: 'hi' })],
     {
       period: 'all',
       anchorKey: '2026-12-09',

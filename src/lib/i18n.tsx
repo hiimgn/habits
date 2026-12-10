@@ -123,7 +123,7 @@ const vi = {
   catHealth: 'Sức khỏe',
   catHealthDesc: 'Thói quen liên quan đến cơ thể, như giấc ngủ hoặc số bước chân.',
   catJournal: 'Nhật ký',
-  catJournalDesc: 'Ghi lại những dòng viết ngắn hằng ngày, như nhật ký hoặc điều biết ơn.',
+  catJournalDesc: 'Ghi lại suy nghĩ mỗi ngày dựa trên các ghi chú tự do.',
   catMood: 'Tâm trạng',
   catMoodDesc: 'Ghi lại điểm tâm trạng 0–100 và các yếu tố ảnh hưởng để theo dõi xu hướng cảm xúc.',
   catWeight: 'Cân nặng',
@@ -465,9 +465,9 @@ const vi = {
   statsHabitLine: 'Chuỗi {curr} ngày · Kỷ lục {best} ngày',
 
   // Journal View
-  journalSubtitle: 'Ghi lại cảm nhận học tập, tập luyện và lịch sử chuỗi',
+  journalSubtitle: 'Ghi chú tự do trong ngày — nguồn dữ liệu cho Nhật ký',
   journalNotePlaceholder: 'Hôm nay bạn cảm thấy thế nào? Ghi chú ngắn...',
-  journalEmpty: 'Chưa có ghi chú nào. Bạn có thể thêm ghi chú ngay phía trên hoặc trong từng thói quen.',
+  journalEmpty: 'Chưa có ghi chú nào. Hãy viết ghi chú ngay phía trên.',
   journalDeletedHabit: 'Thói quen đã xóa',
   journalResetBadge: 'Đặt lại sau {duration}',
 
@@ -582,7 +582,7 @@ const vi = {
   trackingWeightDesc: 'Theo dõi tiến độ & xu hướng cân nặng\nví dụ: Giảm cân, Tăng cơ',
   trackingTimerDesc: 'Theo dõi tổng thời gian tập trung bằng bấm giờ hoặc đếm ngược\nví dụ: Học bài, Đọc sách, Thiền',
   trackingJournalTitle: 'Nhật ký',
-  trackingJournalDesc: 'Theo dõi lượng nội dung bạn viết trong nhật ký\nví dụ: Tự suy ngẫm, Khẳng định tích cực',
+  trackingJournalDesc: 'Theo dõi lượng ghi chú hoặc số từ viết mỗi ngày\nví dụ: Viết nhật ký',
   nextBtn: 'Tiếp theo',
 
   // Habit Builder & Editor (Tạo / Sửa thói quen)
@@ -678,6 +678,8 @@ const vi = {
   suggestionArchivedBubble: 'Thói quen này đang được lưu trữ',
   formDuplicateActiveError: 'Đã có thói quen tên này',
   formDuplicateArchivedError: 'Đã có trong Lưu trữ',
+  singleJournalActiveError: 'Chỉ được tạo một thói quen Nhật ký',
+  singleJournalArchivedError: 'Thói quen Nhật ký đang ở trong Lưu trữ',
   quitStartDateLabel: 'Ngày bắt đầu từ bỏ',
   helpQuitStartDate: 'Chọn ngày giờ bạn bắt đầu bỏ thói quen để bộ đếm tính đúng thời gian đã giữ.',
   quitStartFutureError: 'Vui lòng chọn hôm nay hoặc một thời điểm trước đó',
@@ -755,6 +757,7 @@ const vi = {
   toastArchived: 'Đã lưu trữ "{name}"',
   toastRestoredHabit: 'Đã khôi phục "{name}"',
   restoreDuplicateBlockedToast: 'Đã có thói quen tên "{name}" đang hoạt động',
+  restoreJournalBlockedToast: 'Đã có thói quen Nhật ký đang hoạt động',
   timerPillLabel: 'Bộ hẹn giờ: {clock}',
   timerReplaceConfirmTitle: 'Thay bộ hẹn giờ?',
   timerReplaceConfirmDesc: 'Dừng bộ hẹn giờ hiện tại và bắt đầu cái mới?',
@@ -881,7 +884,7 @@ const en: Record<TKey, string> = {
   catHealth: 'Health',
   catHealthDesc: 'Body-related habits, like sleep or daily steps.',
   catJournal: 'Journal',
-  catJournalDesc: 'Log daily writing, like a journal entry or gratitude notes.',
+  catJournalDesc: 'Track daily writing based on your free-form journal notes.',
   catMood: 'Mood',
   catMoodDesc: 'Score your daily mood from 0 to 100 with influencing factors to track emotional trends.',
   catWeight: 'Body Weight',
@@ -1217,9 +1220,9 @@ const en: Record<TKey, string> = {
   statsNoHabits: 'No habits yet.',
   statsHabitLine: 'Streak {curr}d · Best {best}d',
 
-  journalSubtitle: 'Daily reflections, habit notes, and reset logs',
+  journalSubtitle: 'Daily free-form notes — the source for your Journal',
   journalNotePlaceholder: 'How did today go? Add a short reflection...',
-  journalEmpty: 'No notes yet. Add one above or inside any habit.',
+  journalEmpty: 'No notes yet. Write your first note above.',
   journalDeletedHabit: 'Deleted habit',
   journalResetBadge: 'Reset after {duration}',
 
@@ -1330,7 +1333,7 @@ const en: Record<TKey, string> = {
   trackingWeightDesc: 'Track body weight progress & trends\ne.g. Lose weight, Gain muscle',
   trackingTimerDesc: 'Track focused duration using stopwatch or countdown\ne.g. Study, Read, Meditate',
   trackingJournalTitle: 'Journal',
-  trackingJournalDesc: 'Track how much you write in your journal\ne.g. Self reflection, Positive affirmations',
+  trackingJournalDesc: 'Track how many notes or words you write each day\ne.g. Journal',
   nextBtn: 'Next',
 
   habitCreateTitle: 'Create Habit',
@@ -1423,6 +1426,8 @@ const en: Record<TKey, string> = {
   suggestionArchivedBubble: 'This habit is archived',
   formDuplicateActiveError: 'A habit with this name already exists',
   formDuplicateArchivedError: 'Already in Archived',
+  singleJournalActiveError: 'Only one Journal habit can be created',
+  singleJournalArchivedError: 'A Journal habit already exists in Archived',
   quitStartDateLabel: 'Quit start date',
   helpQuitStartDate:
     'Pick when you stopped this habit so the counter tracks your clean time accurately.',
@@ -1501,6 +1506,7 @@ const en: Record<TKey, string> = {
   toastArchived: 'Archived "{name}"',
   toastRestoredHabit: 'Restored "{name}"',
   restoreDuplicateBlockedToast: 'An active habit named "{name}" already exists',
+  restoreJournalBlockedToast: 'An active Journal habit already exists',
   timerPillLabel: 'Timer: {clock}',
   timerReplaceConfirmTitle: 'Replace active timer?',
   timerReplaceConfirmDesc: 'Stop the current timer and start a new one?',

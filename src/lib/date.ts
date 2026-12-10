@@ -180,6 +180,31 @@ export function resolveEntryTimestampIso(
   return new Date(base.getFullYear(), base.getMonth(), base.getDate(), 12, 0, 0, 0).toISOString();
 }
 
+/**
+ * Attribute a timestamped entry to its effective YYYY-MM-DD respecting `dayRolloverHour`.
+ * Entries without time (`hasTime === false`) or manually backfilled far from their `occurredAt`
+ * preserve their stored `dateKey`.
+ */
+export function resolveEntryEffectiveDateKey(
+  entry: Pick<HabitEntry, 'id' | 'dateKey' | 'timestamp' | 'occurredAt' | 'hasTime'>,
+  dayRolloverHour = 0,
+): string {
+  const iso = resolveEntryTimestampIso(entry);
+  if (entry.hasTime === false || !iso || entry.id.startsWith('demo-')) {
+    return entry.dateKey;
+  }
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) {
+    return entry.dateKey;
+  }
+  const rawDate = formatDateKey(dt);
+  const maxRolledDate = getEffectiveDateKey(dt, 5);
+  if (entry.dateKey === rawDate || entry.dateKey === maxRolledDate) {
+    return getEffectiveDateKey(dt, dayRolloverHour);
+  }
+  return entry.dateKey;
+}
+
 /** Map dateKey -> latest measure value (mood 0..100 or weight kg) by canonical timestamp / occurredAt. */
 export function buildMeasureByDate(entries: HabitEntry[], habitId: string): Map<string, number> {
   const latestByDate = new Map<string, { tsMs: number; updatedAt: string; value: number }>();

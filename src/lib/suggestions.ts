@@ -167,10 +167,8 @@ export const SUGGESTION_SECTIONS: SuggestionSection[] = [
       {
         items: [
           makeSuggestion('Viết nhật ký', 'Journal', 'journal', 'daily', 1, 'lần', 'times'),
-          makeSuggestion('Tự suy ngẫm', 'Self Reflection', 'journal', 'daily', 1, 'lần', 'times'),
-          makeSuggestion('Khẳng định tích cực', 'Positive Affirmations', 'journal', 'daily', 1, 'lần', 'times'),
-          makeSuggestion('Biết ơn 3 điều', '3 Gratitudes', 'journal', 'daily', 1, 'lần', 'times'),
         ],
+        placeholders: 3,
       },
     ],
   },

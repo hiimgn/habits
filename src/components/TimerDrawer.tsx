@@ -31,7 +31,7 @@ import {
   SelectValue,
   Switch,
 } from '@/components/ui';
-import { isHoursUnit, isTargetHabit } from '@/lib/date';
+import { isHoursUnit } from '@/lib/date';
 import { loadLastCountdownSeconds, saveLastCountdownSeconds } from '@/lib/db';
 import { displayUnit, useI18n, type Lang } from '@/lib/i18n';
 import { cn, createId, getActiveHabits } from '@/lib/utils';
@@ -187,7 +187,9 @@ export function TimerDrawer({
   const [attachNoteOpen, setAttachNoteOpen] = useState(false);
   const [entryNote, setEntryNote] = useState('');
 
-  const eligibleHabits = getActiveHabits(habits, 'habits').filter(isTargetHabit);
+  const eligibleHabits = getActiveHabits(habits, 'habits').filter(
+    (h) => h.type === 'count' || h.type === 'timer',
+  );
   const completedNoticeRef = useRef(false);
 
   useEffect(() => {

@@ -1,16 +1,13 @@
 import {
   addDays,
-  formatDateKey,
   formatFullDate,
   formatFullMonthYear,
   formatWeekRange,
-  getEffectiveDateKey,
   getMondayKey,
   parseDateKey,
-  resolveEntryTimestampIso,
+  resolveEntryEffectiveDateKey,
 } from '../date';
 import type { Lang } from '../i18n';
-import type { HabitEntry } from '../../types/habit';
 import type { PeriodBounds, StatsPeriod } from './types';
 
 function pad2(n: number): string {
@@ -39,30 +36,7 @@ export function diffDaysInclusive(startKey: string, endKey: string): number {
   return Math.max(0, Math.round((e - s) / 86400000) + 1);
 }
 
-/**
- * Attribute a timestamped entry to its effective YYYY-MM-DD respecting `dayRolloverHour`.
- * Entries without time (`hasTime === false`) or manually backfilled far from their `occurredAt`
- * preserve their stored `dateKey`.
- */
-export function resolveEntryEffectiveDateKey(
-  entry: Pick<HabitEntry, 'id' | 'dateKey' | 'timestamp' | 'occurredAt' | 'hasTime'>,
-  dayRolloverHour = 0,
-): string {
-  const iso = resolveEntryTimestampIso(entry);
-  if (entry.hasTime === false || !iso || entry.id.startsWith('demo-')) {
-    return entry.dateKey;
-  }
-  const dt = new Date(iso);
-  if (Number.isNaN(dt.getTime())) {
-    return entry.dateKey;
-  }
-  const rawDate = formatDateKey(dt);
-  const maxRolledDate = getEffectiveDateKey(dt, 5);
-  if (entry.dateKey === rawDate || entry.dateKey === maxRolledDate) {
-    return getEffectiveDateKey(dt, dayRolloverHour);
-  }
-  return entry.dateKey;
-}
+export { resolveEntryEffectiveDateKey };
 
 /**
  * Compute current period bounds and fair same-elapsed-day previous period bounds.

@@ -41,7 +41,6 @@ import {
 import { Button, Card, Input, Popover, PopoverContent, PopoverTrigger } from '@/components/ui';
 import {
   buildHabitSkipsByDate,
-  buildHabitTotalsByDate,
   buildMeasureByDate,
   buildQuitResetDates,
   calculateHabitStreakAsOf,
@@ -70,6 +69,7 @@ import {
   isHoursUnit,
   isTargetHabit,
   parseDateKey,
+  resolveEntryEffectiveDateKey,
   resolveEntryTimestampIso,
   splitHoursAndMinutes,
   type SkipMode,
@@ -77,6 +77,7 @@ import {
 import { useBackStack } from '@/lib/backStack';
 import { isHabitCompletedInPeriod } from '@/lib/grouping';
 import { displayHabitUnit, useI18n, type Lang } from '@/lib/i18n';
+import { buildHabitTotalsByDateForHabit, isFreeNoteEntry } from '@/lib/journalNotes';
 import {
   formatWeightKgValue,
   formatWeightRecordDateParts,
@@ -373,8 +374,11 @@ export function HabitDetailSheet({
   }, [habit?.id, initialDateKey, todayKey]);
 
   const totalsByDate = useMemo(
-    () => (habit ? buildHabitTotalsByDate(entries, habit.id) : new Map<string, number>()),
-    [entries, habit],
+    () =>
+      habit
+        ? buildHabitTotalsByDateForHabit(habit, entries, dayRolloverHour)
+        : new Map<string, number>(),
+    [entries, habit, dayRolloverHour],
   );
   const skipByDate = useMemo(
     () => (habit ? buildHabitSkipsByDate(entries, habit.id) : new Map<string, SkipMode>()),
@@ -388,24 +392,33 @@ export function HabitDetailSheet({
     () => (habit ? buildMeasureByDate(entries, habit.id) : new Map<string, number>()),
     [entries, habit],
   );
-  const habitEntries = useMemo(
-    () =>
-      habit
+  const habitEntries = useMemo(() => {
+    if (!habit) return [];
+    const list =
+      habit.type === 'journal'
         ? entries
-            .filter((e) => !e.deletedAt && e.habitId === habit.id)
-            .sort((a, b) => {
-              const isoA = a.kind === 'measure' || a.timestamp ? resolveEntryTimestampIso(a) : a.occurredAt;
-              const isoB = b.kind === 'measure' || b.timestamp ? resolveEntryTimestampIso(b) : b.occurredAt;
-              const msA = new Date(isoA).getTime();
-              const msB = new Date(isoB).getTime();
-              if (Number.isFinite(msA) && Number.isFinite(msB) && msA !== msB) {
-                return msB - msA;
-              }
-              return isoB.localeCompare(isoA);
+            .filter(
+              (e) =>
+                !e.deletedAt &&
+                (isFreeNoteEntry(e) || (e.habitId === habit.id && e.kind === 'skip')),
+            )
+            .map((e) => {
+              const dk = resolveEntryEffectiveDateKey(e, dayRolloverHour);
+              return dk === e.dateKey ? e : { ...e, dateKey: dk };
             })
-        : [],
-    [entries, habit],
-  );
+        : entries.filter((e) => !e.deletedAt && e.habitId === habit.id);
+
+    return [...list].sort((a, b) => {
+      const isoA = a.kind === 'measure' || a.timestamp ? resolveEntryTimestampIso(a) : a.occurredAt;
+      const isoB = b.kind === 'measure' || b.timestamp ? resolveEntryTimestampIso(b) : b.occurredAt;
+      const msA = new Date(isoA).getTime();
+      const msB = new Date(isoB).getTime();
+      if (Number.isFinite(msA) && Number.isFinite(msB) && msA !== msB) {
+        return msB - msA;
+      }
+      return isoB.localeCompare(isoA);
+    });
+  }, [entries, habit, dayRolloverHour]);
   const weightMeasureEntries = useMemo(
     () => (habit && habit.type === 'weight' ? getActiveWeightEntries(entries, habit.id) : []),
     [entries, habit],
@@ -512,6 +525,7 @@ export function HabitDetailSheet({
     ? isHabitCompletedInPeriod(habit, habitEntries, selectedDateKey, {
         totalsByDate,
         measureByDate,
+        dayRolloverHour,
       })
     : habit.type !== 'quit' && isHabitGoalSatisfied(habit, periodValue);
 
@@ -640,6 +654,10 @@ export function HabitDetailSheet({
   };
 
   const openInputModal = () => {
+    if (habit.type === 'journal') {
+      setNoteOpen(true);
+      return;
+    }
     if (habit.type === 'weight') {
       onOpenWeightEntry?.(habit, null);
       return;
@@ -817,7 +835,10 @@ export function HabitDetailSheet({
       nextVal = Math.max(0, Math.round(Number(editEntryVal) || 0));
     }
 
-    if (editingEntry.kind === 'progress' && nextVal <= 0) {
+    if (
+      (editingEntry.kind === 'progress' && nextVal <= 0) ||
+      (editingEntry.kind === 'note' && !editEntryNote.trim())
+    ) {
       onDeleteEntry?.(editingEntry.id);
     } else {
       onUpdateEntry?.(editingEntry.id, nextVal, editEntryNote.trim());
@@ -1037,7 +1058,7 @@ export function HabitDetailSheet({
           : undefined
       }
       footer={
-        !isReadOnly && activeTab === 'track' && targetBased ? (
+        !isReadOnly && activeTab === 'track' && targetBased && habit.type !== 'journal' ? (
           <div className="flex items-center justify-between gap-3 w-full max-w-sm mx-auto">
             <IconButton
               variant="surface-elevated"

@@ -4,6 +4,7 @@ import { AppSheet, type AppSheetStep } from '@/components/app';
 import { HabitFormBody } from '@/components/HabitFormModal';
 import { NewHabitPage } from '@/components/NewHabitPage';
 import { TrackingTypeContent } from '@/components/TrackingTypePicker';
+import { findExistingJournalHabit } from '@/lib/habitForm';
 import { useI18n, type Lang } from '@/lib/i18n';
 import type { Habit, HabitDraft, HabitList, HabitType } from '@/types/habit';
 
@@ -126,6 +127,10 @@ export function CreateHabitSheet({
   const [formDraft, setFormDraft] = useState<HabitDraft | null>(null);
   const [formState, setFormState] = useState({ dirty: false, canSubmit: false });
   const submitRef = useRef<(() => void) | null>(null);
+  const existingJournalHabit = useMemo(
+    () => findExistingJournalHabit(existingHabits),
+    [existingHabits],
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -244,7 +249,9 @@ export function CreateHabitSheet({
         maxWidthClass="max-w-lg"
         primaryAction={{
           label: t('applyBtn'),
+          disabled: draftTypeChoice === 'journal' && Boolean(existingJournalHabit),
           onClick: () => {
+            if (draftTypeChoice === 'journal' && existingJournalHabit) return;
             setSelectedType(draftTypeChoice);
             setDraftTypePickerOpen(false);
           },
@@ -253,6 +260,20 @@ export function CreateHabitSheet({
         <TrackingTypeContent
           selectedType={draftTypeChoice}
           onSelectType={setDraftTypeChoice}
+          existingJournalHabit={existingJournalHabit}
+          onRestoreHabit={
+            onRestoreHabit
+              ? async (h) => {
+                  const res = await onRestoreHabit(h);
+                  const ok = res !== false;
+                  if (ok) {
+                    setDraftTypePickerOpen(false);
+                    onClose();
+                  }
+                  return ok;
+                }
+              : undefined
+          }
         />
       </AppSheet>
     </AppSheet>

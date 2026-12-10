@@ -22,6 +22,7 @@ import {
 } from '../date';
 import { formatElapsedAriaLabel, formatElapsedCompact } from '../elapsed';
 import { displayHabitUnit, translate, type Lang } from '../i18n';
+import { countWords, getJournalDayTotals, isFreeNoteEntry, isWordUnit } from '../journalNotes';
 import { normalizeLegacyMeasureRecord } from '../measureRecords';
 import { getMoodBandLabel } from '../mood';
 import { getActiveHabits } from '../utils';
@@ -247,22 +248,28 @@ function buildResolvedHabitMaps(
     if (qk && qk < earliestKey) earliestKey = qk;
   }
 
-  for (const rawEntry of entries) {
-    if (rawEntry.deletedAt || rawEntry.habitId !== habit.id) continue;
-    const raw =
-      rawEntry.kind === 'measure'
-        ? normalizeLegacyMeasureRecord(rawEntry, habit.type)
-        : rawEntry;
-    const dk = resolveEntryEffectiveDateKey(raw, dayRolloverHour);
-    const entry: HabitEntry = dk === raw.dateKey ? raw : { ...raw, dateKey: dk };
-    resolvedEntries.push(entry);
-    if (dk < earliestKey) earliestKey = dk;
+  if (habit.type === 'journal') {
+    const journalTotals = getJournalDayTotals(entries, habit, dayRolloverHour);
+    for (const [dk, total] of journalTotals.entries()) {
+      totalsByDate.set(dk, total);
+      if (dk < earliestKey) earliestKey = dk;
+    }
 
-    if (entry.kind === 'progress') {
-      totalsByDate.set(dk, Math.max(0, (totalsByDate.get(dk) || 0) + entry.value));
-    } else if (entry.kind === 'note') {
-      noteDates.add(dk);
-    } else if (entry.kind === 'skip') {
+    for (const rawEntry of entries) {
+      if (rawEntry.deletedAt) continue;
+      if (isFreeNoteEntry(rawEntry)) {
+        const dk = resolveEntryEffectiveDateKey(rawEntry, dayRolloverHour);
+        const entry: HabitEntry = dk === rawEntry.dateKey ? rawEntry : { ...rawEntry, dateKey: dk };
+        resolvedEntries.push(entry);
+        noteDates.add(dk);
+        if (dk < earliestKey) earliestKey = dk;
+        continue;
+      }
+      if (rawEntry.habitId !== habit.id || rawEntry.kind !== 'skip') continue;
+      const dk = resolveEntryEffectiveDateKey(rawEntry, dayRolloverHour);
+      const entry: HabitEntry = dk === rawEntry.dateKey ? rawEntry : { ...rawEntry, dateKey: dk };
+      resolvedEntries.push(entry);
+      if (dk < earliestKey) earliestKey = dk;
       const prev = skipLatestByDate.get(dk);
       if (!prev || entry.occurredAt >= prev.occurredAt) {
         skipLatestByDate.set(dk, {
@@ -270,21 +277,47 @@ function buildResolvedHabitMaps(
           mode: entry.value >= 1 ? 'preserve' : 'fail',
         });
       }
-    } else if (entry.kind === 'reset') {
-      resetDates.add(dk);
-      resetsByDate.set(dk, (resetsByDate.get(dk) || 0) + 1);
-      if (entry.previousQuitStart) {
-        const pk = formatDateKey(new Date(entry.previousQuitStart));
-        if (pk && pk < earliestKey) earliestKey = pk;
-      }
-    } else if (entry.kind === 'measure') {
-      const arr = measureEntriesByDate.get(dk) || [];
-      arr.push(entry.value);
-      measureEntriesByDate.set(dk, arr);
-      const measureIso = resolveEntryTimestampIso(entry);
-      const prevM = latestMeasureRecByDate.get(dk);
-      if (!prevM || new Date(measureIso).getTime() >= new Date(prevM.occurredAt).getTime()) {
-        latestMeasureRecByDate.set(dk, { occurredAt: measureIso, value: entry.value });
+    }
+  } else {
+    for (const rawEntry of entries) {
+      if (rawEntry.deletedAt || rawEntry.habitId !== habit.id) continue;
+      const raw =
+        rawEntry.kind === 'measure'
+          ? normalizeLegacyMeasureRecord(rawEntry, habit.type)
+          : rawEntry;
+      const dk = resolveEntryEffectiveDateKey(raw, dayRolloverHour);
+      const entry: HabitEntry = dk === raw.dateKey ? raw : { ...raw, dateKey: dk };
+      resolvedEntries.push(entry);
+      if (dk < earliestKey) earliestKey = dk;
+
+      if (entry.kind === 'progress') {
+        totalsByDate.set(dk, Math.max(0, (totalsByDate.get(dk) || 0) + entry.value));
+      } else if (entry.kind === 'note') {
+        noteDates.add(dk);
+      } else if (entry.kind === 'skip') {
+        const prev = skipLatestByDate.get(dk);
+        if (!prev || entry.occurredAt >= prev.occurredAt) {
+          skipLatestByDate.set(dk, {
+            occurredAt: entry.occurredAt,
+            mode: entry.value >= 1 ? 'preserve' : 'fail',
+          });
+        }
+      } else if (entry.kind === 'reset') {
+        resetDates.add(dk);
+        resetsByDate.set(dk, (resetsByDate.get(dk) || 0) + 1);
+        if (entry.previousQuitStart) {
+          const pk = formatDateKey(new Date(entry.previousQuitStart));
+          if (pk && pk < earliestKey) earliestKey = pk;
+        }
+      } else if (entry.kind === 'measure') {
+        const arr = measureEntriesByDate.get(dk) || [];
+        arr.push(entry.value);
+        measureEntriesByDate.set(dk, arr);
+        const measureIso = resolveEntryTimestampIso(entry);
+        const prevM = latestMeasureRecByDate.get(dk);
+        if (!prevM || new Date(measureIso).getTime() >= new Date(prevM.occurredAt).getTime()) {
+          latestMeasureRecByDate.set(dk, { occurredAt: measureIso, value: entry.value });
+        }
       }
     }
   }
@@ -338,9 +371,6 @@ function getAllHistoryMonthBuckets(startKey: string, endKey: string): Array<{ ye
 }
 
 function isBinaryDayDone(habit: Habit, dk: string, maps: ResolvedHabitMaps): boolean {
-  if (habit.type === 'journal') {
-    return (maps.totalsByDate.get(dk) || 0) > 0 || maps.noteDates.has(dk);
-  }
   return isHabitGoalSatisfied(habit, maps.totalsByDate.get(dk) || 0);
 }
 
@@ -490,7 +520,7 @@ function buildRecordsSummary(
       metricForRank = mv !== undefined ? 1 : 0;
     } else if (group === 'binary') {
       const done = isBinaryDayDone(habit, scan, maps) ? 1 : 0;
-      val = habit.type === 'journal' ? maps.totalsByDate.get(scan) || done : done;
+      val = habit.type === 'journal' ? maps.totalsByDate.get(scan) || 0 : done;
       metricForRank = done;
     } else {
       val = maps.totalsByDate.get(scan) || 0;
@@ -559,7 +589,13 @@ function buildRecordsSummary(
         hourSums[hr] += 1;
         hasHourActivity = true;
       }
-    } else if (!isMeasure && !isQuit && e.kind === 'progress' && e.value > 0) {
+    } else if (habit.type === 'journal' && isFreeNoteEntry(e)) {
+      const hr = new Date(resolveEntryTimestampIso(e)).getHours();
+      if (Number.isFinite(hr)) {
+        hourSums[hr] += isWordUnit(habit.unit) ? countWords(e.note) : 1;
+        hasHourActivity = true;
+      }
+    } else if (!isMeasure && !isQuit && habit.type !== 'journal' && e.kind === 'progress' && e.value > 0) {
       const hr = new Date(e.occurredAt).getHours();
       if (Number.isFinite(hr)) {
         hourSums[hr] += e.value;
@@ -958,9 +994,12 @@ export function computeHabitPeriodStats(
     const dailyAvg = total / elapsedDays;
 
     const hasPrevData = bounds.prevBounds
-      ? hasTrackedEntriesInOrBefore(maps, bounds.prevBounds.startKey, bounds.prevBounds.evalEndKey, [
-          'progress',
-        ])
+      ? hasTrackedEntriesInOrBefore(
+          maps,
+          bounds.prevBounds.startKey,
+          bounds.prevBounds.evalEndKey,
+          habit.type === 'journal' ? ['note'] : ['progress'],
+        )
       : false;
     let prevTotal: number | null = null;
     if (bounds.prevBounds && hasPrevData) {
@@ -1158,7 +1197,9 @@ export function computeHabitPeriodStats(
 
     const hasChartData =
       chartKind !== 'none' &&
-      maps.resolvedEntries.some((e) => e.kind === 'progress' && e.value > 0);
+      (habit.type === 'journal'
+        ? Array.from(maps.totalsByDate.values()).some((v) => v > 0)
+        : maps.resolvedEntries.some((e) => e.kind === 'progress' && e.value > 0));
 
     const kpis: StatsKpiItem[] = [
       {
@@ -1793,9 +1834,6 @@ export function computeOverviewPeriodStats(
     }
     if (h.type === 'mood' || h.type === 'weight') {
       return m.measureAvgByDate.has(dk);
-    }
-    if (h.type === 'journal') {
-      return (m.totalsByDate.get(dk) || 0) > 0 || m.noteDates.has(dk);
     }
     return isHabitGoalSatisfied(h, m.totalsByDate.get(dk) || 0);
   };

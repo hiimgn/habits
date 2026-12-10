@@ -370,4 +370,62 @@ test('OMV sync preserves Mood moodFactors, 0-100 scale entries, factorIds, and l
   }
 });
 
+test('OMV sync persists and exports free-note entries (journal-free-note) without a parent habit row', async () => {
+  const { dir, dbPath } = makeTempDbPath('free-note-sync');
+  const srv = createHabitsServer({ port: 0, host: '127.0.0.1', dbPath, syncPin: '' });
+  const { port } = await srv.start();
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  try {
+    const freeNote = {
+      id: 'free-note-1',
+      habitId: 'journal-free-note',
+      dateKey: '2026-12-10',
+      kind: 'note',
+      value: 0,
+      note: 'Ghi chú tự do đồng bộ hai thiết bị',
+      hasTime: true,
+      occurredAt: '2026-12-10T08:30:00.000Z',
+      updatedAt: '2026-12-10T08:30:00.000Z',
+      deletedAt: null,
+    };
+
+    // Device A pushes free note with zero rows in habits table
+    const pushA = await fetch(`${baseUrl}/api/sync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sinceSeq: 0, habits: [], entries: [freeNote] }),
+    });
+    assert.equal(pushA.status, 200);
+    const dA = await pushA.json();
+    assert.equal(dA.habits.length, 0);
+    assert.equal(dA.entries.length, 1);
+    assert.equal(dA.entries[0].habitId, 'journal-free-note');
+    assert.equal(dA.entries[0].note, 'Ghi chú tự do đồng bộ hai thiết bị');
+
+    // Device B pulls incrementally from sinceSeq: 0 and receives the free note intact
+    const pullB = await fetch(`${baseUrl}/api/sync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sinceSeq: 0, habits: [], entries: [] }),
+    });
+    assert.equal(pullB.status, 200);
+    const dB = await pullB.json();
+    assert.equal(dB.habits.length, 0);
+    assert.equal(dB.entries.length, 1);
+    assert.equal(dB.entries[0].id, 'free-note-1');
+    assert.equal(dB.entries[0].habitId, 'journal-free-note');
+
+    // /api/export returns the free note with zero synthetic hidden habits
+    const expRes = await fetch(`${baseUrl}/api/export`);
+    assert.equal(expRes.status, 200);
+    const expJson = await expRes.json();
+    assert.equal(expJson.habits.length, 0);
+    assert.equal(expJson.entries.length, 1);
+    assert.equal(expJson.entries[0].habitId, 'journal-free-note');
+  } finally {
+    await srv.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
 

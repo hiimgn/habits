@@ -1,5 +1,4 @@
 import {
-  buildHabitTotalsByDate,
   buildMeasureByDate,
   getEffectiveDateKey,
   getHabitPeriodBounds,
@@ -7,6 +6,7 @@ import {
   isHabitGoalSatisfied,
   normalizeHabitGoalType,
 } from '@/lib/date';
+import { buildHabitTotalsByDateForHabit } from '@/lib/journalNotes';
 import type { Habit, HabitEntry, HabitGoalPeriod } from '@/types/habit';
 
 export type HabitGroupKey = HabitGoalPeriod | 'other';
@@ -34,6 +34,7 @@ export interface GroupProgress {
 export interface HabitCompletionSnapshot {
   totalsByDate?: Map<string, number>;
   measureByDate?: Map<string, number>;
+  dayRolloverHour?: number;
 }
 
 /**
@@ -96,7 +97,7 @@ export function isHabitCompletedInPeriod(
   habit: Pick<
     Habit,
     'id' | 'type' | 'target' | 'goalType' | 'goalPeriod' | 'customPeriodDays' | 'createdAt'
-  >,
+  > & { unit?: string },
   entries: readonly HabitEntry[],
   selectedDateKey: string,
   snapshot?: HabitCompletionSnapshot,
@@ -116,7 +117,12 @@ export function isHabitCompletedInPeriod(
     return false;
   }
   const totalsByDate =
-    snapshot?.totalsByDate ?? buildHabitTotalsByDate(entries as HabitEntry[], habit.id);
+    snapshot?.totalsByDate ??
+    buildHabitTotalsByDateForHabit(
+      { id: habit.id, type: habit.type, unit: habit.unit ?? '' },
+      entries as HabitEntry[],
+      snapshot?.dayRolloverHour ?? 0,
+    );
   const periodTotal = getHabitPeriodTotal(habit, totalsByDate, selectedDateKey);
   return isHabitGoalSatisfied(habit, periodTotal);
 }

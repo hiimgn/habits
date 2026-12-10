@@ -64,7 +64,11 @@ import {
   parseDateKey,
   splitHoursAndMinutes,
 } from '@/lib/date';
-import { clampCustomPeriodDays, getTimerModeSummary } from '@/lib/habitForm';
+import {
+  clampCustomPeriodDays,
+  findExistingJournalHabit,
+  getTimerModeSummary,
+} from '@/lib/habitForm';
 import { displayHabitUnit, displayUnit, useI18n, type Lang } from '@/lib/i18n';
 import { formatWeightKgValue, parseWeightInput } from '@/lib/measureRecords';
 import { cn, createId, findDuplicateHabit } from '@/lib/utils';
@@ -720,6 +724,13 @@ export function HabitFormBody({
     () => findDuplicateHabit(existingHabits, name, editingHabit?.id),
     [existingHabits, name, editingHabit?.id],
   );
+  const duplicateJournalHabit = useMemo(
+    () =>
+      type === 'journal'
+        ? findExistingJournalHabit(existingHabits, editingHabit?.id)
+        : undefined,
+    [type, existingHabits, editingHabit?.id],
+  );
 
   const realTodayKey = formatDateKey(new Date(nowCheckMs));
 
@@ -884,7 +895,12 @@ export function HabitFormBody({
       : null;
 
   const canSubmit = Boolean(
-    name.trim() && !duplicateHabit && !isQuitStartFuture && isGoalTargetValid && isWeightGoalValid,
+    name.trim() &&
+      !duplicateHabit &&
+      !duplicateJournalHabit &&
+      !isQuitStartFuture &&
+      isGoalTargetValid &&
+      isWeightGoalValid,
   );
   const unitDisplay = displayHabitUnit(unit, unitPlural, parsedTarget, lang);
   const trackingMeta = getTrackingMeta(type, t);
@@ -895,6 +911,7 @@ export function HabitFormBody({
     if (
       !trimmed ||
       duplicateHabit ||
+      duplicateJournalHabit ||
       isQuitStartFuture ||
       !isGoalTargetValid ||
       !isWeightGoalValid
@@ -994,6 +1011,7 @@ export function HabitFormBody({
   }, [
     name,
     duplicateHabit,
+    duplicateJournalHabit,
     isQuitStartFuture,
     isGoalTargetValid,
     isWeightGoalValid,
@@ -1401,67 +1419,101 @@ export function HabitFormBody({
       </div>
 
       {/* 3. Loại theo dõi */}
-      <div className="grid grid-cols-[minmax(0,1fr)_136px] items-center gap-3">
-        <div className="min-w-0">
-          <HelpLabel label={t('trackingTypeLabel')} helpText={t('helpTrackingType')} />
+      <div className="space-y-2">
+        <div className="grid grid-cols-[minmax(0,1fr)_136px] items-center gap-3">
+          <div className="min-w-0">
+            <HelpLabel label={t('trackingTypeLabel')} helpText={t('helpTrackingType')} />
+          </div>
+
+          {editingHabit || !onRequestTrackingPicker ? (
+            <HelpBubble
+              helpText={t('cannotChangeTrackingType')}
+              ariaLabel={t('trackingTypeLabel')}
+              renderTrigger={({ ref, onClick, ariaDescribedBy }) => (
+                <button
+                  ref={ref}
+                  type="button"
+                  aria-disabled="true"
+                  aria-describedby={ariaDescribedBy}
+                  onClick={onClick}
+                  className={cn(
+                    TOUCH_PAD,
+                    TRACKING_TYPE_PILL_WIDTH_CLASS,
+                    'h-10 px-3 inline-flex items-center justify-between gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-xs sm:text-[13px] font-medium text-[var(--text-muted)] opacity-70 cursor-not-allowed transition-colors',
+                  )}
+                >
+                  <span className="flex items-center gap-1.5 min-w-0 text-left">
+                    {trackingMeta.icon}
+                    <span className="truncate">{trackingMeta.label}</span>
+                  </span>
+                  <ChevronRight
+                    className="w-4 h-4 text-[var(--text-muted)] shrink-0"
+                    strokeWidth={1.75}
+                  />
+                </button>
+              )}
+            />
+          ) : (
+            <button
+              type="button"
+              onClick={() =>
+                onRequestTrackingPicker({
+                  name,
+                  type,
+                  description,
+                  listId,
+                  reminders,
+                })
+              }
+              className={cn(
+                TOUCH_PAD,
+                TRACKING_TYPE_PILL_WIDTH_CLASS,
+                'h-10 px-3 inline-flex items-center justify-between gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-xs sm:text-[13px] font-medium text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer transition-colors',
+              )}
+            >
+              <span className="flex items-center gap-1.5 min-w-0 text-left">
+                {trackingMeta.icon}
+                <span className="truncate">{trackingMeta.label}</span>
+              </span>
+              <ChevronRight
+                className="w-4 h-4 text-[var(--text-muted)] shrink-0"
+                strokeWidth={1.75}
+              />
+            </button>
+          )}
         </div>
 
-        {editingHabit || !onRequestTrackingPicker ? (
-          <HelpBubble
-            helpText={t('cannotChangeTrackingType')}
-            ariaLabel={t('trackingTypeLabel')}
-            renderTrigger={({ ref, onClick, ariaDescribedBy }) => (
-              <button
-                ref={ref}
-                type="button"
-                aria-disabled="true"
-                aria-describedby={ariaDescribedBy}
-                onClick={onClick}
-                className={cn(
-                  TOUCH_PAD,
-                  TRACKING_TYPE_PILL_WIDTH_CLASS,
-                  'h-10 px-3 inline-flex items-center justify-between gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-xs sm:text-[13px] font-medium text-[var(--text-muted)] opacity-70 cursor-not-allowed transition-colors',
-                )}
-              >
-                <span className="flex items-center gap-1.5 min-w-0 text-left">
-                  {trackingMeta.icon}
-                  <span className="truncate">{trackingMeta.label}</span>
-                </span>
-                <ChevronRight
-                  className="w-4 h-4 text-[var(--text-muted)] shrink-0"
-                  strokeWidth={1.75}
-                />
-              </button>
-            )}
-          />
-        ) : (
-          <button
-            type="button"
-            onClick={() =>
-              onRequestTrackingPicker({
-                name,
-                type,
-                description,
-                listId,
-                reminders,
-              })
-            }
-            className={cn(
-              TOUCH_PAD,
-              TRACKING_TYPE_PILL_WIDTH_CLASS,
-              'h-10 px-3 inline-flex items-center justify-between gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-xs sm:text-[13px] font-medium text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer transition-colors',
-            )}
-          >
-            <span className="flex items-center gap-1.5 min-w-0 text-left">
-              {trackingMeta.icon}
-              <span className="truncate">{trackingMeta.label}</span>
-            </span>
-            <ChevronRight
-              className="w-4 h-4 text-[var(--text-muted)] shrink-0"
-              strokeWidth={1.75}
-            />
-          </button>
-        )}
+        {duplicateJournalHabit ? (
+          duplicateJournalHabit.archived ? (
+            <div className="rounded-2xl bg-[var(--bg-surface-2)] pl-3.5 pr-1.5 py-1.5 flex items-center justify-between gap-2.5 text-xs">
+              <span className="inline-flex items-center gap-1.5 font-medium text-[var(--destructive)] min-w-0">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+                <span className="truncate">{t('singleJournalArchivedError')}</span>
+              </span>
+              {onRestoreHabit ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={async () => {
+                    const ok = await onRestoreHabit(duplicateJournalHabit);
+                    if (ok !== false) {
+                      onClose();
+                    }
+                  }}
+                  className="shrink-0 h-8 px-3 text-[11px]"
+                >
+                  {t('archivedRestoreBtn')}
+                </Button>
+              ) : null}
+            </div>
+          ) : (
+            <div className="flex items-center gap-1.5 px-1 text-xs font-medium text-[var(--destructive)]">
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+              <span>{t('singleJournalActiveError')}</span>
+            </div>
+          )
+        ) : null}
       </div>
 
       {/* 4. Goal Configuration (for target-based habits: count, timer, journal) */}

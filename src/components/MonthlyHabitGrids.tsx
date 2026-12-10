@@ -1,7 +1,6 @@
 import { CircleCheck } from 'lucide-react';
 import { EmptyState, getIntensityBarStyle } from '@/components/app';
 import {
-  buildHabitTotalsByDate,
   buildMeasureByDate,
   buildQuitResetDates,
   getIntensityLevel,
@@ -13,6 +12,7 @@ import {
   isTargetHabit,
 } from '@/lib/date';
 import { useI18n } from '@/lib/i18n';
+import { buildHabitTotalsByDateForHabit } from '@/lib/journalNotes';
 import { cn, getActiveHabits } from '@/lib/utils';
 import type { Habit, HabitEntry } from '@/types/habit';
 
@@ -22,6 +22,7 @@ interface MonthlyHabitGridsProps {
   year: number;
   monthIndex0: number;
   todayKey: string;
+  dayRolloverHour?: number;
   onSelectHabit: (habit: Habit) => void;
   onCellQuickToggle: (habit: Habit, dateKey: string) => void;
 }
@@ -36,6 +37,7 @@ export function MonthlyHabitGrids({
   year,
   monthIndex0,
   todayKey,
+  dayRolloverHour = 0,
   onSelectHabit,
   onCellQuickToggle,
 }: MonthlyHabitGridsProps) {
@@ -51,7 +53,7 @@ export function MonthlyHabitGrids({
   return (
     <div className="grid grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2 sm:gap-3">
       {displayHabits.map((habit) => {
-        const totals = buildHabitTotalsByDate(entries, habit.id);
+        const totals = buildHabitTotalsByDateForHabit(habit, entries, dayRolloverHour);
         const resets = buildQuitResetDates(entries, habit.id);
         const measures = buildMeasureByDate(entries, habit.id);
         const isMeasure = habit.type === 'mood' || habit.type === 'weight';
@@ -120,7 +122,7 @@ export function MonthlyHabitGrids({
                   }
                 }
 
-                const clickable = targetBased && !isFuture;
+                const clickable = targetBased && habit.type !== 'journal' && !isFuture;
 
                 if (!clickable) {
                   return (

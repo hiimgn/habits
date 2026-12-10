@@ -9,8 +9,8 @@ export function isTimesLikeUnit(unit?: string | null): boolean {
 
 /**
  * Map a habit's tracking configuration to one of the 4 statistics groups:
- * 1. binary: journal habits & positive daily count habits with target 1 time/day or no unit
- * 2. cumulative: timer habits & numeric count habits
+ * 1. binary: positive daily count/journal habits with target 1 time/day or no unit
+ * 2. cumulative: timer habits & numeric/word-target count or journal habits
  * 3. average: mood (0..100) & weight (kg)
  * 4. quit: abstinence / reset-based habits
  */
@@ -19,8 +19,7 @@ export function classifyHabitStatGroup(
 ): TrackingStatGroup {
   if (habit.type === 'quit') return 'quit';
   if (habit.type === 'mood' || habit.type === 'weight') return 'average';
-  if (habit.type === 'journal') return 'binary';
-  if (habit.type === 'count') {
+  if (habit.type === 'count' || habit.type === 'journal') {
     const goalType = normalizeHabitGoalType(habit.goalType);
     const period = habit.goalPeriod || 'day';
     const hasNoUnit = !(habit.unit || '').trim();

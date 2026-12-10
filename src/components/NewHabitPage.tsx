@@ -10,6 +10,7 @@ import {
 import { Chip, HelpBubble } from '@/components/app';
 import { Button, Popover, PopoverArrow, PopoverContent, PopoverTrigger } from '@/components/ui';
 import { useBackStack } from '@/lib/backStack';
+import { findExistingJournalHabit } from '@/lib/habitForm';
 import { useI18n } from '@/lib/i18n';
 import {
   SUGGESTION_SECTIONS,
@@ -127,12 +128,14 @@ function SuggestionChipRow({
   items,
   rowIdx,
   existingByKey,
+  existingJournalHabit,
   onPick,
   onRestoreHabit,
 }: {
   items: Suggestion[];
   rowIdx: number;
   existingByKey: Map<string, Habit>;
+  existingJournalHabit?: Habit;
   onPick: (item: Suggestion) => void;
   onRestoreHabit?: (habit: Habit) => Promise<boolean> | boolean | void;
 }) {
@@ -171,18 +174,25 @@ function SuggestionChipRow({
     <div ref={containerRef} className="flex flex-wrap gap-2">
       {items.map((item, idx) => {
         const key = normalizeHabitNameKey(item.label[lang]);
-        const existingHabit = key.length > 0 ? existingByKey.get(key) : undefined;
+        const nameMatch = key.length > 0 ? existingByKey.get(key) : undefined;
+        const journalMatch = item.type === 'journal' ? existingJournalHabit : undefined;
+        const existingHabit = journalMatch || nameMatch;
         const stretched = Boolean(stretchedIndices[idx]);
 
         if (existingHabit) {
           const isArchived = Boolean(existingHabit.archived);
+          const bubbleText = journalMatch
+            ? isArchived
+              ? t('singleJournalArchivedError')
+              : t('singleJournalActiveError')
+            : isArchived
+              ? t('suggestionArchivedBubble')
+              : t('suggestionDuplicateBubble');
           return (
             <DuplicateSuggestionChip
               key={item.label.en}
               label={item.label[lang]}
-              bubbleText={
-                isArchived ? t('suggestionArchivedBubble') : t('suggestionDuplicateBubble')
-              }
+              bubbleText={bubbleText}
               restoreLabel={isArchived && onRestoreHabit ? t('archivedRestoreBtn') : undefined}
               onRestore={
                 isArchived && onRestoreHabit
@@ -234,6 +244,11 @@ export function NewHabitPage({
     return map;
   }, [existingHabits]);
 
+  const existingJournalHabit = useMemo(
+    () => findExistingJournalHabit(existingHabits),
+    [existingHabits],
+  );
+
   return (
     <div className="divide-y divide-[var(--border-subtle)]">
       {SUGGESTION_SECTIONS.map((section, sIdx) => (
@@ -270,6 +285,7 @@ export function NewHabitPage({
                   items={row.items}
                   rowIdx={rIdx}
                   existingByKey={existingByKey}
+                  existingJournalHabit={existingJournalHabit}
                   onPick={(item) => onPickSuggestion(toHabitDraft(item, lang))}
                   onRestoreHabit={onRestoreHabit}
                 />
