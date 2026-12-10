@@ -19,7 +19,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui';
-import { formatDurationVerbose } from '@/lib/date';
+import { formatElapsedAriaLabel, formatElapsedFromSeconds } from '@/lib/elapsed';
 import { displayUnit, useI18n } from '@/lib/i18n';
 import { getMoodLabel } from '@/lib/mood';
 import { cn, getActiveHabits, isArchivedHabit } from '@/lib/utils';
@@ -199,9 +199,16 @@ export function JournalView({
                           {entry.dateKey}
                         </span>
                         {entry.kind === 'reset' ? (
-                          <ChipBadge variant="default" size="xs" className="font-normal">
+                          <ChipBadge
+                            variant="default"
+                            size="xs"
+                            className="font-normal tabular-nums"
+                            aria-label={t('journalResetBadge', {
+                              duration: formatElapsedAriaLabel(Math.max(0, entry.value) * 1000, lang),
+                            })}
+                          >
                             {t('journalResetBadge', {
-                              duration: formatDurationVerbose(entry.value, lang),
+                              duration: formatElapsedFromSeconds(entry.value),
                             })}
                           </ChipBadge>
                         ) : entry.kind === 'pause' ? (

@@ -2,26 +2,32 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { formatDateKey } from './date';
 import {
+  buildMoodCsv,
   buildWeightCsv,
   collectUpgradedMeasureEntriesV1ToV2,
+  collectUpgradedMeasureEntriesV2ToV3,
   composeLocalTimestamp,
   computeEffectiveDateKeyFromTimestamp,
+  createMoodEntry,
   createWeightEntry,
   deleteAllMeasureEntriesForHabit,
   deleteWeightEntry,
   escapeCsvCell,
   formatWeightKgValue,
   formatWeightRecordDateParts,
+  getActiveMoodEntries,
   getActiveWeightEntries,
+  getLatestMoodEntry,
   getLatestWeightEntry,
   isTimestampInFuture,
   normalizeLegacyMeasureRecord,
   parseWeightInput,
   sanitizeMeasureNote,
   sortMeasureEntriesNewestFirst,
+  updateMoodEntry,
   updateWeightEntry,
 } from './measureRecords';
-import type { HabitEntry } from '@/types/habit';
+import type { Habit, HabitEntry } from '@/types/habit';
 
 test('parseWeightInput accepts commas and dots, enforces 20–300 kg range, and rounds to 1 decimal', () => {
   assert.deepEqual(parseWeightInput(''), { ok: false, reason: 'empty' });
@@ -292,4 +298,186 @@ test('getEntryTimestampIso prefers timestamp over diverged occurredAt', () => {
   const parts = formatWeightRecordDateParts(diverged);
   assert.equal(parts.dateTimeDMY, '08/12/2026 06:45');
 });
+
+test('createMoodEntry and updateMoodEntry enforce 0–100 integer clamping, factorIds dedupe, synced timestamps, and rollover', () => {
+  const lateTs = composeLocalTimestamp('2026-12-09', 1, 15);
+  const created = createMoodEntry({
+    id: 'm-1',
+    habitId: 'h-mood',
+    value: 74.6,
+    factorIds: ['sleep', 'work', 'sleep', ''],
+    timestamp: lateTs,
+    dayRolloverHour: 3,
+    note: '  Hơi mệt nhưng ổn  ',
+    nowIso: '2026-12-09T01:20:00.000Z',
+  });
+
+  assert.equal(created.dateKey, '2026-12-08');
+  assert.equal(created.value, 75);
+  assert.equal(created.valueScale, 100);
+  assert.deepEqual(created.factorIds, ['sleep', 'work']);
+  assert.equal(created.timestamp, lateTs);
+  assert.equal(created.occurredAt, lateTs);
+  assert.equal(created.note, 'Hơi mệt nhưng ổn');
+
+  const morningTs = composeLocalTimestamp('2026-12-09', 9, 30);
+  const updated = updateMoodEntry(created, {
+    value: 120,
+    factorIds: ['hobby'],
+    timestamp: morningTs,
+    dayRolloverHour: 3,
+    note: 'Sảng khoái',
+    nowIso: '2026-12-09T09:35:00.000Z',
+  });
+
+  assert.equal(updated.value, 100);
+  assert.equal(updated.valueScale, 100);
+  assert.deepEqual(updated.factorIds, ['hobby']);
+  assert.equal(updated.dateKey, '2026-12-09');
+  assert.equal(updated.timestamp, morningTs);
+  assert.equal(updated.occurredAt, morningTs);
+
+  const list = getActiveMoodEntries([created, updated], 'h-mood');
+  assert.equal(list.length, 2);
+  assert.equal(getLatestMoodEntry([created, updated], 'h-mood')?.id, 'm-1');
+});
+
+test('Mood two-layer legacy 1..5 -> 0..100 conversion is idempotent and preserves modern low scores', () => {
+  const sampleHabits: Array<Pick<Habit, 'id' | 'type'>> = [
+    { id: 'h-mood', type: 'mood' },
+    { id: 'h-weight', type: 'weight' },
+  ];
+
+  // Legacy 1..5 entries without valueScale
+  const legacyMoodEntries: HabitEntry[] = [1, 2, 3, 4, 5].map((score, idx) => ({
+    id: `legacy-m-${score}`,
+    habitId: 'h-mood',
+    dateKey: `2026-11-0${idx + 1}`,
+    kind: 'measure',
+    value: score,
+    note: `Mức ${score}`,
+    occurredAt: `2026-11-0${idx + 1}T12:00:00.000Z`,
+    updatedAt: `2026-11-0${idx + 1}T12:00:00.000Z`,
+    deletedAt: null,
+  }));
+
+  // Modern 0..100 Mood entry whose real score happens to be 4 (Terrible band!)
+  const modernLowMood: HabitEntry = {
+    id: 'modern-low-4',
+    habitId: 'h-mood',
+    dateKey: '2026-12-01',
+    kind: 'measure',
+    value: 4,
+    valueScale: 100,
+    factorIds: ['health'],
+    note: 'Rất tệ thực sự',
+    timestamp: '2026-12-01T10:00:00.000Z',
+    occurredAt: '2026-12-01T10:00:00.000Z',
+    updatedAt: '2026-12-01T10:00:00.000Z',
+    deletedAt: null,
+    hasTime: true,
+  };
+
+  // Weight entry should remain untouched
+  const weightEntry: HabitEntry = {
+    id: 'w-keep',
+    habitId: 'h-weight',
+    dateKey: '2026-12-01',
+    kind: 'measure',
+    value: 64.5,
+    note: '',
+    timestamp: '2026-12-01T07:00:00.000Z',
+    occurredAt: '2026-12-01T07:00:00.000Z',
+    updatedAt: '2026-12-01T07:00:00.000Z',
+    deletedAt: null,
+    hasTime: true,
+  };
+
+  // Layer 1: Dexie v2 -> v3 upgrade collector
+  const upgraded = collectUpgradedMeasureEntriesV2ToV3(
+    [...legacyMoodEntries, modernLowMood, weightEntry],
+    sampleHabits,
+  );
+  assert.deepEqual(
+    upgraded.map((e) => e.value),
+    [10, 30, 50, 70, 90],
+  );
+  assert.ok(upgraded.every((e) => e.valueScale === 100 && Array.isArray(e.factorIds) && e.factorIds.length === 0));
+
+  // Running collector again produces 0 updates (idempotent DB upgrade)
+  const upgradedSecondRun = collectUpgradedMeasureEntriesV2ToV3(
+    [...upgraded, modernLowMood, weightEntry],
+    sampleHabits,
+  );
+  assert.equal(upgradedSecondRun.length, 0);
+
+  // Layer 2: Read/import/sync normalizer is strictly idempotent and preserves modern score 4
+  for (const [idx, expected] of [10, 30, 50, 70, 90].entries()) {
+    const once = normalizeLegacyMeasureRecord(legacyMoodEntries[idx], 'mood');
+    const twice = normalizeLegacyMeasureRecord(once, 'mood');
+    assert.equal(once.value, expected);
+    assert.equal(once.valueScale, 100);
+    assert.deepEqual(twice, once);
+  }
+  const normModernLow = normalizeLegacyMeasureRecord(modernLowMood, 'mood');
+  assert.equal(normModernLow.value, 4);
+  assert.equal(normModernLow.valueScale, 100);
+  const normWeight = normalizeLegacyMeasureRecord(weightEntry, 'weight');
+  assert.equal(normWeight.value, 64.5);
+});
+
+test('buildMoodCsv outputs UTF-8 BOM, Vietnamese/English headers, band labels, ; factors, newest-first order, and excludes deleted rows', () => {
+  const tsOlder = composeLocalTimestamp('2026-12-08', 8, 10);
+  const tsNewer = composeLocalTimestamp('2026-12-09', 20, 45);
+  const habit: Pick<Habit, 'moodFactors'> = {
+    moodFactors: [{ id: 'cf_tea', label: 'Trà chiều' }],
+  };
+
+  const mOlder = createMoodEntry({
+    id: 'm-csv-1',
+    habitId: 'h-mood',
+    value: 35,
+    factorIds: ['sleep', 'cf_tea'],
+    timestamp: tsOlder,
+    dayRolloverHour: 0,
+    note: 'Khó ngủ, "hơi căng"',
+  });
+  const mNewer = createMoodEntry({
+    id: 'm-csv-2',
+    habitId: 'h-mood',
+    value: 85,
+    factorIds: ['family', 'hobby'],
+    timestamp: tsNewer,
+    dayRolloverHour: 0,
+    note: 'Vui vẻ',
+  });
+  const mDeleted = deleteWeightEntry(
+    createMoodEntry({
+      id: 'm-csv-del',
+      habitId: 'h-mood',
+      value: 15,
+      factorIds: ['work'],
+      timestamp: composeLocalTimestamp('2026-12-09', 21, 0),
+      dayRolloverHour: 0,
+      note: 'Không xuất hiện',
+    }),
+    '2026-12-09T21:05:00.000Z',
+  );
+
+  const csvVi = buildMoodCsv([mOlder, mNewer, mDeleted], habit, { lang: 'vi' });
+  assert.ok(csvVi.startsWith('\uFEFFNgày,Giờ,Điểm,Mức,Yếu tố,Ghi chú\r\n'));
+  const lines = csvVi.slice(1).split('\r\n');
+  assert.equal(lines.length, 3);
+  assert.equal(lines[1], '09/12/2026,20:45,85,Tuyệt vời,Gia đình; Sở thích,Vui vẻ');
+  assert.equal(
+    lines[2],
+    '08/12/2026,08:10,35,Tệ,Giấc ngủ; Trà chiều,"Khó ngủ, ""hơi căng"""',
+  );
+  assert.ok(!csvVi.includes('Không xuất hiện'));
+
+  const csvEn = buildMoodCsv([mNewer], habit, { lang: 'en' });
+  assert.ok(csvEn.startsWith('\uFEFFDate,Time,Score,Band,Factors,Note\r\n'));
+  assert.ok(csvEn.includes('09/12/2026,20:45,85,Great,Family; Hobby,Vui vẻ'));
+});
+
 

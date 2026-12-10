@@ -11,7 +11,7 @@ export function isTimesLikeUnit(unit?: string | null): boolean {
  * Map a habit's tracking configuration to one of the 4 statistics groups:
  * 1. binary: journal habits & positive daily count habits with target 1 time/day or no unit
  * 2. cumulative: timer habits & numeric count habits
- * 3. average: mood (1..5) & weight (kg)
+ * 3. average: mood (0..100) & weight (kg)
  * 4. quit: abstinence / reset-based habits
  */
 export function classifyHabitStatGroup(

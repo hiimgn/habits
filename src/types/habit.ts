@@ -30,6 +30,11 @@ export interface HabitList {
   name: string;
 }
 
+export interface MoodFactor {
+  id: string;
+  label: string;
+}
+
 export interface HabitDraft {
   name: string;
   type: HabitType;
@@ -54,6 +59,7 @@ export interface HabitDraft {
   quitMilestones?: string[];
   weightGoalEnabled?: boolean;
   weightGoalKg?: number | null;
+  moodFactors?: MoodFactor[];
 }
 
 export interface Habit {
@@ -109,6 +115,8 @@ export interface Habit {
   weightGoalEnabled?: boolean;
   /** Target body weight in kg (weight habits only, 20..300). */
   weightGoalKg?: number | null;
+  /** Custom user-created factors affecting mood (mood habits only, max 30). */
+  moodFactors?: MoodFactor[];
   /** Optional due date (YYYY-MM-DD) for task items only; null means no deadline. */
   dueDateKey?: string | null;
   sortOrder: number;
@@ -128,6 +136,10 @@ export interface HabitEntry {
   kind: EntryKind;
   /** Delta progress amount (e.g., +1, -1, +30) or elapsed seconds for a quit reset. */
   value: number;
+  /** Scale identifier for mood entries (100 for 0..100 scale; absent on legacy 1..5 entries). */
+  valueScale?: 100;
+  /** Selected influencing factor IDs for mood entries. */
+  factorIds?: string[];
   note: string;
   /** Previous quit start timestamp stored when a quit habit is reset. */
   previousQuitStart?: string | null;

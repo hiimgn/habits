@@ -103,6 +103,7 @@ export interface HabitFormBodyProps {
 
 interface HabitFormModalProps {
   open: boolean;
+  closeIcon?: 'close' | 'back';
   editingHabit: Habit | null;
   initialValues?: HabitDraft | null;
   existingHabits?: Habit[];
@@ -266,7 +267,6 @@ export function HabitFormBody({
 
   // Accordion open states
   const [remindersOpen, setRemindersOpen] = useState(true);
-  const [additionalOpen, setAdditionalOpen] = useState(true);
 
   // Sub-modals
   const [customUnitOpen, setCustomUnitOpen] = useState(false);
@@ -656,7 +656,7 @@ export function HabitFormBody({
           setQuitMilestonesEnabled(true);
           setQuitMilestones(DEFAULT_QUIT_MILESTONE_IDS);
         } else if (nextType === 'mood') {
-          setTarget('5');
+          setTarget('100');
           setUnit('');
           setSection('other');
           setGoalPeriod('day');
@@ -919,7 +919,7 @@ export function HabitFormBody({
       finalTarget = 0;
       finalUnit = t('unitOptionTimes');
     } else if (type === 'mood') {
-      finalTarget = 5;
+      finalTarget = 100;
       finalUnit = '';
     } else if (type === 'weight') {
       finalTarget = 0;
@@ -985,6 +985,7 @@ export function HabitFormBody({
               ? parsedWeightGoal.value
               : null
             : undefined,
+        moodFactors: type === 'mood' ? editingHabit?.moodFactors : undefined,
       },
       editingHabit?.id,
     );
@@ -1292,7 +1293,7 @@ export function HabitFormBody({
         e.preventDefault();
         void executeSave();
       }}
-      className="space-y-5 pb-6"
+      className="space-y-5 pb-8"
     >
       {/* 1. Tên (tối đa 30 ký tự) */}
       <div className="space-y-2">
@@ -1941,10 +1942,10 @@ export function HabitFormBody({
         </>
       ) : null}
 
-      {/* 4b. Quit Configuration (kept 100% unchanged) */}
+      {/* 4b. Quit Configuration */}
       {type === 'quit' ? (
         <>
-          <div className="space-y-4 pt-3 border-t border-[var(--border-subtle)]">
+          <div className="space-y-4">
             <div className="space-y-2.5">
               <HelpLabel label={t('quitStartDateLabel')} helpText={t('helpQuitStartDate')} />
 
@@ -2008,7 +2009,7 @@ export function HabitFormBody({
               </div>
 
               {quitMilestonesEnabled ? (
-                <ChipScroller fadeSizePx={14} className="gap-1.5 pt-0.5">
+                <ChipScroller fadeSizePx={32} className="pt-0.5" innerClassName="gap-1.5 pr-3">
                   {QUIT_MILESTONES.map((ms, idx) => {
                     const active = quitMilestones.includes(ms.id);
                     return (
@@ -2039,50 +2040,11 @@ export function HabitFormBody({
                 </ChipScroller>
               ) : null}
             </div>
+
+            {listRow}
           </div>
 
-          {renderRemindersSection(true)}
-
-          {/* Cài đặt bổ sung (giữ nguyên cho Từ bỏ) */}
-          <section className="pt-2 border-t border-[var(--border-subtle)] space-y-3.5">
-            <button
-              type="button"
-              onClick={() => setAdditionalOpen((v) => !v)}
-              className="w-full min-h-[44px] flex items-center justify-between py-1 cursor-pointer"
-            >
-              <span className="text-[14px] font-semibold text-[var(--text-primary)]">
-                {t('additionalSettingsTitle')}
-              </span>
-              <ChevronDown
-                className={cn(
-                  'w-4 h-4 text-[var(--text-secondary)] transition-transform',
-                  !additionalOpen && '-rotate-90',
-                )}
-                strokeWidth={1.75}
-              />
-            </button>
-
-            {additionalOpen ? (
-              <div className="space-y-4">
-                {listRow}
-
-                {/* Nhóm hiển thị */}
-                <div className="space-y-2 pt-1">
-                  <div className="text-xs font-medium text-[var(--text-secondary)]">
-                    {t('groupLabel')}
-                  </div>
-                  <SegmentedControl
-                    value={section}
-                    onValueChange={setSection}
-                    options={[
-                      { value: 'daily', label: t('dailySection') },
-                      { value: 'other', label: t('otherSection') },
-                    ]}
-                  />
-                </div>
-              </div>
-            ) : null}
-          </section>
+          {renderRemindersSection(false)}
         </>
       ) : null}
 
@@ -2803,6 +2765,7 @@ export function HabitFormBody({
  */
 export function HabitFormModal({
   open,
+  closeIcon = 'close',
   editingHabit,
   initialValues,
   existingHabits = [],
@@ -2824,6 +2787,7 @@ export function HabitFormModal({
     <AppSheet
       open={open}
       onClose={onClose}
+      closeIcon={closeIcon}
       size="form"
       title={editingHabit ? t('habitEditTitle') : t('habitCreateTitle')}
       maxWidthClass="max-w-2xl"

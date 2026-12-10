@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useId, useMemo } from 'react';
 import {
   Ban,
   Check,
@@ -21,7 +21,6 @@ import {
 } from '@/components/app';
 import { Card } from '@/components/ui';
 import {
-  formatDayMonth,
   formatHoursCompact,
   getHabitPeriodTotal,
   getHabitStartDateKey,
@@ -41,10 +40,16 @@ import {
 } from '@/lib/date';
 import { isHabitCompletedInPeriod } from '@/lib/grouping';
 import { displayHabitUnit, useI18n } from '@/lib/i18n';
-import { formatWeightKgValue, getLatestWeightEntry } from '@/lib/measureRecords';
-import { getMoodIcon, getMoodLabel } from '@/lib/mood';
+import { getLatestMoodEntry, getLatestWeightEntry } from '@/lib/measureRecords';
+import { formatMoodScoreDisplay } from '@/lib/mood';
+import { computeMoodMiniSparkline } from '@/lib/moodStats';
 import { getProgressRingState } from '@/lib/progressRing';
 import { cn } from '@/lib/utils';
+import {
+  computeWeightMiniSparkline,
+  formatRelativeDaysLabel,
+  formatWeightDisplay,
+} from '@/lib/weightStats';
 import type { Habit, HabitEntry, ViewMode } from '@/types/habit';
 
 interface HabitCardProps {
@@ -55,7 +60,7 @@ interface HabitCardProps {
   todayKey: string;
   dayRolloverHour?: number;
   isFuture: boolean;
-  quitLines: { line1: string; line2?: string } | null;
+  quitLines: { line1: string; line2?: string; ariaLabel?: string } | null;
   totalsByDate: Map<string, number>;
   quitResetDates: Set<string>;
   measureByDate: Map<string, number>;
@@ -96,6 +101,7 @@ export function HabitCard({
   onQuickAction,
 }: HabitCardProps) {
   const { lang, t } = useI18n();
+  const sparklineGradId = useId().replace(/:/g, '');
   const goalType = habit.goalType || 'positive';
   const targetBased = isTargetHabit(habit);
   const periodValue = getHabitPeriodTotal(habit, totalsByDate, selectedDateKey);
@@ -113,19 +119,68 @@ export function HabitCard({
   const ringState = targetBased
     ? getProgressRingState(habit, periodValue, { isValidDate: isValidCardDate, lang })
     : null;
-  const measureSelectedValue = measureByDate.get(selectedDateKey);
+  const effectiveMeasureRefDateKey = isFuture ? todayKey : selectedDateKey;
   const latestWeightEntry = useMemo(
     () =>
       habit.type === 'weight'
-        ? getLatestWeightEntry(habitEntries, habit.id, selectedDateKey)
+        ? getLatestWeightEntry(habitEntries, habit.id, effectiveMeasureRefDateKey)
         : null,
-    [habit.type, habit.id, habitEntries, selectedDateKey],
+    [habit.type, habit.id, habitEntries, effectiveMeasureRefDateKey],
   );
   const latestWeight = latestWeightEntry
     ? { dateKey: latestWeightEntry.dateKey, value: latestWeightEntry.value }
     : habit.type === 'weight'
-      ? getLatestMeasureOnOrBefore(measureByDate, selectedDateKey)
+      ? getLatestMeasureOnOrBefore(measureByDate, effectiveMeasureRefDateKey)
       : null;
+  const latestMoodEntry = useMemo(
+    () =>
+      habit.type === 'mood'
+        ? getLatestMoodEntry(habitEntries, habit.id, effectiveMeasureRefDateKey)
+        : null,
+    [habit.type, habit.id, habitEntries, effectiveMeasureRefDateKey],
+  );
+  const latestMood = latestMoodEntry
+    ? { dateKey: latestMoodEntry.dateKey, value: latestMoodEntry.value }
+    : habit.type === 'mood'
+      ? getLatestMeasureOnOrBefore(measureByDate, effectiveMeasureRefDateKey)
+      : null;
+  const weightSparkline = useMemo(
+    () =>
+      habit.type === 'weight' && viewMode !== 'compact'
+        ? computeWeightMiniSparkline(
+            habitEntries,
+            habit.id,
+            effectiveMeasureRefDateKey,
+            30,
+            dayRolloverHour,
+          )
+        : null,
+    [habit.type, viewMode, habitEntries, habit.id, effectiveMeasureRefDateKey, dayRolloverHour],
+  );
+  const moodSparkline = useMemo(
+    () =>
+      habit.type === 'mood' && viewMode !== 'compact'
+        ? computeMoodMiniSparkline(
+            habitEntries,
+            habit.id,
+            effectiveMeasureRefDateKey,
+            30,
+            dayRolloverHour,
+          )
+        : null,
+    [habit.type, viewMode, habitEntries, habit.id, effectiveMeasureRefDateKey, dayRolloverHour],
+  );
+
+  const measureStreakTooltipKey =
+    habit.goalPeriod === 'week'
+      ? 'measureStreakWeekTooltip'
+      : habit.goalPeriod === 'month'
+        ? 'measureStreakMonthTooltip'
+        : habit.goalPeriod === 'year'
+          ? 'measureStreakYearTooltip'
+          : habit.goalPeriod === 'custom'
+            ? 'measureStreakCustomTooltip'
+            : 'measureStreakDayTooltip';
 
   const isCompleted =
     habit.type === 'mood' || habit.type === 'weight'
@@ -229,19 +284,37 @@ export function HabitCard({
             <ChipBadge
               variant="default"
               size="sm"
-              title={t('moodBadgeTitle')}
-              className="bg-[var(--bg-inset)] px-2.5 text-[var(--text-secondary)]"
+              title={t(measureStreakTooltipKey, { n: streak })}
+              className="bg-[var(--bg-inset)] px-2.5 text-[12px] tabular-nums"
             >
-              <Smile className="w-3.5 h-3.5" strokeWidth={1.75} />
+              <Smile
+                className={cn(
+                  'w-3.5 h-3.5',
+                  streak > 0 ? 'text-[var(--text-primary)]' : 'text-[var(--text-muted)]',
+                )}
+                strokeWidth={1.75}
+              />
+              <span className={streak > 0 ? 'text-[var(--text-primary)]' : 'text-[var(--text-muted)]'}>
+                {streak}
+              </span>
             </ChipBadge>
           ) : habit.type === 'weight' ? (
             <ChipBadge
               variant="default"
               size="sm"
-              title={t('weightBadgeTitle')}
-              className="bg-[var(--bg-inset)] px-2.5 text-[var(--text-secondary)]"
+              title={t(measureStreakTooltipKey, { n: streak })}
+              className="bg-[var(--bg-inset)] px-2.5 text-[12px] tabular-nums"
             >
-              <Scale className="w-3.5 h-3.5" strokeWidth={1.75} />
+              <Scale
+                className={cn(
+                  'w-3.5 h-3.5',
+                  streak > 0 ? 'text-[var(--text-primary)]' : 'text-[var(--text-muted)]',
+                )}
+                strokeWidth={1.75}
+              />
+              <span className={streak > 0 ? 'text-[var(--text-primary)]' : 'text-[var(--text-muted)]'}>
+                {streak}
+              </span>
             </ChipBadge>
           ) : (
             <ChipBadge
@@ -269,38 +342,54 @@ export function HabitCard({
 
         <div className="flex items-center gap-2.5 shrink-0">
           {habit.type === 'quit' && quitLines ? (
-            <div className="text-right text-[12px] font-medium leading-[1.25] tabular-nums">
+            <div
+              className="text-right text-[12px] font-medium leading-[1.25] tabular-nums"
+              aria-label={quitLines.ariaLabel}
+            >
               <div className="text-[var(--text-primary)]">{quitLines.line1}</div>
-              {quitLines.line2 ? (
-                <div className="text-[var(--text-secondary)]">{quitLines.line2}</div>
-              ) : null}
+              <div
+                aria-hidden={!quitLines.line2 ? 'true' : undefined}
+                className="text-[var(--text-secondary)] min-h-[1.25em]"
+              >
+                {quitLines.line2 || '\u00A0'}
+              </div>
             </div>
           ) : habit.type === 'mood' ? (
-            <span
-              className={cn(
-                'text-[13px] font-medium',
-                measureSelectedValue !== undefined
-                  ? 'text-[var(--text-primary)]'
-                  : 'text-[var(--text-muted)]',
-              )}
-            >
-              {getMoodLabel(measureSelectedValue, lang)}
-            </span>
-          ) : habit.type === 'weight' ? (
-            latestWeight ? (
-              <div className="text-right text-[12px] font-medium leading-[1.25] tabular-nums">
-                <div className="text-[var(--text-primary)]">
-                  {formatWeightKgValue(latestWeight.value)} {habit.unit || 'kg'}
+            latestMood ? (
+              <div className="text-right leading-[1.25] tabular-nums">
+                <div className="text-[13px] font-semibold text-[var(--text-primary)]">
+                  {formatMoodScoreDisplay(latestMood.value, lang)}
                 </div>
-                {latestWeight.dateKey < selectedDateKey ? (
-                  <div className="text-[var(--text-muted)]">
-                    {formatDayMonth(latestWeight.dateKey)}
-                  </div>
-                ) : null}
+                <div className="text-[11px] font-medium text-[var(--text-muted)]">
+                  {formatRelativeDaysLabel(
+                    latestMood.dateKey,
+                    effectiveMeasureRefDateKey,
+                    lang,
+                  )}
+                </div>
               </div>
             ) : (
-              <span className="text-[13px] font-medium text-[var(--text-muted)] tabular-nums">
-                — kg
+              <span className="text-[12px] font-medium text-[var(--text-muted)]">
+                {t('weightCardNoData')}
+              </span>
+            )
+          ) : habit.type === 'weight' ? (
+            latestWeight ? (
+              <div className="text-right leading-[1.25] tabular-nums">
+                <div className="text-[13px] font-semibold text-[var(--text-primary)]">
+                  {formatWeightDisplay(latestWeight.value, lang, habit.unit || 'kg')}
+                </div>
+                <div className="text-[11px] font-medium text-[var(--text-muted)]">
+                  {formatRelativeDaysLabel(
+                    latestWeight.dateKey,
+                    effectiveMeasureRefDateKey,
+                    lang,
+                  )}
+                </div>
+              </div>
+            ) : (
+              <span className="text-[12px] font-medium text-[var(--text-muted)]">
+                {t('weightCardNoData')}
               </span>
             )
           ) : (
@@ -384,7 +473,6 @@ export function HabitCard({
               Boolean(ringState && ringState.overAmount <= 0 && ringState.remainingRatio <= 0);
             const cardRingLayers =
               showCheckStyle && ringState ? ringState.layers.slice(0, 1) : ringState?.layers;
-            const MoodIcon = getMoodIcon(measureSelectedValue);
 
             return (
               <button
@@ -449,9 +537,7 @@ export function HabitCard({
 
                 {habit.type === 'quit' ? (
                   <RotateCw className="w-4 h-4 relative z-10" strokeWidth={1.75} />
-                ) : habit.type === 'mood' ? (
-                  <MoodIcon className="w-5 h-5 relative z-10" strokeWidth={1.75} />
-                ) : habit.type === 'weight' ? (
+                ) : habit.type === 'mood' || habit.type === 'weight' ? (
                   isCompleted ? (
                     <Check className="w-5 h-5 stroke-[2.5] relative z-10" />
                   ) : (
@@ -486,8 +572,110 @@ export function HabitCard({
         </div>
       </div>
 
+      {/* Weight & Mood Cards: 30-day Mini Sparkline replaces 7-bar / month / year grids */}
+      {viewMode !== 'compact' &&
+      (habit.type === 'weight' || habit.type === 'mood') &&
+      (weightSparkline || moodSparkline) ? (
+        <div className="mt-3 rounded-xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)]/50 px-3 py-1.5">
+          {(() => {
+            const sparkData = habit.type === 'mood' ? moodSparkline! : weightSparkline!;
+            const pts = sparkData.nonNullPoints;
+            const totalDays = Math.max(2, sparkData.points.length);
+            const padX = 6;
+            const padY = 6;
+            const width = 300;
+            const height = 40;
+            const innerW = width - padX * 2;
+            const innerH = height - padY * 2;
+            const minBound = habit.type === 'mood' ? 0 : sparkData.min;
+            const maxBound = habit.type === 'mood' ? 100 : sparkData.max;
+            const span = maxBound - minBound;
+
+            const coords = pts.map((p) => {
+              const x = padX + (p.dayIndex / (totalDays - 1)) * innerW;
+              const y =
+                span < 1e-6
+                  ? height / 2
+                  : padY + (1 - (p.value - minBound) / span) * innerH;
+              return { x, y };
+            });
+
+            let linePath = '';
+            let areaPath = '';
+            if (coords.length >= 2) {
+              const parts: string[] = [`M ${coords[0].x.toFixed(2)} ${coords[0].y.toFixed(2)}`];
+              for (let i = 0; i < coords.length - 1; i += 1) {
+                const p0 = coords[i];
+                const p1 = coords[i + 1];
+                const cx = ((p0.x + p1.x) / 2).toFixed(2);
+                parts.push(
+                  `C ${cx} ${p0.y.toFixed(2)}, ${cx} ${p1.y.toFixed(2)}, ${p1.x.toFixed(2)} ${p1.y.toFixed(2)}`,
+                );
+              }
+              linePath = parts.join(' ');
+              const first = coords[0];
+              const last = coords[coords.length - 1];
+              areaPath = `${linePath} L ${last.x.toFixed(2)} ${height} L ${first.x.toFixed(2)} ${height} Z`;
+            }
+
+            return (
+              <svg
+                viewBox={`0 0 ${width} ${height}`}
+                preserveAspectRatio="none"
+                aria-hidden="true"
+                className="w-full h-10 block overflow-visible"
+              >
+                {coords.length >= 2 ? (
+                  <>
+                    <defs>
+                      <linearGradient id={sparklineGradId} x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="var(--chart-line)" stopOpacity={0.16} />
+                        <stop offset="100%" stopColor="var(--chart-line)" stopOpacity={0} />
+                      </linearGradient>
+                    </defs>
+                    <path d={areaPath} fill={`url(#${sparklineGradId})`} stroke="none" />
+                    <path
+                      d={linePath}
+                      fill="none"
+                      stroke="var(--chart-line)"
+                      strokeWidth={2}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  </>
+                ) : coords.length === 1 ? (
+                  <line
+                    x1={coords[0].x}
+                    y1={coords[0].y}
+                    x2={coords[0].x + 0.001}
+                    y2={coords[0].y}
+                    stroke="var(--chart-line)"
+                    strokeWidth={7}
+                    strokeLinecap="round"
+                    vectorEffect="non-scaling-stroke"
+                  />
+                ) : (
+                  <line
+                    x1={padX}
+                    y1={height / 2}
+                    x2={width - padX}
+                    y2={height / 2}
+                    stroke="var(--border-strong)"
+                    strokeOpacity={0.45}
+                    strokeWidth={1.25}
+                    strokeDasharray="3 4"
+                    vectorEffect="non-scaling-stroke"
+                  />
+                )}
+              </svg>
+            );
+          })()}
+        </div>
+      ) : null}
+
       {/* Mode 2: Weekly 7-bar Strip */}
-      {viewMode === 'weekly' ? (
+      {viewMode === 'weekly' && habit.type !== 'weight' && habit.type !== 'mood' ? (
         <SlidingPillTrack
           activeKey={weekDays.some((d) => d.dateKey === selectedDateKey) ? selectedDateKey : null}
           resetKey={weekDays[0]?.dateKey}
@@ -530,7 +718,7 @@ export function HabitCard({
       ) : null}
 
       {/* Mode 3: Monthly Full-Month 7-Column Bar Calendar */}
-      {viewMode === 'monthly' ? (
+      {viewMode === 'monthly' && habit.type !== 'weight' && habit.type !== 'mood' ? (
         <SlidingPillTrack
           activeKey={
             monthGrid.some((c) => c.inMonth && c.dateKey === selectedDateKey)
@@ -575,7 +763,7 @@ export function HabitCard({
       ) : null}
 
       {/* Mode 4: Yearly Full-Year Heatmap Strip */}
-      {viewMode === 'yearly' ? (
+      {viewMode === 'yearly' && habit.type !== 'weight' && habit.type !== 'mood' ? (
         <div className="mt-2.5 -mx-1.5 sm:-mx-1 rounded-xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)]/50 p-1.5">
           <YearlyHeatmapGrid
             columns={yearCols}

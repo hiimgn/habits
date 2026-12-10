@@ -422,3 +422,121 @@ test('9. localized number formatting and relative day labels follow vi/en & real
   assert.equal(formatRelativeDaysLabel('2026-12-06', '2026-12-10', 'vi'), '4 ngày trước');
   assert.equal(formatRelativeDaysLabel('2026-12-06', '2026-12-10', 'en'), '4 days ago');
 });
+
+test('10. target equal to initial weight (maintain) & completely empty records', () => {
+  // Completely empty records across month and all
+  const emptyAll = computeWeightStats({
+    entries: [],
+    habitId: 'h-weight',
+    period: 'all',
+    anchorDateKey: '2026-12-10',
+    todayKey: '2026-12-10',
+    targetKg: 60,
+    lang: 'vi',
+  });
+  assert.equal(emptyAll.hasAnyRecords, false);
+  assert.equal(emptyAll.hasPeriodData, false);
+  assert.equal(emptyAll.current, null);
+  assert.equal(emptyAll.formattedAvg, '—');
+  assert.equal(emptyAll.deltaText, '—');
+  assert.equal(emptyAll.goalProgress?.initialKg, null);
+  assert.equal(emptyAll.goalProgress?.progressPct, 0);
+
+  // Target == initial with only 1 record -> 0% progress, maintain direction
+  const oneAtTarget = computeWeightStats({
+    entries: [makeWeight('w1', '2026-12-01', 8, 0, 60.0)],
+    habitId: 'h-weight',
+    period: 'month',
+    anchorDateKey: '2026-12-10',
+    todayKey: '2026-12-10',
+    targetKg: 60.0,
+  });
+  assert.equal(oneAtTarget.goalProgress?.direction, 'maintain');
+  assert.equal(oneAtTarget.goalProgress?.progressPct, 0);
+  assert.equal(oneAtTarget.goalProgress?.isReached, false);
+
+  // Target == initial with >= 2 records and still at target -> 100% + isReached true
+  const twoAtTarget = computeWeightStats({
+    entries: [makeWeight('w1', '2026-12-01', 8, 0, 60.0), makeWeight('w2', '2026-12-09', 8, 0, 60.0)],
+    habitId: 'h-weight',
+    period: 'month',
+    anchorDateKey: '2026-12-10',
+    todayKey: '2026-12-10',
+    targetKg: 60.0,
+  });
+  assert.equal(twoAtTarget.goalProgress?.direction, 'maintain');
+  assert.equal(twoAtTarget.goalProgress?.progressPct, 100);
+  assert.equal(twoAtTarget.goalProgress?.isReached, true);
+  assert.equal(twoAtTarget.goalProgress?.remainingKg, 0);
+
+  // Target == initial with >= 2 records and drifted away -> 0% + isReached false
+  const driftedMaintain = computeWeightStats({
+    entries: [makeWeight('w1', '2026-12-01', 8, 0, 60.0), makeWeight('w2', '2026-12-09', 8, 0, 61.5)],
+    habitId: 'h-weight',
+    period: 'month',
+    anchorDateKey: '2026-12-10',
+    todayKey: '2026-12-10',
+    targetKg: 60.0,
+  });
+  assert.equal(driftedMaintain.goalProgress?.direction, 'maintain');
+  assert.equal(driftedMaintain.goalProgress?.progressPct, 0);
+  assert.equal(driftedMaintain.goalProgress?.isReached, false);
+  assert.equal(driftedMaintain.goalProgress?.remainingKg, 1.5);
+});
+
+test('11. Mon-Sun week boundaries & localized period window labels', () => {
+  // 2026-12-06 is Sunday, 2026-12-07 is Monday, 2026-12-13 is Sunday
+  const sunPrev = makeWeight('sun-prev', '2026-12-06', 21, 0, 65.2);
+  const monCurr = makeWeight('mon-curr', '2026-12-07', 8, 0, 64.8);
+  const sunCurr = makeWeight('sun-curr', '2026-12-13', 20, 0, 64.5);
+
+  const weekStats = computeWeightStats({
+    entries: [sunPrev, monCurr, sunCurr],
+    habitId: 'h-weight',
+    period: 'week',
+    anchorDateKey: '2026-12-10',
+    todayKey: '2026-12-13',
+    targetKg: null,
+    lang: 'vi',
+  });
+
+  assert.equal(weekStats.window.startKey, '2026-12-07');
+  assert.equal(weekStats.window.endKey, '2026-12-13');
+  assert.equal(weekStats.periodRecordsCount, 2); // excludes Dec 6 Sunday!
+  assert.equal(weekStats.delta, -0.7); // 64.5 - 65.2
+  assert.equal(weekStats.window.label, '7 – 13/12');
+
+  const monthStats = computeWeightStats({
+    entries: [sunPrev],
+    habitId: 'h-weight',
+    period: 'month',
+    anchorDateKey: '2026-12-10',
+    todayKey: '2026-12-10',
+    targetKg: null,
+    lang: 'vi',
+  });
+  assert.equal(monthStats.window.label, 'Tháng 12 2026');
+
+  const dayStats = computeWeightStats({
+    entries: [sunPrev],
+    habitId: 'h-weight',
+    period: 'day',
+    anchorDateKey: '2026-12-10',
+    todayKey: '2026-12-10',
+    targetKg: null,
+    lang: 'vi',
+  });
+  assert.equal(dayStats.window.label, '10/12/2026');
+
+  const allStats = computeWeightStats({
+    entries: [sunPrev],
+    habitId: 'h-weight',
+    period: 'all',
+    anchorDateKey: '2026-12-10',
+    todayKey: '2026-12-10',
+    targetKg: null,
+    lang: 'vi',
+  });
+  assert.equal(allStats.window.label, 'Toàn bộ thời gian');
+});
+

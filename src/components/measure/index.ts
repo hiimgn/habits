@@ -6,5 +6,6 @@ export {
   MeasurePeriodNavigator,
   MeasurePeriodSelector,
 } from '@/components/measure/MeasurePeriodControls';
+export { MoodTrackTab } from '@/components/measure/MoodTrackTab';
 export { WeightNumberInput } from '@/components/measure/WeightNumberInput';
 export { WeightTrackTab } from '@/components/measure/WeightTrackTab';

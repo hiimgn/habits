@@ -842,12 +842,12 @@ export function TimerDrawer({
             </div>
           )}
 
-      {/* Modal: "Mục hoạt động mới" (triggered when pressing ■ Stop on paused stopwatch) */}
+      {/* Modal: "Ghi nhận mới" (triggered when pressing ■ Stop on paused stopwatch) */}
       <AppSheet
         open={saveModalOpen}
         onClose={() => setSaveModalOpen(false)}
         size="compact"
-        title={t('timerNewActivityTitle')}
+        title={t('timerNewEntryTitle')}
         subtitle={saveHabit ? saveHabit.name : undefined}
         maxWidthClass="max-w-md"
         dirty={entryNote.trim().length > 0 || entryDateKey !== todayKey}

@@ -1,6 +1,9 @@
 import Dexie, { type Table } from 'dexie';
 import { addDays, getEffectiveDateKey, getMondayWeekDays } from '@/lib/date';
-import { collectUpgradedMeasureEntriesV1ToV2 } from '@/lib/measureRecords';
+import {
+  collectUpgradedMeasureEntriesV1ToV2,
+  collectUpgradedMeasureEntriesV2ToV3,
+} from '@/lib/measureRecords';
 import type { ActiveTimerState, AppSettings, Habit, HabitEntry } from '@/types/habit';
 
 export interface MetaRecord {
@@ -30,6 +33,24 @@ class HabitsDatabase extends Dexie {
         const entriesTable = tx.table<HabitEntry, string>('entries');
         const allEntries = await entriesTable.toArray();
         const upgrades = collectUpgradedMeasureEntriesV1ToV2(allEntries);
+        if (upgrades.length > 0) {
+          await entriesTable.bulkPut(upgrades);
+        }
+      });
+    this.version(3)
+      .stores({
+        habits: 'id, section, sortOrder, updatedAt, deletedAt',
+        entries: 'id, habitId, dateKey, kind, updatedAt, deletedAt',
+        meta: 'key',
+      })
+      .upgrade(async (tx) => {
+        const habitsTable = tx.table<Habit, string>('habits');
+        const entriesTable = tx.table<HabitEntry, string>('entries');
+        const [allHabits, allEntries] = await Promise.all([
+          habitsTable.toArray(),
+          entriesTable.toArray(),
+        ]);
+        const upgrades = collectUpgradedMeasureEntriesV2ToV3(allEntries, allHabits);
         if (upgrades.length > 0) {
           await entriesTable.bulkPut(upgrades);
         }

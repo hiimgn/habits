@@ -6,13 +6,17 @@ import { useI18n } from '@/lib/i18n';
 import {
   formatWeightKgValue,
   formatWeightRecordDateParts,
+  normalizeLegacyMeasureRecord,
   sortMeasureEntriesNewestFirst,
 } from '@/lib/measureRecords';
+import { formatMoodScoreDisplay, resolveMoodFactorLabels } from '@/lib/mood';
 import { cn } from '@/lib/utils';
-import type { HabitEntry } from '@/types/habit';
+import type { Habit, HabitEntry } from '@/types/habit';
 
 interface MeasureHistoryTabProps {
   entries: readonly HabitEntry[];
+  mode?: 'weight' | 'mood';
+  habit?: Habit | null;
   unit?: string;
   isReadOnly?: boolean;
   onSelectEntry: (entry: HabitEntry) => void;
@@ -21,24 +25,29 @@ interface MeasureHistoryTabProps {
 }
 
 /**
- * Shared History tab view for measurement habits (Weight, extensible to Mood).
+ * Shared History tab view for measurement habits (Weight & Mood).
  * Lists records newest-first with CSV Export and Delete All controls at the top.
  */
 export function MeasureHistoryTab({
   entries,
+  mode = 'weight',
+  habit,
   unit = 'kg',
   isReadOnly = false,
   onSelectEntry,
   onExportCsv,
   onDeleteAll,
 }: MeasureHistoryTabProps) {
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
   const [confirmDeleteAllOpen, setConfirmDeleteAllOpen] = useState(false);
+  const isMood = mode === 'mood';
 
-  const sortedEntries = useMemo(
-    () => sortMeasureEntriesNewestFirst(entries),
-    [entries],
-  );
+  const sortedEntries = useMemo(() => {
+    const normalized = isMood
+      ? entries.map((e) => normalizeLegacyMeasureRecord(e, 'mood'))
+      : entries;
+    return sortMeasureEntriesNewestFirst(normalized);
+  }, [entries, isMood]);
 
   const count = sortedEntries.length;
 
@@ -75,6 +84,9 @@ export function MeasureHistoryTab({
           {sortedEntries.map((entry) => {
             const { dateTimeDMY } = formatWeightRecordDateParts(entry);
             const cleanNote = (entry.note ?? '').trim();
+            const factorText = isMood
+              ? resolveMoodFactorLabels(entry.factorIds, habit, lang).join(', ')
+              : '';
 
             return (
               <button
@@ -91,10 +103,17 @@ export function MeasureHistoryTab({
               >
                 <div className="min-w-0 flex-1">
                   <div className="text-[15px] font-bold tabular-nums text-[var(--text-primary)]">
-                    {formatWeightKgValue(entry.value)} {unit}
+                    {isMood
+                      ? formatMoodScoreDisplay(entry.value, lang)
+                      : `${formatWeightKgValue(entry.value)} ${unit}`}
                   </div>
+                  {factorText ? (
+                    <div className="text-xs font-medium text-[var(--text-secondary)] truncate mt-0.5">
+                      {factorText}
+                    </div>
+                  ) : null}
                   {cleanNote ? (
-                    <div className="text-xs text-[var(--text-secondary)] truncate mt-0.5">
+                    <div className="text-xs text-[var(--text-muted)] truncate mt-0.5">
                       {cleanNote}
                     </div>
                   ) : null}
@@ -120,7 +139,11 @@ export function MeasureHistoryTab({
       <ConfirmActionDialog
         open={confirmDeleteAllOpen}
         title={t('weightDeleteAllTitle')}
-        description={t('weightDeleteAllConfirmDesc', { count })}
+        description={
+          isMood
+            ? t('moodDeleteAllConfirmDesc', { count })
+            : t('weightDeleteAllConfirmDesc', { count })
+        }
         confirmLabel={t('weightDeleteAllConfirmBtn', { count })}
         cancelLabel={t('cancel')}
         onCancel={() => setConfirmDeleteAllOpen(false)}

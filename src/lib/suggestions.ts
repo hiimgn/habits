@@ -181,7 +181,7 @@ export const SUGGESTION_SECTIONS: SuggestionSection[] = [
     iconName: 'smile',
     rows: [
       {
-        items: [makeSuggestion('Tâm trạng', 'Mood', 'mood', 'other', 5, '', '')],
+        items: [makeSuggestion('Tâm trạng', 'Mood', 'mood', 'other', 100, '', '')],
         placeholders: 3,
       },
     ],

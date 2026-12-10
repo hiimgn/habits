@@ -13,7 +13,6 @@ import { HabitDetailSheet } from '@/components/HabitDetailSheet';
 import { HabitFormModal } from '@/components/HabitFormModal';
 import { HabitsView } from '@/components/HabitsView';
 import { JournalView } from '@/components/JournalView';
-import { MoodPickerModal } from '@/components/MeasureModals';
 import { MeasureEntrySheet, type MeasureEntrySavePayload } from '@/components/measure';
 import { MonthlyView } from '@/components/MonthlyView';
 import { QuitResetModal } from '@/components/QuitResetModal';
@@ -35,9 +34,11 @@ import {
   getLatestMeasureOnOrBefore,
   getQuitElapsedMs,
   hasFractionalMinutes,
+  isHabitQuitPaused,
   isHoursUnit,
   normalizeHabitGoalType,
   normalizeHabitRecord,
+  resolveEntryTimestampIso,
   type SkipMode,
 } from '@/lib/date';
 import {
@@ -60,17 +61,21 @@ import {
   useHasOpenSheet,
 } from '@/lib/backStack';
 import { getDefaultTaskDueDateKey } from '@/lib/grouping';
+import { resolveQuitHabitSaveFields } from '@/lib/habitForm';
 import { I18nContext, displayUnit, translate, type TKey } from '@/lib/i18n';
 import {
+  buildMoodCsv,
   buildWeightCsv,
-  composeLocalTimestamp,
+  createMoodEntry,
   createWeightEntry,
   deleteAllMeasureEntriesForHabit,
   deleteWeightEntry,
   getLatestWeightEntry,
-  normalizeLegacyMeasureRecord,
+  normalizeMeasureEntriesWithHabits,
+  updateMoodEntry,
   updateWeightEntry,
 } from '@/lib/measureRecords';
+import { addCustomMoodFactor, type AddMoodFactorResult } from '@/lib/mood';
 import {
   exportBackupPayload,
   getEffectiveServerBaseUrl,
@@ -128,7 +133,11 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [timerQuickHabitId, setTimerQuickHabitId] = useState<string | null>(null);
   const [quitResetHabitId, setQuitResetHabitId] = useState<string | null>(null);
-  const [moodHabitId, setMoodHabitId] = useState<string | null>(null);
+  const [moodEntryModal, setMoodEntryModal] = useState<{
+    habitId: string;
+    layer: 1 | 2;
+    editingEntry: HabitEntry | null;
+  } | null>(null);
   const [weightEntryModal, setWeightEntryModal] = useState<{
     habitId: string;
     layer: 1 | 2;
@@ -136,9 +145,6 @@ export function App() {
   } | null>(null);
   const [journalQuickHabitId, setJournalQuickHabitId] = useState<string | null>(null);
   const [journalQuickNote, setJournalQuickNote] = useState('');
-  const [measureModalDateKey, setMeasureModalDateKey] = useState(() =>
-    getEffectiveDateKey(new Date(), DEFAULT_SETTINGS.dayRolloverHour),
-  );
   const [timerDrawerOpen, setTimerDrawerOpen] = useState(false);
   const [activeTimer, setActiveTimer] = useState<ActiveTimerState | null>(() => loadActiveTimer());
   const hasOpenSheet = useHasOpenSheet();
@@ -173,8 +179,9 @@ export function App() {
       loadSettings(),
       getLastSyncedAt(),
     ]);
-    setHabits(allHabits.map(normalizeHabitRecord));
-    setEntries(allEntries.map(normalizeLegacyMeasureRecord));
+    const normalizedHabits = allHabits.map(normalizeHabitRecord);
+    setHabits(normalizedHabits);
+    setEntries(normalizeMeasureEntriesWithHabits(allEntries, normalizedHabits));
     setSettings(loadedSettings);
     setSyncStatus((prev) => ({ ...prev, lastSyncedAt }));
   }, []);
@@ -232,8 +239,9 @@ export function App() {
         ]);
         if (cancelled) return;
         loadedSettings = nextSettings;
-        setHabits(allHabits.map(normalizeHabitRecord));
-        setEntries(allEntries.map(normalizeLegacyMeasureRecord));
+        const normalizedHabits = allHabits.map(normalizeHabitRecord);
+        setHabits(normalizedHabits);
+        setEntries(normalizeMeasureEntriesWithHabits(allEntries, normalizedHabits));
         setSettings(nextSettings);
         const effToday = getEffectiveDateKey(new Date(), nextSettings.dayRolloverHour);
         setSelectedDateKey(effToday);
@@ -275,12 +283,76 @@ export function App() {
     };
   }, [reloadFromDb]);
 
-  // 1-second live tick for quit counters & active timers.
+  // Live tick: 1s when an active timer is running or any active Quit counter is < 1 day;
+  // aligned 1m tick when all active Quit counters are >= 1 day (no jump across boundaries).
   useEffect(() => {
-    const hasQuit = getActiveHabits(habits, 'habits').some((h) => h.type === 'quit');
-    if (!hasQuit && !activeTimer?.startedAtMs) return;
-    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
-    return () => window.clearInterval(id);
+    const activeQuitHabits = getActiveHabits(habits, 'habits').filter((h) => h.type === 'quit');
+    const hasRunningTimer = Boolean(activeTimer?.startedAtMs);
+    if (activeQuitHabits.length === 0 && !hasRunningTimer) return;
+
+    const ONE_DAY_MS = 86_400_000;
+    const ONE_MINUTE_MS = 60_000;
+    const ONE_SECOND_MS = 1000;
+    let timerId: number | null = null;
+    let cancelled = false;
+
+    const computeNextDelayMs = (currentNowMs: number): number | null => {
+      if (hasRunningTimer) {
+        const rem = ONE_SECOND_MS - (currentNowMs % ONE_SECOND_MS);
+        return rem > 20 ? rem : ONE_SECOND_MS;
+      }
+
+      let minDelay: number | null = null;
+      for (const h of activeQuitHabits) {
+        if (isHabitQuitPaused(h, currentNowMs)) {
+          if (h.quitScheduledResumeAt) {
+            const resumeMs = new Date(h.quitScheduledResumeAt).getTime();
+            if (Number.isFinite(resumeMs) && resumeMs > currentNowMs) {
+              const untilResume = resumeMs - currentNowMs + 25;
+              minDelay = minDelay === null ? untilResume : Math.min(minDelay, untilResume);
+            }
+          }
+          continue;
+        }
+        if (!h.quitStartedAt) continue;
+        const elapsedMs = getQuitElapsedMs(h, currentNowMs);
+        if (elapsedMs < ONE_DAY_MS) {
+          const untilNextSec = ONE_SECOND_MS - (elapsedMs % ONE_SECOND_MS) + 15;
+          minDelay = minDelay === null ? untilNextSec : Math.min(minDelay, untilNextSec);
+        } else {
+          const untilNextMin = ONE_MINUTE_MS - (elapsedMs % ONE_MINUTE_MS) + 25;
+          minDelay = minDelay === null ? untilNextMin : Math.min(minDelay, untilNextMin);
+        }
+      }
+      return minDelay === null ? null : Math.max(100, Math.min(ONE_MINUTE_MS + 100, minDelay));
+    };
+
+    const scheduleNext = () => {
+      if (cancelled) return;
+      const delay = computeNextDelayMs(Date.now());
+      if (delay === null) return;
+      timerId = window.setTimeout(() => {
+        if (cancelled) return;
+        setNowMs(Date.now());
+        scheduleNext();
+      }, delay);
+    };
+
+    scheduleNext();
+
+    const handleVisibility = () => {
+      if (document.visibilityState !== 'visible' || cancelled) return;
+      if (timerId !== null) window.clearTimeout(timerId);
+      setNowMs(Date.now());
+      scheduleNext();
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      cancelled = true;
+      if (timerId !== null) window.clearTimeout(timerId);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
   }, [habits, activeTimer?.startedAtMs]);
 
   // Automatically finalize any scheduled quit resumes once their target timestamp is reached.
@@ -505,32 +577,27 @@ export function App() {
     if (existingId) {
       const existing = habits.find((h) => h.id === existingId);
       if (!existing) return false;
+      const quitFields = resolveQuitHabitSaveFields(values, existing, nowIso);
       const updated: Habit = {
         ...existing,
         ...values,
-        quitStartedAt:
-          values.type === 'quit'
-            ? values.quitStartedAt || existing.quitStartedAt || nowIso
-            : null,
-        quitMilestonesEnabled:
-          values.type === 'quit'
-            ? values.quitMilestonesEnabled ?? existing.quitMilestonesEnabled ?? true
-            : undefined,
-        quitMilestones:
-          values.type === 'quit'
-            ? values.quitMilestones ?? existing.quitMilestones
-            : undefined,
+        ...quitFields,
+        moodFactors:
+          values.type === 'mood'
+            ? values.moodFactors ?? existing.moodFactors
+            : existing.moodFactors,
         updatedAt: nowIso,
       };
       await db.habits.put(updated);
       showToast(t('toastUpdated', { name: values.name }));
     } else {
       const maxOrder = habits.reduce((m, h) => Math.max(m, h.sortOrder), -1);
+      const quitFields = resolveQuitHabitSaveFields(values, null, nowIso);
       const created: Habit = {
         id: createId(),
         name: values.name,
         type: values.type,
-        section: values.section,
+        section: quitFields.section,
         target: values.target,
         unit: values.unit,
         unitPlural: values.unitPlural,
@@ -546,10 +613,9 @@ export function App() {
         timerDefaultMode: values.timerDefaultMode ?? 'stopwatch',
         timerDefaultCountdownSeconds: values.timerDefaultCountdownSeconds ?? 900,
         reminders: values.reminders ?? [],
-        quitStartedAt: values.type === 'quit' ? values.quitStartedAt || nowIso : null,
-        quitMilestonesEnabled:
-          values.type === 'quit' ? values.quitMilestonesEnabled ?? true : undefined,
-        quitMilestones: values.type === 'quit' ? values.quitMilestones : undefined,
+        quitStartedAt: quitFields.quitStartedAt,
+        quitMilestonesEnabled: quitFields.quitMilestonesEnabled,
+        quitMilestones: quitFields.quitMilestones,
         weightGoalEnabled: values.type === 'weight' ? Boolean(values.weightGoalEnabled) : undefined,
         weightGoalKg:
           values.type === 'weight'
@@ -557,6 +623,7 @@ export function App() {
               ? values.weightGoalKg ?? null
               : null
             : undefined,
+        moodFactors: values.type === 'mood' ? values.moodFactors : undefined,
         sortOrder: maxOrder + 1,
         archived: false,
         createdAt: nowIso,
@@ -614,31 +681,6 @@ export function App() {
     } else {
       await addProgressEntry(task, dateKey, 1);
     }
-  };
-
-  const addMeasureEntry = async (
-    habit: Habit,
-    dateKey: string,
-    value: number,
-    note = '',
-  ) => {
-    const nowIso = new Date().toISOString();
-    const entryTs =
-      dateKey === todayKey ? nowIso : composeLocalTimestamp(dateKey, 12, 0);
-    await db.entries.put({
-      id: createId(),
-      habitId: habit.id,
-      dateKey,
-      kind: 'measure',
-      value,
-      note,
-      hasTime: dateKey === todayKey,
-      timestamp: entryTs,
-      occurredAt: entryTs,
-      updatedAt: nowIso,
-      deletedAt: null,
-    });
-    await reloadFromDb();
   };
 
   const handleArchiveHabit = async (habit: Habit) => {
@@ -789,8 +831,7 @@ export function App() {
       return;
     }
     if (habit.type === 'mood') {
-      setMeasureModalDateKey(selectedDateKey);
-      setMoodHabitId(habit.id);
+      setMoodEntryModal({ habitId: habit.id, layer: 1, editingEntry: null });
       return;
     }
     if (habit.type === 'weight') {
@@ -821,12 +862,37 @@ export function App() {
     await reloadFromDb();
   };
 
-  const handleDeleteWeightEntry = async (entry: HabitEntry) => {
+  const handleSaveMoodEntry = async (habit: Habit, payload: MeasureEntrySavePayload) => {
+    if (payload.existingEntry) {
+      const updated = updateMoodEntry(payload.existingEntry, {
+        value: payload.value,
+        factorIds: payload.factorIds ?? [],
+        timestamp: payload.timestamp,
+        dayRolloverHour: settings.dayRolloverHour,
+        note: payload.note,
+      });
+      await db.entries.put(updated);
+    } else {
+      const created = createMoodEntry({
+        id: createId(),
+        habitId: habit.id,
+        value: payload.value,
+        factorIds: payload.factorIds ?? [],
+        timestamp: payload.timestamp,
+        dayRolloverHour: settings.dayRolloverHour,
+        note: payload.note,
+      });
+      await db.entries.put(created);
+    }
+    await reloadFromDb();
+  };
+
+  const handleDeleteMeasureEntry = async (entry: HabitEntry) => {
     await db.entries.put(deleteWeightEntry(entry));
     await reloadFromDb();
   };
 
-  const handleDeleteAllWeightEntries = async (habit: Habit) => {
+  const handleDeleteAllMeasureEntries = async (habit: Habit) => {
     const updates = deleteAllMeasureEntriesForHabit(entries, habit.id);
     if (updates.length > 0) {
       await db.entries.bulkPut(updates);
@@ -846,6 +912,36 @@ export function App() {
     a.download = `weight-${formatDateKey(new Date())}.csv`;
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  const handleExportMoodCsv = (habit: Habit, moodEntries: HabitEntry[]) => {
+    const csv = buildMoodCsv(moodEntries, habit, {
+      lang: settings.language,
+    });
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `mood-${formatDateKey(new Date())}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleAddMoodFactor = async (
+    habit: Habit,
+    rawLabel: string,
+  ): Promise<AddMoodFactorResult> => {
+    const latestHabit = habits.find((h) => h.id === habit.id) || habit;
+    const res = addCustomMoodFactor(latestHabit.moodFactors, rawLabel);
+    if (!res.ok) return res;
+    const nowIso = new Date().toISOString();
+    await db.habits.put({
+      ...latestHabit,
+      moodFactors: res.nextMoodFactors,
+      updatedAt: nowIso,
+    });
+    await reloadFromDb();
+    return res;
   };
 
   const subtractProgressFromDay = async (habit: Habit, dateKey: string, amount: number) => {
@@ -929,7 +1025,7 @@ export function App() {
     const syncedMeasureFields =
       existing.kind === 'measure'
         ? (() => {
-            const iso = existing.timestamp || existing.occurredAt || nowIso;
+            const iso = resolveEntryTimestampIso(existing) || nowIso;
             return { timestamp: iso, occurredAt: iso };
           })()
         : {};
@@ -1375,15 +1471,14 @@ export function App() {
   const detailHabit = habits.find((h) => h.id === detailHabitId) || null;
   const timerQuickHabit = habits.find((h) => h.id === timerQuickHabitId) || null;
   const quitResetHabit = habits.find((h) => h.id === quitResetHabitId) || null;
-  const moodHabit = habits.find((h) => h.id === moodHabitId) || null;
+  const moodHabit = moodEntryModal
+    ? habits.find((h) => h.id === moodEntryModal.habitId) || null
+    : null;
   const weightHabit = weightEntryModal
     ? habits.find((h) => h.id === weightEntryModal.habitId) || null
     : null;
   const journalQuickHabit = habits.find((h) => h.id === journalQuickHabitId) || null;
 
-  const moodCurrentValue = moodHabit
-    ? buildMeasureByDate(entries, moodHabit.id).get(measureModalDateKey)
-    : undefined;
   const weightLastValue = weightHabit
     ? getLatestWeightEntry(entries, weightHabit.id)?.value ??
       getLatestMeasureOnOrBefore(buildMeasureByDate(entries, weightHabit.id), todayKey)?.value
@@ -1685,18 +1780,16 @@ export function App() {
             onCancelScheduledQuitResume={handleCancelScheduledQuitResume}
             onUpdateQuitStart={handleUpdateQuitStart}
             onDeleteQuitStart={handleDeleteQuitStart}
-            onOpenMeasureModal={(h, dk) => {
-              setMeasureModalDateKey(dk);
-              if (h.type === 'mood') setMoodHabitId(h.id);
-              if (h.type === 'weight') {
-                setWeightEntryModal({ habitId: h.id, layer: 2, editingEntry: null });
-              }
-            }}
             onOpenWeightEntry={(h, entry) => {
               setWeightEntryModal({ habitId: h.id, layer: 2, editingEntry: entry });
             }}
-            onDeleteAllWeightEntries={handleDeleteAllWeightEntries}
+            onDeleteAllWeightEntries={handleDeleteAllMeasureEntries}
             onExportWeightCsv={handleExportWeightCsv}
+            onOpenMoodEntry={(h, entry) => {
+              setMoodEntryModal({ habitId: h.id, layer: 2, editingEntry: entry });
+            }}
+            onDeleteAllMoodEntries={handleDeleteAllMeasureEntries}
+            onExportMoodCsv={handleExportMoodCsv}
           />
 
           <CreateHabitSheet
@@ -1717,6 +1810,7 @@ export function App() {
 
           <HabitFormModal
             open={formOpen}
+            closeIcon={returnToDetailId ? 'back' : 'close'}
             editingHabit={editingHabit}
             initialValues={formInitial}
             existingHabits={nonTaskHabits}
@@ -1811,12 +1905,19 @@ export function App() {
             onDelete={handleDeleteHabit}
           />
 
-          <MoodPickerModal
+          <MeasureEntrySheet
+            open={Boolean(moodEntryModal && moodHabit)}
             habit={moodHabit}
-            selectedDateKey={measureModalDateKey}
-            currentValue={moodCurrentValue}
-            onClose={() => setMoodHabitId(null)}
-            onSave={(h, val, note) => addMeasureEntry(h, measureModalDateKey, val, note)}
+            layer={moodEntryModal?.layer ?? 1}
+            todayKey={todayKey}
+            editingEntry={moodEntryModal?.editingEntry ?? null}
+            onClose={() => setMoodEntryModal(null)}
+            onSave={async (payload) => {
+              if (!moodHabit) return;
+              await handleSaveMoodEntry(moodHabit, payload);
+            }}
+            onDelete={handleDeleteMeasureEntry}
+            onAddMoodFactor={handleAddMoodFactor}
           />
 
           <MeasureEntrySheet
@@ -1831,7 +1932,7 @@ export function App() {
               if (!weightHabit) return;
               await handleSaveWeightEntry(weightHabit, payload);
             }}
-            onDelete={handleDeleteWeightEntry}
+            onDelete={handleDeleteMeasureEntry}
           />
 
           <TimerQuickModal

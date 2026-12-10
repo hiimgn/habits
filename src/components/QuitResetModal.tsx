@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { AppSheet } from '@/components/app';
 import { Input } from '@/components/ui';
-import { formatDurationVerbose, formatQuitDuration } from '@/lib/date';
+import { getQuitElapsedMs } from '@/lib/date';
+import { formatElapsedAriaLabel, formatElapsedCompact } from '@/lib/elapsed';
 import { useI18n } from '@/lib/i18n';
 import type { Habit } from '@/types/habit';
 
@@ -21,16 +22,8 @@ export function QuitResetModal({
   const { lang, t } = useI18n();
   const [note, setNote] = useState('');
 
-  const totalSeconds = habit
-    ? formatQuitDuration(
-        habit.quitStartedAt,
-        nowMs,
-        lang,
-        habit.quitPausedAt,
-        habit.quitPausedMs,
-        habit.quitScheduledResumeAt,
-      ).totalSeconds
-    : 0;
+  const elapsedMs = habit?.quitStartedAt ? getQuitElapsedMs(habit, nowMs) : 0;
+  const totalSeconds = Math.max(0, Math.floor(elapsedMs / 1000));
 
   return (
     <AppSheet
@@ -58,8 +51,11 @@ export function QuitResetModal({
         <>
           <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-inset)] p-4 text-center">
             <div className="text-xs text-[var(--text-muted)]">{t('quitResetDurationTitle')}</div>
-            <div className="text-xl font-semibold mt-1 tabular-nums">
-              {formatDurationVerbose(totalSeconds, lang)}
+            <div
+              className="text-xl font-semibold mt-1 tabular-nums"
+              aria-label={formatElapsedAriaLabel(elapsedMs, lang)}
+            >
+              {formatElapsedCompact(elapsedMs)}
             </div>
           </div>
 

@@ -1,6 +1,12 @@
 import { formatDateKey, getEffectiveDateKey, parseDateKey, resolveEntryTimestampIso } from '@/lib/date';
 import type { Lang } from '@/lib/i18n';
-import type { HabitEntry } from '@/types/habit';
+import {
+  clampMoodScore,
+  convertLegacyMoodEntry,
+  getMoodBandLabel,
+  resolveMoodFactorLabels,
+} from '@/lib/mood';
+import type { Habit, HabitEntry, HabitType } from '@/types/habit';
 
 export const WEIGHT_MIN_KG = 20;
 export const WEIGHT_MAX_KG = 300;
@@ -107,8 +113,13 @@ export function getEntryTimestampIso(
  * Normalize legacy measure records without data loss:
  * - Missing timestamp falls back to valid occurredAt, or local 12:00 on dateKey when date-only.
  * - Missing note defaults to ''.
+ * - When `habitType === 'mood'`, idempotently upgrades 1..5 legacy scores (without `valueScale`)
+ *   into 10/30/50/70/90 with `valueScale: 100` and `factorIds: []`.
  */
-export function normalizeLegacyMeasureRecord(entry: HabitEntry): HabitEntry {
+export function normalizeLegacyMeasureRecord(
+  entry: HabitEntry,
+  habitType?: HabitType,
+): HabitEntry {
   if (entry.kind !== 'measure') return entry;
 
   const hasValidTimestamp =
@@ -128,20 +139,36 @@ export function normalizeLegacyMeasureRecord(entry: HabitEntry): HabitEntry {
   const resolvedOccurredAt = hasValidOccurredAt ? entry.occurredAt : resolvedTimestamp;
   const resolvedNote = typeof entry.note === 'string' ? entry.note : '';
 
-  if (
+  const baseNormalized =
     entry.timestamp === resolvedTimestamp &&
     entry.occurredAt === resolvedOccurredAt &&
     entry.note === resolvedNote
-  ) {
-    return entry;
+      ? entry
+      : {
+          ...entry,
+          timestamp: resolvedTimestamp,
+          occurredAt: resolvedOccurredAt,
+          note: resolvedNote,
+        };
+
+  if (habitType === 'mood') {
+    return convertLegacyMoodEntry(baseNormalized);
   }
 
-  return {
-    ...entry,
-    timestamp: resolvedTimestamp,
-    occurredAt: resolvedOccurredAt,
-    note: resolvedNote,
-  };
+  return baseNormalized;
+}
+
+export function normalizeMeasureEntriesWithHabits(
+  entries: readonly HabitEntry[],
+  habits: readonly Pick<Habit, 'id' | 'type'>[],
+): HabitEntry[] {
+  const typeMap = new Map<string, HabitType>();
+  for (const h of habits) {
+    typeMap.set(h.id, h.type);
+  }
+  return entries.map((entry) =>
+    normalizeLegacyMeasureRecord(entry, typeMap.get(entry.habitId)),
+  );
 }
 
 /**
@@ -153,6 +180,30 @@ export function collectUpgradedMeasureEntriesV1ToV2(entries: readonly HabitEntry
   for (const entry of entries) {
     if (entry.kind !== 'measure') continue;
     const normalized = normalizeLegacyMeasureRecord(entry);
+    if (normalized !== entry) {
+      updated.push(normalized);
+    }
+  }
+  return updated;
+}
+
+/**
+ * Pure additive upgrade helper for Dexie v2 -> v3 schema migration.
+ * Converts legacy Mood entries (1..5 without valueScale) to 0..100 scale (`1->10..5->90`)
+ * with `valueScale: 100` and `factorIds: []`, leaving Weight & already-migrated entries untouched.
+ */
+export function collectUpgradedMeasureEntriesV2ToV3(
+  entries: readonly HabitEntry[],
+  habits: readonly Pick<Habit, 'id' | 'type'>[],
+): HabitEntry[] {
+  const moodHabitIds = new Set<string>();
+  for (const h of habits) {
+    if (h.type === 'mood') moodHabitIds.add(h.id);
+  }
+  const updated: HabitEntry[] = [];
+  for (const entry of entries) {
+    if (entry.kind !== 'measure' || !moodHabitIds.has(entry.habitId)) continue;
+    const normalized = normalizeLegacyMeasureRecord(entry, 'mood');
     if (normalized !== entry) {
       updated.push(normalized);
     }
@@ -217,6 +268,71 @@ export function updateWeightEntry(
   };
 }
 
+export interface CreateMoodEntryInput {
+  id: string;
+  habitId: string;
+  value: number;
+  factorIds?: readonly string[];
+  timestamp: string;
+  dayRolloverHour: number;
+  note?: string;
+  nowIso?: string;
+}
+
+function dedupeFactorIds(factorIds?: readonly string[]): string[] {
+  if (!Array.isArray(factorIds) || factorIds.length === 0) return [];
+  return Array.from(
+    new Set(factorIds.filter((id): id is string => typeof id === 'string' && id.trim().length > 0)),
+  );
+}
+
+export function createMoodEntry(input: CreateMoodEntryInput): HabitEntry {
+  const nowIso = input.nowIso ?? new Date().toISOString();
+  return {
+    id: input.id,
+    habitId: input.habitId,
+    dateKey: computeEffectiveDateKeyFromTimestamp(input.timestamp, input.dayRolloverHour),
+    kind: 'measure',
+    value: clampMoodScore(input.value),
+    valueScale: 100,
+    factorIds: dedupeFactorIds(input.factorIds),
+    note: sanitizeMeasureNote(input.note),
+    hasTime: true,
+    timestamp: input.timestamp,
+    occurredAt: input.timestamp,
+    updatedAt: nowIso,
+    deletedAt: null,
+  };
+}
+
+export interface UpdateMoodEntryInput {
+  value: number;
+  factorIds?: readonly string[];
+  timestamp: string;
+  dayRolloverHour: number;
+  note?: string;
+  nowIso?: string;
+}
+
+export function updateMoodEntry(
+  existing: HabitEntry,
+  input: UpdateMoodEntryInput,
+): HabitEntry {
+  const nowIso = input.nowIso ?? new Date().toISOString();
+  return {
+    ...existing,
+    value: clampMoodScore(input.value),
+    valueScale: 100,
+    factorIds: dedupeFactorIds(input.factorIds),
+    dateKey: computeEffectiveDateKeyFromTimestamp(input.timestamp, input.dayRolloverHour),
+    note: sanitizeMeasureNote(input.note),
+    hasTime: true,
+    timestamp: input.timestamp,
+    occurredAt: input.timestamp,
+    updatedAt: nowIso,
+  };
+}
+
 export function deleteWeightEntry(existing: HabitEntry, nowIso = new Date().toISOString()): HabitEntry {
   return {
     ...existing,
@@ -255,7 +371,7 @@ export function getActiveWeightEntries(
 ): HabitEntry[] {
   const filtered = entries
     .filter((e) => !e.deletedAt && e.habitId === habitId && e.kind === 'measure')
-    .map(normalizeLegacyMeasureRecord);
+    .map((e) => normalizeLegacyMeasureRecord(e, 'weight'));
   return sortMeasureEntriesNewestFirst(filtered);
 }
 
@@ -265,6 +381,26 @@ export function getLatestWeightEntry(
   upToDateKey?: string,
 ): HabitEntry | null {
   const sorted = getActiveWeightEntries(entries, habitId);
+  if (!upToDateKey) return sorted[0] ?? null;
+  return sorted.find((e) => e.dateKey <= upToDateKey) ?? null;
+}
+
+export function getActiveMoodEntries(
+  entries: readonly HabitEntry[],
+  habitId: string,
+): HabitEntry[] {
+  const filtered = entries
+    .filter((e) => !e.deletedAt && e.habitId === habitId && e.kind === 'measure')
+    .map((e) => normalizeLegacyMeasureRecord(e, 'mood'));
+  return sortMeasureEntriesNewestFirst(filtered);
+}
+
+export function getLatestMoodEntry(
+  entries: readonly HabitEntry[],
+  habitId: string,
+  upToDateKey?: string,
+): HabitEntry | null {
+  const sorted = getActiveMoodEntries(entries, habitId);
   if (!upToDateKey) return sorted[0] ?? null;
   return sorted.find((e) => e.dateKey <= upToDateKey) ?? null;
 }
@@ -309,7 +445,9 @@ export function buildWeightCsv(
       : ['Ngày', 'Giờ', 'Cân nặng', 'Đơn vị', 'Ghi chú'];
 
   const sorted = sortMeasureEntriesNewestFirst(
-    entries.filter((e) => !e.deletedAt).map(normalizeLegacyMeasureRecord),
+    entries
+      .filter((e) => !e.deletedAt && e.kind === 'measure')
+      .map((e) => normalizeLegacyMeasureRecord(e, 'weight')),
   );
   const lines = [header.map(escapeCsvCell).join(',')];
 
@@ -318,6 +456,40 @@ export function buildWeightCsv(
     const weightStr = formatWeightKgValue(entry.value);
     const noteStr = entry.note ?? '';
     lines.push([dateDMY, timeHM, weightStr, unit, noteStr].map(escapeCsvCell).join(','));
+  }
+
+  return `\uFEFF${lines.join('\r\n')}`;
+}
+
+export function buildMoodCsv(
+  entries: readonly HabitEntry[],
+  habit: Pick<Habit, 'moodFactors'> | null | undefined,
+  options: { lang?: Lang } = {},
+): string {
+  const lang = options.lang ?? 'vi';
+  const header =
+    lang === 'en'
+      ? ['Date', 'Time', 'Score', 'Band', 'Factors', 'Note']
+      : ['Ngày', 'Giờ', 'Điểm', 'Mức', 'Yếu tố', 'Ghi chú'];
+
+  const sorted = sortMeasureEntriesNewestFirst(
+    entries
+      .filter((e) => !e.deletedAt && e.kind === 'measure')
+      .map((e) => normalizeLegacyMeasureRecord(e, 'mood')),
+  );
+  const lines = [header.map(escapeCsvCell).join(',')];
+
+  for (const entry of sorted) {
+    const { dateDMY, timeHM } = formatWeightRecordDateParts(entry);
+    const score = clampMoodScore(entry.value);
+    const bandLabel = getMoodBandLabel(score, lang);
+    const factorsStr = resolveMoodFactorLabels(entry.factorIds, habit, lang).join('; ');
+    const noteStr = entry.note ?? '';
+    lines.push(
+      [dateDMY, timeHM, String(score), bandLabel, factorsStr, noteStr]
+        .map(escapeCsvCell)
+        .join(','),
+    );
   }
 
   return `\uFEFF${lines.join('\r\n')}`;

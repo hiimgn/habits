@@ -180,7 +180,7 @@ export function resolveEntryTimestampIso(
   return new Date(base.getFullYear(), base.getMonth(), base.getDate(), 12, 0, 0, 0).toISOString();
 }
 
-/** Map dateKey -> latest measure value (mood 1..5 or weight kg) by canonical timestamp / occurredAt. */
+/** Map dateKey -> latest measure value (mood 0..100 or weight kg) by canonical timestamp / occurredAt. */
 export function buildMeasureByDate(entries: HabitEntry[], habitId: string): Map<string, number> {
   const latestByDate = new Map<string, { tsMs: number; updatedAt: string; value: number }>();
   for (const entry of entries) {
@@ -221,16 +221,16 @@ export function getLatestMeasureOnOrBefore(
   return found ? { dateKey: bestKey, value: bestValue } : null;
 }
 
-/** Map mood (1..5) or weight entry onto the 5-step Monochrome Zinc scale. */
+/** Map mood (0..100) or weight entry onto the 5-step Monochrome Zinc scale. */
 export function getMeasureIntensity(
   type: Habit['type'],
   value: number | undefined,
 ): 0 | 1 | 2 | 3 | 4 {
   if (value === undefined) return 0;
   if (type === 'mood') {
-    if (value <= 2) return 1;
-    if (value === 3) return 2;
-    if (value === 4) return 3;
+    if (value <= 20) return 1;
+    if (value <= 50) return 2;
+    if (value <= 80) return 3;
     return 4;
   }
   return 4;
@@ -579,6 +579,63 @@ export function getHabitStreakRuns(
 
     return runs;
   }
+  if (habit.type === 'mood' || habit.type === 'weight') {
+    const completedStarts = new Set<string>();
+    let earliestMeasureKey: string | null = null;
+    for (const e of habitEntries || []) {
+      if (e.deletedAt || e.habitId !== habit.id || e.kind !== 'measure' || !e.dateKey) continue;
+      if (e.dateKey > todayKey) continue;
+      const bounds = getHabitPeriodBounds(habit, e.dateKey);
+      completedStarts.add(bounds.startKey);
+      if (!earliestMeasureKey || e.dateKey < earliestMeasureKey) {
+        earliestMeasureKey = e.dateKey;
+      }
+    }
+    if (completedStarts.size === 0 || !earliestMeasureKey) return [];
+
+    const todayBounds = getHabitPeriodBounds(habit, todayKey);
+    const createdKey = habit.createdAt ? formatDateKey(new Date(habit.createdAt)) : todayKey;
+    const rawStartKey = createdKey < earliestMeasureKey ? createdKey : earliestMeasureKey;
+    const firstBounds = getHabitPeriodBounds(
+      habit,
+      rawStartKey <= todayKey ? rawStartKey : earliestMeasureKey,
+    );
+
+    const runs: StreakRun[] = [];
+    let running = 0;
+    let runStart = '';
+    let runEnd = '';
+
+    const flushRun = () => {
+      if (running > 0) {
+        runs.push({ startKey: runStart, endKey: runEnd, length: running, isCurrent: false });
+        running = 0;
+        runStart = '';
+        runEnd = '';
+      }
+    };
+
+    let cursorBounds = firstBounds;
+    for (let guard = 0; guard < 12000 && cursorBounds.startKey <= todayBounds.startKey; guard += 1) {
+      const hit = completedStarts.has(cursorBounds.startKey);
+      const isOngoing = cursorBounds.startKey === todayBounds.startKey;
+      if (hit) {
+        if (running === 0) runStart = cursorBounds.startKey;
+        runEnd = cursorBounds.endKey > todayKey ? todayKey : cursorBounds.endKey;
+        running += 1;
+      } else if (isOngoing) {
+        // Ongoing period with no entry yet preserves any prior unbroken run.
+      } else {
+        flushRun();
+      }
+      cursorBounds = getHabitPeriodBounds(habit, addDays(cursorBounds.endKey, 1));
+    }
+
+    if (running > 0) {
+      runs.push({ startKey: runStart, endKey: runEnd, length: running, isCurrent: true });
+    }
+    return runs;
+  }
   if (habit.type !== 'count' && habit.type !== 'timer' && habit.type !== 'journal') return [];
   const scheduled = new Set(habit.weeklyDays?.length ? habit.weeklyDays : [0, 1, 2, 3, 4, 5, 6]);
 
@@ -669,8 +726,38 @@ export function calculateHabitStreaks(
   skipByDate?: Map<string, SkipMode>,
   habitEntries?: HabitEntry[],
 ): { currentStreak: number; bestStreak: number } {
-  if (habit.type === 'task' || habit.type === 'mood' || habit.type === 'weight') {
+  if (habit.type === 'task') {
     return { currentStreak: 0, bestStreak: 0 };
+  }
+  if (habit.type === 'mood' || habit.type === 'weight') {
+    const completedStarts = new Set<string>();
+    for (const e of habitEntries || []) {
+      if (e.deletedAt || e.habitId !== habit.id || e.kind !== 'measure' || !e.dateKey) continue;
+      if (e.dateKey > todayKey) continue;
+      completedStarts.add(getHabitPeriodBounds(habit, e.dateKey).startKey);
+    }
+    if (completedStarts.size === 0) {
+      return { currentStreak: 0, bestStreak: 0 };
+    }
+
+    const todayBounds = getHabitPeriodBounds(habit, todayKey);
+    let cursorBounds = completedStarts.has(todayBounds.startKey)
+      ? todayBounds
+      : getHabitPeriodBounds(habit, addDays(todayBounds.startKey, -1));
+
+    let currentStreak = 0;
+    for (let guard = 0; guard < 12000; guard += 1) {
+      if (!completedStarts.has(cursorBounds.startKey)) break;
+      currentStreak += 1;
+      cursorBounds = getHabitPeriodBounds(habit, addDays(cursorBounds.startKey, -1));
+    }
+
+    const runs = getHabitStreakRuns(habit, totalsByDate, todayKey, skipByDate, habitEntries, nowMs);
+    let bestStreak = currentStreak;
+    for (const r of runs) {
+      if (r.length > bestStreak) bestStreak = r.length;
+    }
+    return { currentStreak, bestStreak };
   }
   if (habit.type === 'quit') {
     const elapsedMs = getQuitElapsedMs(habit, nowMs);
@@ -762,8 +849,37 @@ export function calculateHabitStreakAsOf(
   dayRolloverHour = 0,
   resetDates?: Set<string>,
 ): number {
-  if (habit.type === 'task' || habit.type === 'mood' || habit.type === 'weight') {
+  if (habit.type === 'task') {
     return 0;
+  }
+  if (habit.type === 'mood' || habit.type === 'weight') {
+    if (targetDateKey >= todayKey) {
+      return calculateHabitStreaks(habit, totalsByDate, todayKey, nowMs, skipByDate, habitEntries)
+        .currentStreak;
+    }
+    const todayBounds = getHabitPeriodBounds(habit, todayKey);
+    const targetBounds = getHabitPeriodBounds(habit, targetDateKey);
+    if (targetBounds.startKey === todayBounds.startKey) {
+      return calculateHabitStreaks(habit, totalsByDate, todayKey, nowMs, skipByDate, habitEntries)
+        .currentStreak;
+    }
+    const completedStarts = new Set<string>();
+    for (const e of habitEntries || []) {
+      if (e.deletedAt || e.habitId !== habit.id || e.kind !== 'measure' || !e.dateKey) continue;
+      if (e.dateKey > todayKey) continue;
+      completedStarts.add(getHabitPeriodBounds(habit, e.dateKey).startKey);
+    }
+    if (!completedStarts.has(targetBounds.startKey)) {
+      return 0;
+    }
+    let streak = 0;
+    let cursorBounds = targetBounds;
+    for (let guard = 0; guard < 12000; guard += 1) {
+      if (!completedStarts.has(cursorBounds.startKey)) break;
+      streak += 1;
+      cursorBounds = getHabitPeriodBounds(habit, addDays(cursorBounds.startKey, -1));
+    }
+    return streak;
   }
   if (habit.type === 'quit') {
     if (targetDateKey === todayKey) {
@@ -782,7 +898,8 @@ export function calculateHabitStreakAsOf(
   }
 
   if (targetDateKey >= todayKey) {
-    return calculateHabitStreaks(habit, totalsByDate, todayKey, nowMs, skipByDate).currentStreak;
+    return calculateHabitStreaks(habit, totalsByDate, todayKey, nowMs, skipByDate, habitEntries)
+      .currentStreak;
   }
 
   const scheduled = new Set(habit.weeklyDays?.length ? habit.weeklyDays : [0, 1, 2, 3, 4, 5, 6]);
@@ -883,137 +1000,6 @@ export function getQuitElapsedMs(
   }
 
   return Math.max(0, nowMs - startMs - pausedGap);
-}
-
-/** Format quit elapsed time into 2 compact lines matching the habit card layout. */
-export function formatQuitDuration(
-  quitStartedAt: string | null,
-  nowMs: number,
-  lang: Lang = 'vi',
-  quitPausedAt?: string | null,
-  quitPausedMs?: number,
-  quitScheduledResumeAt?: string | null,
-): { line1: string; line2: string; totalSeconds: number } {
-  if (!quitStartedAt) {
-    return {
-      line1: lang === 'vi' ? '0ph' : '0m',
-      line2: '0s',
-      totalSeconds: 0,
-    };
-  }
-  const elapsedMs = getQuitElapsedMs(
-    { quitStartedAt, quitPausedAt, quitPausedMs, quitScheduledResumeAt },
-    nowMs,
-  );
-  const totalSeconds = Math.max(0, Math.floor(elapsedMs / 1000));
-  const days = Math.floor(totalSeconds / 86400);
-  const hours = Math.floor((totalSeconds % 86400) / 3600);
-  const minutes = Math.floor((totalSeconds % 3600) / 60);
-  const seconds = totalSeconds % 60;
-  const minUnit = lang === 'vi' ? 'ph' : 'm';
-
-  if (days > 0) {
-    return {
-      line1: lang === 'vi' ? `${days} ngày, ${hours}h` : `${days}d, ${hours}h`,
-      line2: `${minutes}${minUnit} ${seconds}s`,
-      totalSeconds,
-    };
-  }
-  if (hours > 0) {
-    return {
-      line1: `${hours}h, ${minutes}${minUnit}`,
-      line2: `${seconds}s`,
-      totalSeconds,
-    };
-  }
-  return {
-    line1: `${minutes}${minUnit}`,
-    line2: `${seconds}s`,
-    totalSeconds,
-  };
-}
-
-/** Verbose 2-line duration for the detail hero box (e.g. "4 giờ, 58 phút" / "55 giây"). */
-export function formatQuitDetailDuration(
-  totalSecondsRaw: number,
-  lang: Lang = 'vi',
-): { line1: string; line2: string } {
-  const totalSeconds = Math.max(0, Math.floor(totalSecondsRaw));
-  const days = Math.floor(totalSeconds / 86400);
-  const hours = Math.floor((totalSeconds % 86400) / 3600);
-  const minutes = Math.floor((totalSeconds % 3600) / 60);
-  const seconds = totalSeconds % 60;
-
-  if (lang === 'vi') {
-    if (days > 0) {
-      return {
-        line1: `${days} ngày, ${hours} giờ`,
-        line2: `${minutes} phút, ${seconds} giây`,
-      };
-    }
-    if (hours > 0) {
-      return {
-        line1: `${hours} giờ, ${minutes} phút`,
-        line2: `${seconds} giây`,
-      };
-    }
-    if (minutes > 0) {
-      return {
-        line1: `${minutes} phút`,
-        line2: `${seconds} giây`,
-      };
-    }
-    return {
-      line1: `${seconds} giây`,
-      line2: '',
-    };
-  }
-
-  if (days > 0) {
-    return {
-      line1: `${days}d, ${hours} hr`,
-      line2: `${minutes}m, ${seconds}s`,
-    };
-  }
-  if (hours > 0) {
-    return {
-      line1: `${hours} hr, ${minutes} min`,
-      line2: `${seconds} sec`,
-    };
-  }
-  if (minutes > 0) {
-    return {
-      line1: `${minutes} min`,
-      line2: `${seconds} sec`,
-    };
-  }
-  return {
-    line1: `${seconds} sec`,
-    line2: '',
-  };
-}
-
-/** Human-readable duration for quit history lists. */
-export function formatDurationVerbose(totalSeconds: number, lang: Lang = 'vi'): string {
-  const safe = Math.max(0, Math.floor(totalSeconds));
-  const days = Math.floor(safe / 86400);
-  const hours = Math.floor((safe % 86400) / 3600);
-  const minutes = Math.floor((safe % 3600) / 60);
-  const seconds = safe % 60;
-
-  const parts: string[] = [];
-  if (lang === 'vi') {
-    if (days > 0) parts.push(`${days} ngày`);
-    if (hours > 0) parts.push(`${hours} giờ`);
-    if (minutes > 0) parts.push(`${minutes} phút`);
-    if (parts.length === 0) parts.push(`${seconds} giây`);
-  } else {
-    if (days > 0) parts.push(`${days}d`);
-    if (hours > 0) parts.push(`${hours}h`);
-    if (minutes > 0) parts.push(`${minutes}m`);
-    if (parts.length === 0) parts.push(`${seconds}s`);
-  }
-  return parts.join(' ');
 }
 
 export function formatMonthYear(year: number, monthIndex0: number, lang: Lang): string {

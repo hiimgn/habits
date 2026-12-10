@@ -21,6 +21,7 @@ export function ChipScroller({
   wrapOnDesktop = false,
 }: ChipScrollerProps) {
   const scrollerRef = useRef<HTMLDivElement | null>(null);
+  const innerRef = useRef<HTMLDivElement | null>(null);
   const [edges, setEdges] = useState<{ left: boolean; right: boolean }>({
     left: false,
     right: false,
@@ -41,11 +42,19 @@ export function ChipScroller({
 
   useEffect(() => {
     updateEdges();
+    const rafId = window.requestAnimationFrame(updateEdges);
     const el = scrollerRef.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
+    const innerEl = innerRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') {
+      return () => window.cancelAnimationFrame(rafId);
+    }
     const observer = new ResizeObserver(updateEdges);
     observer.observe(el);
-    return () => observer.disconnect();
+    if (innerEl) observer.observe(innerEl);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      observer.disconnect();
+    };
   }, [updateEdges, children]);
 
   const maskGradient = (() => {
@@ -73,6 +82,7 @@ export function ChipScroller({
       )}
     >
       <div
+        ref={innerRef}
         className={cn(
           'flex items-center gap-2 w-max min-w-full',
           wrapOnDesktop && 'lg:w-full lg:flex-wrap',

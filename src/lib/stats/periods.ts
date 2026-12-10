@@ -7,6 +7,7 @@ import {
   getEffectiveDateKey,
   getMondayKey,
   parseDateKey,
+  resolveEntryTimestampIso,
 } from '../date';
 import type { Lang } from '../i18n';
 import type { HabitEntry } from '../../types/habit';
@@ -47,7 +48,7 @@ export function resolveEntryEffectiveDateKey(
   entry: Pick<HabitEntry, 'id' | 'dateKey' | 'timestamp' | 'occurredAt' | 'hasTime'>,
   dayRolloverHour = 0,
 ): string {
-  const iso = entry.timestamp || entry.occurredAt;
+  const iso = resolveEntryTimestampIso(entry);
   if (entry.hasTime === false || !iso || entry.id.startsWith('demo-')) {
     return entry.dateKey;
   }

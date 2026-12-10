@@ -4,7 +4,6 @@ import {
   formatDateDMY,
   formatDateKey,
   formatDayMonth,
-  formatDurationVerbose,
   formatHoursCompact,
   formatMonthYear,
   getEffectiveDateKey,
@@ -21,7 +20,10 @@ import {
   resolveEntryTimestampIso,
   type SkipMode,
 } from '../date';
+import { formatElapsedCompact } from '../elapsed';
 import { displayHabitUnit, translate, type Lang } from '../i18n';
+import { normalizeLegacyMeasureRecord } from '../measureRecords';
+import { getMoodBandLabel } from '../mood';
 import { getActiveHabits } from '../utils';
 import type { Habit, HabitEntry } from '../../types/habit';
 import {
@@ -245,8 +247,12 @@ function buildResolvedHabitMaps(
     if (qk && qk < earliestKey) earliestKey = qk;
   }
 
-  for (const raw of entries) {
-    if (raw.deletedAt || raw.habitId !== habit.id) continue;
+  for (const rawEntry of entries) {
+    if (rawEntry.deletedAt || rawEntry.habitId !== habit.id) continue;
+    const raw =
+      rawEntry.kind === 'measure'
+        ? normalizeLegacyMeasureRecord(rawEntry, habit.type)
+        : rawEntry;
     const dk = resolveEntryEffectiveDateKey(raw, dayRolloverHour);
     const entry: HabitEntry = dk === raw.dateKey ? raw : { ...raw, dateKey: dk };
     resolvedEntries.push(entry);
@@ -1203,7 +1209,7 @@ export function computeHabitPeriodStats(
   // === GROUP 3: AVERAGE (Giá trị trung bình: mood / weight) ===
   if (group === 'average') {
     const isMood = habit.type === 'mood';
-    const measureUnit = isMood ? '/ 5' : 'kg';
+    const measureUnit = isMood ? '/ 100' : 'kg';
 
     const getMeasureStatsInRange = (start: string, end: string) => {
       if (!start || !end || start > end) {
@@ -1244,16 +1250,18 @@ export function computeHabitPeriodStats(
       ? getMeasureStatsInRange(bounds.prevBounds.startKey, bounds.prevBounds.evalEndKey)
       : null;
     const hasPrevData = Boolean(prev && prev.count > 0 && prev.avg !== null);
+    const curCmpVal = isMood && cur.avg !== null ? Math.round(cur.avg) : cur.avg;
+    const prevCmpVal = isMood && prev && prev.avg !== null ? Math.round(prev.avg) : prev ? prev.avg : null;
 
     const comparison = buildComparison(
       bounds,
-      cur.avg,
-      prev ? prev.avg : null,
+      curCmpVal,
+      prevCmpVal,
       hasPrevData,
-      isMood ? '' : 'kg',
+      isMood ? (lang === 'vi' ? 'điểm' : 'pts') : 'kg',
       goodness,
       lang,
-      2,
+      isMood ? 0 : 2,
     );
 
     const prevDayKey = addDays(bounds.startKey, -1);
@@ -1263,7 +1271,9 @@ export function computeHabitPeriodStats(
         ? translate(lang, bounds.startKey === todayKey ? 'statsYesterdayRef' : 'statsPrevDayRef', {
             val:
               prevDayAvg !== undefined
-                ? `${formatStatNumber(prevDayAvg)} ${measureUnit}`
+                ? isMood
+                  ? `${Math.round(prevDayAvg)} ${measureUnit}`
+                  : `${formatStatNumber(prevDayAvg)} ${measureUnit}`
                 : translate(lang, 'statsNoDataYet'),
           })
         : null;
@@ -1415,21 +1425,39 @@ export function computeHabitPeriodStats(
       {
         id: 'avg',
         label: translate(lang, 'statsAvgLabel'),
-        value: cur.avg !== null ? `${formatStatNumber(cur.avg)} ${measureUnit}` : '—',
-        subtext: `${cur.count} ${timesWord}`,
+        value:
+          cur.avg !== null
+            ? isMood
+              ? `${Math.round(cur.avg)} ${measureUnit}`
+              : `${formatStatNumber(cur.avg)} ${measureUnit}`
+            : '—',
+        subtext:
+          isMood && cur.avg !== null
+            ? `${getMoodBandLabel(cur.avg, lang)} · ${cur.count} ${timesWord}`
+            : `${cur.count} ${timesWord}`,
       },
       {
         id: 'latest',
         label: translate(lang, 'statsLatestTitle'),
-        value: cur.latest ? `${formatStatNumber(cur.latest.value)} ${measureUnit}` : '—',
-        subtext: cur.latest ? formatDayMonth(cur.latest.dateKey) : translate(lang, 'statsNoDataYet'),
+        value: cur.latest
+          ? isMood
+            ? `${Math.round(cur.latest.value)} ${measureUnit}`
+            : `${formatStatNumber(cur.latest.value)} ${measureUnit}`
+          : '—',
+        subtext: cur.latest
+          ? isMood
+            ? `${getMoodBandLabel(cur.latest.value, lang)} · ${formatDayMonth(cur.latest.dateKey)}`
+            : formatDayMonth(cur.latest.dateKey)
+          : translate(lang, 'statsNoDataYet'),
       },
       {
         id: 'high-low',
         label: translate(lang, 'statsHighLowTitle'),
         value:
           cur.max !== null && cur.min !== null
-            ? `${formatStatNumber(cur.max)} / ${formatStatNumber(cur.min)}`
+            ? isMood
+              ? `${Math.round(cur.max)} / ${Math.round(cur.min)}`
+              : `${formatStatNumber(cur.max)} / ${formatStatNumber(cur.min)}`
             : '—',
         subtext: measureUnit,
       },
@@ -1446,22 +1474,29 @@ export function computeHabitPeriodStats(
       });
     }
 
+    const headlineNum = isMood && cur.avg !== null ? Math.round(cur.avg) : cur.avg;
+
     return {
       group,
       goodness,
       period: bounds.period,
       bounds,
-      headlineValue: cur.avg !== null ? formatStatNumber(cur.avg) : '—',
-      headlineUnit: cur.avg !== null ? measureUnit : undefined,
-      headlineNumeric: cur.avg,
+      headlineValue:
+        headlineNum !== null
+          ? isMood
+            ? String(headlineNum)
+            : formatStatNumber(headlineNum)
+          : '—',
+      headlineUnit: headlineNum !== null ? measureUnit : undefined,
+      headlineNumeric: headlineNum,
       comparison,
       dayReferenceText,
       chartKind,
       hasChartData,
       chartPoints,
       xAxisTicks: pickXAxisTicks(chartPoints),
-      yAxisDomain: isMood ? [1, 5] : computeWeightYDomain(chartPoints),
-      yAxisTicks: isMood ? [1, 2, 3, 4, 5] : undefined,
+      yAxisDomain: isMood ? [0, 100] : computeWeightYDomain(chartPoints),
+      yAxisTicks: isMood ? [0, 20, 40, 60, 80, 100] : undefined,
       goalLineValue: null,
       unitSuffix: measureUnit,
       kpis,
@@ -1668,12 +1703,12 @@ export function computeHabitPeriodStats(
     chartKind !== 'none' &&
     (hasQuitStartedByEnd || maps.resolvedEntries.some((e) => e.kind === 'reset'));
 
-  const currentQuitSec = Math.max(0, Math.floor(getQuitElapsedMs(habit, nowMs) / 1000));
+  const currentQuitMs = getQuitElapsedMs(habit, nowMs);
   const currentStreakLabel =
     records.currentStreak >= 1
       ? `${records.currentStreak} ${daysWord}`
       : habit.quitStartedAt
-        ? formatDurationVerbose(currentQuitSec, lang)
+        ? formatElapsedCompact(currentQuitMs)
         : `0 ${daysWord}`;
 
   const kpis: StatsKpiItem[] = [

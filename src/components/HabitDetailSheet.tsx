@@ -24,7 +24,7 @@ import {
   X,
 } from 'lucide-react';
 import { DateTimeWheelPicker } from '@/components/DateTimeWheelPicker';
-import { MeasureHistoryTab } from '@/components/measure';
+import { MeasureHistoryTab, MoodTrackTab, WeightTrackTab } from '@/components/measure';
 import { HabitStatsPanel } from '@/components/stats';
 import {
   AppSheet,
@@ -48,12 +48,10 @@ import {
   formatDateDMY,
   formatDateKey,
   formatDateTimeDMY,
-  formatDurationVerbose,
   formatFullDate,
   formatFullMonthYear,
   formatGoalPillNumber,
   formatHoursVerbose,
-  formatQuitDetailDuration,
   formatQuitSinceTimestamp,
   getHabitPeriodTotal,
   getHabitStartDateKey,
@@ -82,17 +80,24 @@ import { displayHabitUnit, useI18n, type Lang } from '@/lib/i18n';
 import {
   formatWeightKgValue,
   formatWeightRecordDateParts,
+  getActiveMoodEntries,
   getActiveWeightEntries,
   getLatestWeightEntry,
   sortMeasureEntriesNewestFirst,
 } from '@/lib/measureRecords';
-import { getMoodLabel } from '@/lib/mood';
+import {
+  formatElapsedAriaLabel,
+  formatElapsedFromSeconds,
+  formatElapsedTwoLines,
+} from '@/lib/elapsed';
+import { formatMoodScoreDisplay } from '@/lib/mood';
 import { getProgressRingState } from '@/lib/progressRing';
 import type { StatsPeriod } from '@/lib/stats';
+import type { MeasurePeriod } from '@/lib/weightStats';
 import { cn } from '@/lib/utils';
 import type { Habit, HabitEntry } from '@/types/habit';
 
-type DetailTab = 'track' | 'stats' | 'activity' | 'history';
+type DetailTab = 'track' | 'stats' | 'history';
 
 interface HabitDetailSheetProps {
   habit: Habit | null;
@@ -124,6 +129,9 @@ interface HabitDetailSheetProps {
   onOpenWeightEntry?: (habit: Habit, editingEntry: HabitEntry | null) => void;
   onDeleteAllWeightEntries?: (habit: Habit) => Promise<void> | void;
   onExportWeightCsv?: (habit: Habit, weightEntries: HabitEntry[]) => void;
+  onOpenMoodEntry?: (habit: Habit, editingEntry: HabitEntry | null) => void;
+  onDeleteAllMoodEntries?: (habit: Habit) => Promise<void> | void;
+  onExportMoodCsv?: (habit: Habit, moodEntries: HabitEntry[]) => void;
 }
 
 const EN_FULL_MONTHS = [
@@ -195,6 +203,9 @@ export function HabitDetailSheet({
   onOpenWeightEntry,
   onDeleteAllWeightEntries,
   onExportWeightCsv,
+  onOpenMoodEntry,
+  onDeleteAllMoodEntries,
+  onExportMoodCsv,
 }: HabitDetailSheetProps) {
   const { lang, t } = useI18n();
   const lastHabitRef = useRef<Habit | null>(null);
@@ -237,7 +248,7 @@ export function HabitDetailSheet({
   const [skipNoteOpen, setSkipNoteOpen] = useState(false);
   const [skipNote, setSkipNote] = useState('');
 
-  // Quit action modal ("Mục hoạt động mới": Reset / Pause / Resume)
+  // Quit action modal ("Ghi nhận mới": Reset / Pause / Resume)
   const [quitActionModalOpen, setQuitActionModalOpen] = useState(false);
   const [quitActionMode, setQuitActionMode] = useState<'reset' | 'pause' | 'resume'>('reset');
   const [quitActionDateKey, setQuitActionDateKey] = useState(todayKey);
@@ -247,7 +258,7 @@ export function HabitDetailSheet({
   const [quitActionNote, setQuitActionNote] = useState('');
   const [quitActionError, setQuitActionError] = useState<string | null>(null);
 
-  // Quit edit start modal ("Sửa Mục hoạt động": Mục đặt lại)
+  // Quit edit start modal ("Sửa ghi nhận": Mục đặt lại)
   const [quitEditModalOpen, setQuitEditModalOpen] = useState(false);
   const [quitEditDateKey, setQuitEditDateKey] = useState(todayKey);
   const [quitEditHour, setQuitEditHour] = useState(() => new Date().getHours());
@@ -268,6 +279,10 @@ export function HabitDetailSheet({
   const [statsPeriod, setStatsPeriod] = useState<StatsPeriod>('month');
   const [statsAnchorKey, setStatsAnchorKey] = useState(safeInitialDate);
   const [allStreaksOpen, setAllStreaksOpen] = useState(false);
+
+  // Weight track tab state
+  const [weightPeriod, setWeightPeriod] = useState<MeasurePeriod>('month');
+  const [weightAnchorKey, setWeightAnchorKey] = useState(safeInitialDate);
 
   // Calendar horizontal swipe carousel state
   const calSwipeRef = useRef<HTMLDivElement | null>(null);
@@ -290,7 +305,14 @@ export function HabitDetailSheet({
   }, []);
 
   useLayoutEffect(() => {
-    if (!propHabit || activeTab !== 'track') return;
+    if (
+      !propHabit ||
+      propHabit.type === 'weight' ||
+      propHabit.type === 'mood' ||
+      activeTab !== 'track'
+    ) {
+      return;
+    }
     const measure = () => {
       const prevEl = calPanelRefs.current[0];
       const currEl = calPanelRefs.current[1];
@@ -326,6 +348,8 @@ export function HabitDetailSheet({
     setViewMonth0(dt.getMonth());
     setStatsPeriod('month');
     setStatsAnchorKey(clamped);
+    setWeightPeriod('month');
+    setWeightAnchorKey(clamped);
     setAllStreaksOpen(false);
     setMenuOpen(false);
     setConfirmDeleteOpen(false);
@@ -384,6 +408,10 @@ export function HabitDetailSheet({
   );
   const weightMeasureEntries = useMemo(
     () => (habit && habit.type === 'weight' ? getActiveWeightEntries(entries, habit.id) : []),
+    [entries, habit],
+  );
+  const moodMeasureEntries = useMemo(
+    () => (habit && habit.type === 'mood' ? getActiveMoodEntries(entries, habit.id) : []),
     [entries, habit],
   );
 
@@ -692,9 +720,9 @@ export function HabitDetailSheet({
     setEditEntryNote(entry.note || '');
   };
 
-  let quitDetailDisplay: { line1: string; line2: string } = {
-    line1: t('quitDaysCount', { n: 0 }),
-    line2: '',
+  let quitDetailDisplay: { line1: string; line2: string; ariaLabel?: string } = {
+    ...formatElapsedTwoLines(0),
+    ariaLabel: formatElapsedAriaLabel(0, lang),
   };
   let quitHasStartedOnSelected = false;
   let quitElapsedSecondsForMilestone = 0;
@@ -704,9 +732,11 @@ export function HabitDetailSheet({
       quitHasStartedOnSelected = Boolean(habit.quitStartedAt);
       const elapsedMs = habit.quitStartedAt ? getQuitElapsedMs(habit, nowMs) : 0;
       quitElapsedSecondsForMilestone = Math.floor(elapsedMs / 1000);
-      quitDetailDisplay = habit.quitStartedAt
-        ? formatQuitDetailDuration(quitElapsedSecondsForMilestone, lang)
-        : { line1: t('quitDaysCount', { n: 0 }), line2: '' };
+      const twoLines = formatElapsedTwoLines(elapsedMs);
+      quitDetailDisplay = {
+        ...twoLines,
+        ariaLabel: formatElapsedAriaLabel(elapsedMs, lang),
+      };
     } else {
       const daysOnDate =
         selectedDateKey > todayKey && !habit.quitStartedAt
@@ -720,9 +750,11 @@ export function HabitDetailSheet({
             );
       quitHasStartedOnSelected = daysOnDate !== null;
       quitElapsedSecondsForMilestone = daysOnDate !== null ? daysOnDate * 86400 : 0;
+      const daysText = t('quitDaysCount', { n: daysOnDate ?? 0 });
       quitDetailDisplay = {
-        line1: t('quitDaysCount', { n: daysOnDate ?? 0 }),
+        line1: daysText,
         line2: '',
+        ariaLabel: daysText,
       };
     }
   }
@@ -1048,10 +1080,10 @@ export function HabitDetailSheet({
       }
     >
 
-      {/* 2-Tab (Weight) or 3-Tab Segmented Control */}
+      {/* 2-Tab (Weight / Mood) or 3-Tab Segmented Control */}
       <SegmentedControl
         value={
-          habit.type === 'weight'
+          habit.type === 'weight' || habit.type === 'mood'
             ? activeTab === 'history'
               ? 'history'
               : 'track'
@@ -1061,7 +1093,7 @@ export function HabitDetailSheet({
         className="lg:w-auto lg:inline-grid mb-4 lg:mb-6"
         itemClassName="px-2.5 sm:px-4"
         options={
-          habit.type === 'weight'
+          habit.type === 'weight' || habit.type === 'mood'
             ? [
                 { value: 'track', label: t('detailTabTrack') },
                 { value: 'history', label: t('detailTabHistory') },
@@ -1069,22 +1101,66 @@ export function HabitDetailSheet({
             : [
                 { value: 'track', label: t('detailTabTrack') },
                 { value: 'stats', label: t('detailTabStats') },
-                { value: 'activity', label: t('detailTabActivity') },
+                { value: 'history', label: t('detailTabHistory') },
               ]
         }
       />
 
       {/* TAB 1: TRACK (Theo dõi) */}
-      {activeTab === 'track' ? (
+      {activeTab === 'track' && habit.type === 'weight' ? (
+        <WeightTrackTab
+          habit={habit}
+          entries={entries}
+          period={weightPeriod}
+          anchorDateKey={weightAnchorKey}
+          todayKey={todayKey}
+          dayRolloverHour={dayRolloverHour}
+          isReadOnly={isReadOnly}
+          onPeriodChange={setWeightPeriod}
+          onAnchorDateChange={setWeightAnchorKey}
+          onSetTarget={onEditHabit ? () => onEditHabit(habit) : undefined}
+          onOpenWeightEntry={
+            onOpenWeightEntry ? () => onOpenWeightEntry(habit, null) : undefined
+          }
+        />
+      ) : activeTab === 'track' && habit.type === 'mood' ? (
+        <MoodTrackTab
+          habit={habit}
+          entries={entries}
+          period={weightPeriod}
+          anchorDateKey={weightAnchorKey}
+          todayKey={todayKey}
+          dayRolloverHour={dayRolloverHour}
+          isReadOnly={isReadOnly}
+          onPeriodChange={setWeightPeriod}
+          onAnchorDateChange={setWeightAnchorKey}
+          onOpenMoodEntry={
+            onOpenMoodEntry ? () => onOpenMoodEntry(habit, null) : undefined
+          }
+        />
+      ) : activeTab === 'track' ? (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-start">
           <Card className="lg:col-span-5 p-4 select-none">
             {/* Calendar Header: [ Streak ] [ Month Year ] [ Locate Today ] */}
             <div className="flex items-center justify-between gap-2 mb-4">
               <div
                 title={
-                  !isMeasure
-                    ? t('streakTooltip', { n: selectedStreak })
-                    : undefined
+                  habit.type === 'mood'
+                    ? t(
+                        habit.goalPeriod === 'week'
+                          ? 'measureStreakWeekTooltip'
+                          : habit.goalPeriod === 'month'
+                            ? 'measureStreakMonthTooltip'
+                            : habit.goalPeriod === 'year'
+                              ? 'measureStreakYearTooltip'
+                              : habit.goalPeriod === 'custom'
+                                ? 'measureStreakCustomTooltip'
+                                : 'measureStreakDayTooltip',
+                        { n: selectedStreak },
+                      )
+                    : !isMeasure
+                      ? t('streakTooltip', { n: selectedStreak })
+                      : undefined
                 }
                 className="h-9 min-w-[36px] px-3 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] inline-flex items-center justify-center gap-1.5 text-[13px] font-semibold tabular-nums shrink-0"
               >
@@ -1110,7 +1186,26 @@ export function HabitDetailSheet({
                     </span>
                   </>
                 ) : habit.type === 'mood' ? (
-                  <Smile className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.75} />
+                  <>
+                    <Smile
+                      className={cn(
+                        'w-4 h-4',
+                        selectedStreak > 0
+                          ? 'text-[var(--text-primary)]'
+                          : 'text-[var(--text-muted)]',
+                      )}
+                      strokeWidth={1.75}
+                    />
+                    <span
+                      className={
+                        selectedStreak > 0
+                          ? 'text-[var(--text-primary)]'
+                          : 'text-[var(--text-muted)]'
+                      }
+                    >
+                      {selectedStreak}
+                    </span>
+                  </>
                 ) : habit.type === 'weight' ? (
                   <Scale className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.75} />
                 ) : (
@@ -1369,7 +1464,8 @@ export function HabitDetailSheet({
                               className={cn(
                                 'relative w-9 h-9 rounded-full flex items-center justify-center text-[13px] tabular-nums transition-colors select-none after:content-[""] after:absolute after:left-1/2 after:top-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:min-w-[44px] after:min-h-[44px]',
                                 !cell.inMonth && !isSelected && 'opacity-40',
-                                isFuture && habit.type !== 'quit' && 'opacity-40 cursor-not-allowed',
+                                isFuture && !isSelected && 'opacity-40',
+                                isFuture && habit.type !== 'quit' && 'cursor-not-allowed',
                                 !tileDisabled && 'cursor-pointer',
                                 isSelected
                                   ? 'text-[var(--pill-fg)] font-semibold'
@@ -1554,14 +1650,20 @@ export function HabitDetailSheet({
                       cycleKey={quitOrbitKey}
                       phaseSeconds={quitOrbitPhaseSec}
                     />
-                    <div className="relative z-10 text-base sm:text-[17px] font-bold tabular-nums leading-snug">
-                      {quitDetailDisplay.line1}
-                    </div>
-                    {quitDetailDisplay.line2 ? (
-                      <div className="relative z-10 text-sm font-medium text-[var(--text-secondary)] mt-1 tabular-nums">
-                        {quitDetailDisplay.line2}
+                    <div
+                      className="relative z-10 flex flex-col items-center tabular-nums"
+                      aria-label={quitDetailDisplay.ariaLabel}
+                    >
+                      <div className="text-base sm:text-[17px] font-bold leading-snug">
+                        {quitDetailDisplay.line1}
                       </div>
-                    ) : null}
+                      <div
+                        aria-hidden={!quitDetailDisplay.line2 ? 'true' : undefined}
+                        className="text-sm font-medium text-[var(--text-secondary)] mt-1 leading-snug min-h-[1.375em]"
+                      >
+                        {quitDetailDisplay.line2 || '\u00A0'}
+                      </div>
+                    </div>
                     {isQuitPaused && quitHasStartedOnSelected && selectedDateKey >= todayKey ? (
                       <div className="relative z-10 text-[10px] font-medium text-[var(--text-muted)] mt-1.5 px-2 leading-tight">
                         {t('quitPausedLabel')}
@@ -1737,7 +1839,7 @@ export function HabitDetailSheet({
                 <div className="text-xl font-bold tabular-nums">
                   {habit.type === 'mood'
                     ? selectedMeasureVal !== undefined
-                      ? getMoodLabel(selectedMeasureVal, lang)
+                      ? formatMoodScoreDisplay(selectedMeasureVal, lang)
                       : t('notLogged')
                     : latestWeightOnDay
                       ? `${formatWeightKgValue(latestWeightOnDay.value)} ${habit.unit || 'kg'}`
@@ -1877,12 +1979,20 @@ export function HabitDetailSheet({
                         : `${entry.value} ${unit}`
                       : entry.kind === 'measure'
                         ? habit.type === 'mood'
-                          ? getMoodLabel(entry.value, lang)
+                          ? formatMoodScoreDisplay(entry.value, lang)
                           : `${formatWeightKgValue(entry.value)} ${habit.unit || 'kg'}`
                         : entry.kind === 'reset'
-                          ? t('resetWithDuration', {
-                              duration: formatDurationVerbose(entry.value, lang),
-                            })
+                          ? (
+                              <span
+                                aria-label={t('resetWithDuration', {
+                                  duration: formatElapsedAriaLabel(Math.max(0, entry.value) * 1000, lang),
+                                })}
+                              >
+                                {t('resetWithDuration', {
+                                  duration: formatElapsedFromSeconds(entry.value),
+                                })}
+                              </span>
+                            )
                           : entry.kind === 'pause'
                             ? t('quitPausedEntryBadge')
                             : entry.kind === 'resume'
@@ -1914,12 +2024,26 @@ export function HabitDetailSheet({
       {/* TAB HISTORY FOR WEIGHT */}
       {activeTab === 'history' && habit.type === 'weight' ? (
         <MeasureHistoryTab
+          mode="weight"
           entries={weightMeasureEntries}
           unit={habit.unit || 'kg'}
           isReadOnly={isReadOnly}
           onSelectEntry={(entry) => onOpenWeightEntry?.(habit, entry)}
           onExportCsv={() => onExportWeightCsv?.(habit, weightMeasureEntries)}
           onDeleteAll={() => onDeleteAllWeightEntries?.(habit)}
+        />
+      ) : null}
+
+      {/* TAB HISTORY FOR MOOD */}
+      {activeTab === 'history' && habit.type === 'mood' ? (
+        <MeasureHistoryTab
+          mode="mood"
+          habit={habit}
+          entries={moodMeasureEntries}
+          isReadOnly={isReadOnly}
+          onSelectEntry={(entry) => onOpenMoodEntry?.(habit, entry)}
+          onExportCsv={() => onExportMoodCsv?.(habit, moodMeasureEntries)}
+          onDeleteAll={() => onDeleteAllMoodEntries?.(habit)}
         />
       ) : null}
 
@@ -1942,8 +2066,8 @@ export function HabitDetailSheet({
         />
       ) : null}
 
-      {/* TAB 3: ACTIVITY HISTORY (Lịch sử hoạt động) */}
-      {activeTab === 'activity' ? (
+      {/* TAB 3: HISTORY (Lịch sử) */}
+      {activeTab === 'history' && habit.type !== 'weight' && habit.type !== 'mood' ? (
         <div className="space-y-3">
           {!isReadOnly ? (
             <form
@@ -1968,7 +2092,7 @@ export function HabitDetailSheet({
           ) : null}
 
           {habitEntries.length === 0 ? (
-            <EmptyState compact description={t('noActivityYet')} />
+            <EmptyState compact description={t('noHistoryYet')} />
           ) : (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
               {habitEntries.map((entry) => (
@@ -1995,13 +2119,18 @@ export function HabitDetailSheet({
                       ) : entry.kind === 'measure' ? (
                         <span className="tabular-nums">
                           {habit.type === 'mood'
-                            ? getMoodLabel(entry.value, lang)
+                            ? formatMoodScoreDisplay(entry.value, lang)
                             : `${entry.value} kg`}
                         </span>
                       ) : entry.kind === 'reset' ? (
-                        <span>
+                        <span
+                          className="tabular-nums"
+                          aria-label={t('resetWithDuration', {
+                            duration: formatElapsedAriaLabel(Math.max(0, entry.value) * 1000, lang),
+                          })}
+                        >
                           {t('resetWithDuration', {
-                            duration: formatDurationVerbose(entry.value, lang),
+                            duration: formatElapsedFromSeconds(entry.value),
                           })}
                         </span>
                       ) : entry.kind === 'pause' ? (
@@ -2393,7 +2522,7 @@ export function HabitDetailSheet({
         ) : null}
       </AppSheet>
 
-      {/* Modal: Mục hoạt động mới (Quit Reset / Pause / Resume) */}
+      {/* Modal: Ghi nhận mới (Quit Reset / Pause / Resume) */}
       {(() => {
         const selectedActionDt = parseDateKey(quitActionDateKey);
         selectedActionDt.setHours(quitActionHour, quitActionMinute, 0, 0);
@@ -2415,7 +2544,7 @@ export function HabitDetailSheet({
             open={quitActionModalOpen}
             onClose={() => setQuitActionModalOpen(false)}
             size="compact"
-            title={t('quitNewActivityTitle')}
+            title={t('quitNewEntryTitle')}
             maxWidthClass="max-w-md"
             dirty={quitActionNote.trim().length > 0}
             primaryAction={{
@@ -2548,12 +2677,12 @@ export function HabitDetailSheet({
         );
       })()}
 
-      {/* Modal: Sửa Mục hoạt động (Edit / Delete Quit Start) */}
+      {/* Modal: Sửa ghi nhận (Edit / Delete Quit Start) */}
       <AppSheet
         open={quitEditModalOpen}
         onClose={() => setQuitEditModalOpen(false)}
         size="compact"
-        title={t('quitEditActivityTitle')}
+        title={t('quitEditEntryTitle')}
         maxWidthClass="max-w-md"
         headerActions={
           <IconButton
@@ -2618,7 +2747,7 @@ export function HabitDetailSheet({
         open={quitStartConflictOpen}
         onClose={() => setQuitStartConflictOpen(false)}
         size="compact"
-        title={t('quitEditActivityTitle')}
+        title={t('quitEditEntryTitle')}
         maxWidthClass="max-w-md"
         primaryAction={{
           label:

@@ -39,7 +39,7 @@ export function MeasurePeriodSelector({
       onValueChange={onChange}
       options={options}
       className={className}
-      itemClassName="px-1.5 sm:px-3 text-[11px] sm:text-[13px]"
+      itemClassName="px-1 sm:px-3 text-[11px] sm:text-[13px]"
     />
   );
 }

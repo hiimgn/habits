@@ -267,3 +267,107 @@ test('OMV sync preserves Weight habit goal fields, new measure timestamp/note, a
   }
 });
 
+test('OMV sync preserves Mood moodFactors, 0-100 scale entries, factorIds, and legacy 1..5 entries', async () => {
+  const { dir, dbPath } = makeTempDbPath('mood-sync');
+  const srv = createHabitsServer({ port: 0, host: '127.0.0.1', dbPath, syncPin: '' });
+  const { port } = await srv.start();
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  try {
+    const moodHabit = {
+      id: 'h-mood',
+      name: 'Tâm trạng',
+      type: 'mood',
+      section: 'other',
+      target: 100,
+      unit: '',
+      weeklyDays: [0, 1, 2, 3, 4, 5, 6],
+      goalPeriod: 'day',
+      moodFactors: [
+        { id: 'cf_coffee', label: 'Cà phê sáng' },
+        { id: 'cf_walk', label: 'Đi dạo' },
+      ],
+      quitStartedAt: null,
+      sortOrder: 0,
+      archived: false,
+      createdAt: '2026-12-01T08:00:00.000Z',
+      updatedAt: '2026-12-09T08:00:00.000Z',
+      deletedAt: null,
+    };
+
+    const newMoodEntry = {
+      id: 'm-new-1',
+      habitId: 'h-mood',
+      dateKey: '2026-12-09',
+      kind: 'measure',
+      value: 78,
+      valueScale: 100,
+      factorIds: ['sleep', 'cf_coffee'],
+      timestamp: '2026-12-09T09:15:00.000Z',
+      occurredAt: '2026-12-09T09:15:00.000Z',
+      note: 'Ngủ sâu, uống cà phê',
+      updatedAt: '2026-12-09T09:16:00.000Z',
+      deletedAt: null,
+    };
+
+    const legacyMoodEntry = {
+      id: 'm-legacy-1',
+      habitId: 'h-mood',
+      dateKey: '2026-12-04',
+      kind: 'measure',
+      value: 4,
+      occurredAt: '2026-12-04T19:00:00.000Z',
+      updatedAt: '2026-12-04T19:00:00.000Z',
+      deletedAt: null,
+    };
+
+    // Device A pushes Mood habit + new 0–100 entry
+    const pushA = await fetch(`${baseUrl}/api/sync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sinceSeq: 0, habits: [moodHabit], entries: [newMoodEntry] }),
+    });
+    assert.equal(pushA.status, 200);
+    const dA = await pushA.json();
+    assert.equal(dA.habits[0].moodFactors.length, 2);
+    assert.equal(dA.habits[0].moodFactors[0].label, 'Cà phê sáng');
+    assert.equal(dA.entries[0].value, 78);
+    assert.equal(dA.entries[0].valueScale, 100);
+    assert.deepEqual(dA.entries[0].factorIds, ['sleep', 'cf_coffee']);
+
+    // Device B pushes a legacy 1..5 Mood entry without valueScale
+    const pushB = await fetch(`${baseUrl}/api/sync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sinceSeq: 0, habits: [], entries: [legacyMoodEntry] }),
+    });
+    assert.equal(pushB.status, 200);
+    const dB = await pushB.json();
+    assert.equal(dB.entries.length, 2);
+
+    // Device A incremental pull receives legacyMoodEntry intact so client normalizer can convert 4 -> 70
+    const pullA = await fetch(`${baseUrl}/api/sync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sinceSeq: dA.serverSeq, habits: [], entries: [] }),
+    });
+    assert.equal(pullA.status, 200);
+    const pulled = await pullA.json();
+    assert.equal(pulled.entries.length, 1);
+    assert.equal(pulled.entries[0].id, 'm-legacy-1');
+    assert.equal(pulled.entries[0].value, 4);
+    assert.equal(pulled.entries[0].valueScale, undefined);
+
+    // /api/export preserves custom moodFactors and both entries
+    const expRes = await fetch(`${baseUrl}/api/export`);
+    assert.equal(expRes.status, 200);
+    const expJson = await expRes.json();
+    assert.equal(expJson.habits[0].moodFactors.length, 2);
+    assert.equal(expJson.entries.length, 2);
+  } finally {
+    await srv.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+

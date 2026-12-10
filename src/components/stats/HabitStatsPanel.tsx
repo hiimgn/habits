@@ -5,13 +5,13 @@ import { Button, Card } from '@/components/ui';
 import {
   addDays,
   formatDateDMY,
-  formatDurationVerbose,
   formatHoursCompact,
   formatMonthYear,
   hasFractionalMinutes,
   isHoursUnit,
   parseDateKey,
 } from '@/lib/date';
+import { formatElapsedAriaLabel, formatElapsedFromSeconds } from '@/lib/elapsed';
 import { displayHabitUnit, useI18n } from '@/lib/i18n';
 import {
   computeHabitPeriodStats,
@@ -129,7 +129,7 @@ export function HabitStatsPanel({
 
   const recordUnit = useMemo(() => {
     if (habit.type === 'quit' || stats.group === 'binary') return t('daysUnit');
-    if (habit.type === 'mood') return '/ 5';
+    if (habit.type === 'mood') return '/ 100';
     if (habit.type === 'weight') return 'kg';
     return displayHabitUnit(habit.unit, habit.unitPlural, 2, lang);
   }, [habit.type, habit.unit, habit.unitPlural, stats.group, t, lang]);
@@ -322,7 +322,7 @@ export function HabitStatsPanel({
                       {habit.type === 'weight'
                         ? 'kg'
                         : habit.type === 'mood'
-                          ? '/ 5'
+                          ? '/ 100'
                           : recordUnit}
                     </span>
                   </>
@@ -515,9 +515,14 @@ export function HabitStatsPanel({
                   className="rounded-xl px-3 py-2 flex items-center justify-between gap-2 shadow-none"
                 >
                   <div className="min-w-0">
-                    <div className="text-xs font-semibold tabular-nums">
+                    <div
+                      className="text-xs font-semibold tabular-nums"
+                      aria-label={t('keptForDuration', {
+                        duration: formatElapsedAriaLabel(Math.max(0, item.value) * 1000, lang),
+                      })}
+                    >
                       {t('keptForDuration', {
-                        duration: formatDurationVerbose(item.value, lang),
+                        duration: formatElapsedFromSeconds(item.value),
                       })}
                     </div>
                     <div className="text-[11px] text-[var(--text-muted)] truncate">

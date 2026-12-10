@@ -34,13 +34,14 @@ import {
   buildMeasureByDate,
   buildQuitResetDates,
   calculateHabitStreakAsOf,
-  formatQuitDuration,
   formatRelativeDateTitle,
   formatWeekHeaderSubtitle,
   getMondayWeekDays,
   getQuitDaysOnDate,
+  getQuitElapsedMs,
   isHabitQuitPaused,
 } from '@/lib/date';
+import { formatElapsedAriaLabel, formatElapsedTwoLines } from '@/lib/elapsed';
 import { useHasOpenSheet } from '@/lib/backStack';
 import {
   getGroupProgress,
@@ -230,25 +231,22 @@ export function HabitsView({
           quitResetDates,
         );
 
-    let quitLines: { line1: string; line2?: string } | null = null;
+    let quitLines: { line1: string; line2?: string; ariaLabel?: string } | null = null;
     if (habit.type === 'quit') {
       if (!habit.quitStartedAt) {
-        quitLines = { line1: '—' };
+        quitLines = { line1: '—', line2: '' };
       } else if (isTodaySelected) {
-        const live = formatQuitDuration(
-          habit.quitStartedAt,
-          nowMs,
-          lang,
-          habit.quitPausedAt,
-          habit.quitPausedMs,
-          habit.quitScheduledResumeAt,
-        );
+        const elapsedMs = getQuitElapsedMs(habit, nowMs);
+        const live = formatElapsedTwoLines(elapsedMs);
+        const paused = isHabitQuitPaused(habit, nowMs);
+        const ariaBase = formatElapsedAriaLabel(elapsedMs, lang);
         quitLines = {
           line1: live.line1,
-          line2: isHabitQuitPaused(habit, nowMs) ? t('quitPausedLabel') : live.line2,
+          line2: paused ? t('quitPausedLabel') : live.line2,
+          ariaLabel: paused ? `${ariaBase}, ${t('quitPausedLabel')}` : ariaBase,
         };
       } else if (isFutureSelected) {
-        quitLines = { line1: '—' };
+        quitLines = { line1: '—', line2: '' };
       } else {
         const days = getQuitDaysOnDate(
           habit,
@@ -258,7 +256,13 @@ export function HabitsView({
           quitResetDates,
         );
         quitLines =
-          days === null ? { line1: '—' } : { line1: t('quitDaysCount', { n: days }) };
+          days === null
+            ? { line1: '—', line2: '' }
+            : {
+                line1: t('quitDaysCount', { n: days }),
+                line2: '',
+                ariaLabel: t('quitDaysCount', { n: days }),
+              };
       }
     }
 

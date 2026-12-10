@@ -147,10 +147,11 @@ export function WeightTrackTab({
                   {stats.goalProgress.isReached ? (
                     <>
                       <Check
-                        className="w-4 h-4 text-[var(--success)] shrink-0"
+                        className="w-4 h-4 text-[var(--text-primary)] shrink-0"
                         strokeWidth={2.25}
+                        aria-hidden="true"
                       />
-                      <span>{t('weightReachedLabel')}</span>
+                      <span>100%</span>
                     </>
                   ) : (
                     <span>{stats.goalProgress.formattedRemaining}</span>
@@ -201,7 +202,7 @@ export function WeightTrackTab({
               <button
                 type="button"
                 onClick={onSetTarget}
-                className="min-h-[44px] px-4 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--border-strong)] active:scale-95 transition-all cursor-pointer shrink-0"
+                className="min-h-[44px] px-2 text-xs font-semibold text-[var(--text-primary)] underline-offset-4 hover:underline active:opacity-70 transition-opacity cursor-pointer shrink-0"
               >
                 {t('weightSetTargetBtn')}
               </button>

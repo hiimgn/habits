@@ -54,7 +54,7 @@ test('classifyHabitStatGroup & getHabitGoodness classify all tracking types accu
   const negativeCount = makeHabit({ type: 'count', goalType: 'negative', target: 1, unit: 'lần', goalPeriod: 'day' });
   const timerHabit = makeHabit({ type: 'timer', goalType: 'positive', target: 30, unit: 'phút' });
   const journalHabit = makeHabit({ type: 'journal', goalType: 'positive', target: 1, unit: 'lần' });
-  const moodHabit = makeHabit({ type: 'mood', target: 3, unit: 'điểm' });
+  const moodHabit = makeHabit({ type: 'mood', target: 100, unit: 'điểm' });
   const weightHabit = makeHabit({ type: 'weight', target: 65, unit: 'kg' });
   const quitHabit = makeHabit({ type: 'quit', target: 0, unit: 'ngày', quitStartedAt: '2026-11-01T00:00:00.000Z' });
 
@@ -409,9 +409,21 @@ test('Case 10: Legacy goalType "none" coerces safely to positive without losing 
   assert.equal(coercedStats.group, 'binary');
   assert.equal(coercedStats.headlineNumeric, 2);
 
-  // Mood & Weight Day view hides chart and renders neutral yesterday reference
-  const moodHabit = makeHabit({ type: 'mood', target: 5, unit: '' });
+  // Mood & Weight Day view hides chart and renders neutral yesterday reference (0–100 scale + legacy 1..5 normalization)
+  const moodHabit = makeHabit({ type: 'mood', target: 100, unit: '' });
   const moodDay = computeHabitPeriodStats(
+    moodHabit,
+    [
+      makeEntry({ kind: 'measure', dateKey: '2026-12-08', value: 75, valueScale: 100 }),
+      makeEntry({ kind: 'measure', dateKey: '2026-12-09', value: 85, valueScale: 100 }),
+    ],
+    { period: 'day', anchorKey: '2026-12-09', todayKey: '2026-12-09', lang: 'vi' },
+  );
+  assert.equal(moodDay.chartKind, 'none');
+  assert.equal(moodDay.headlineValue, '85');
+  assert.equal(moodDay.dayReferenceText, 'Hôm qua: 75 / 100');
+
+  const legacyMoodDay = computeHabitPeriodStats(
     moodHabit,
     [
       makeEntry({ kind: 'measure', dateKey: '2026-12-08', value: 4 }),
@@ -419,9 +431,8 @@ test('Case 10: Legacy goalType "none" coerces safely to positive without losing 
     ],
     { period: 'day', anchorKey: '2026-12-09', todayKey: '2026-12-09', lang: 'vi' },
   );
-  assert.equal(moodDay.chartKind, 'none');
-  assert.equal(moodDay.headlineValue, '5');
-  assert.equal(moodDay.dayReferenceText, 'Hôm qua: 4 / 5');
+  assert.equal(legacyMoodDay.headlineValue, '90');
+  assert.equal(legacyMoodDay.dayReferenceText, 'Hôm qua: 70 / 100');
 
   // Negative goal worsening (2 -> 5): up arrow AND negative red sentiment; unchanged (4 -> 4): neutral
   const negHabit = makeHabit({ type: 'count', goalType: 'negative', target: 2, unit: 'cốc', createdAt: '2026-10-01T00:00:00.000Z' });

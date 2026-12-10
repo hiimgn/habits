@@ -1,4 +1,5 @@
 import type { Lang } from '@/lib/i18n';
+import type { Habit, HabitDraft, HabitSection } from '@/types/habit';
 
 export function clampCustomPeriodDays(value: number | string): number {
   const num = typeof value === 'string' ? Number(value) : value;
@@ -16,3 +17,41 @@ export function getTimerModeSummary(
   }
   return lang === 'vi' ? 'Bấm giờ' : 'Stopwatch';
 }
+
+/**
+ * Resolve persisted quit-habit fields (including legacy `section`) on create/update
+ * so removing the "Nhóm hiển thị" control from the Quit form never drops or overwrites fields.
+ */
+export function resolveQuitHabitSaveFields(
+  values: Pick<
+    HabitDraft,
+    'type' | 'section' | 'quitStartedAt' | 'quitMilestonesEnabled' | 'quitMilestones'
+  >,
+  existing: Pick<
+    Habit,
+    'section' | 'quitStartedAt' | 'quitMilestonesEnabled' | 'quitMilestones'
+  > | null | undefined,
+  nowIso: string,
+): {
+  section: HabitSection;
+  quitStartedAt: string | null;
+  quitMilestonesEnabled: boolean | undefined;
+  quitMilestones: string[] | undefined;
+} {
+  if (values.type !== 'quit') {
+    return {
+      section: values.section,
+      quitStartedAt: null,
+      quitMilestonesEnabled: undefined,
+      quitMilestones: undefined,
+    };
+  }
+  return {
+    section: existing ? existing.section : values.section || 'other',
+    quitStartedAt: values.quitStartedAt || existing?.quitStartedAt || nowIso,
+    quitMilestonesEnabled:
+      values.quitMilestonesEnabled ?? existing?.quitMilestonesEnabled ?? true,
+    quitMilestones: values.quitMilestones ?? existing?.quitMilestones,
+  };
+}
+

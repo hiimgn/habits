@@ -1,6 +1,6 @@
 import { db } from '@/lib/db';
 import { normalizeLegacyMeasureRecord } from '@/lib/measureRecords';
-import type { AppSettings, Habit, HabitEntry } from '@/types/habit';
+import type { AppSettings, Habit, HabitEntry, HabitType } from '@/types/habit';
 
 const META_LAST_SEQ = 'last_server_seq';
 const META_LAST_PUSH_AT = 'last_push_at';
@@ -102,8 +102,14 @@ export async function mergeRecordsIntoLocal(
       }
     }
 
+    const allHabits = await db.habits.toArray();
+    const habitTypeById = new Map<string, HabitType>();
+    for (const h of allHabits) {
+      habitTypeById.set(h.id, h.type);
+    }
+
     for (const rawEntry of incomingEntries) {
-      const e = normalizeLegacyMeasureRecord(rawEntry);
+      const e = normalizeLegacyMeasureRecord(rawEntry, habitTypeById.get(rawEntry.habitId));
       const existing = await db.entries.get(e.id);
       if (!existing || e.updatedAt >= existing.updatedAt) {
         await db.entries.put(e);

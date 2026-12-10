@@ -177,7 +177,7 @@ test('getGroupProgress handles empty, 0/n, partial, and n/n across day/week/mont
   const dayHabits: Habit[] = [
     makeHabit({ id: 'd1', type: 'count', goalPeriod: 'day', target: 2 }),
     makeHabit({ id: 'd2', type: 'timer', goalPeriod: 'day', target: 30 }),
-    makeHabit({ id: 'd3', type: 'mood', goalPeriod: 'day', target: 5 }),
+    makeHabit({ id: 'd3', type: 'mood', goalPeriod: 'day', target: 100 }),
   ];
   assert.deepEqual(getGroupProgress(dayHabits, [], '2026-12-09'), {
     completed: 0,
@@ -188,7 +188,7 @@ test('getGroupProgress handles empty, 0/n, partial, and n/n across day/week/mont
   const partialEntries: HabitEntry[] = [
     makeEntry({ id: 'e1', habitId: 'd1', dateKey: '2026-12-09', value: 2 }),
     makeEntry({ id: 'e2', habitId: 'd2', dateKey: '2026-12-09', value: 15 }),
-    makeEntry({ id: 'e3', habitId: 'd3', dateKey: '2026-12-09', kind: 'measure', value: 4 }),
+    makeEntry({ id: 'e3', habitId: 'd3', dateKey: '2026-12-09', kind: 'measure', value: 75, valueScale: 100 }),
   ];
   const partial = getGroupProgress(dayHabits, partialEntries, '2026-12-09');
   assert.equal(partial.completed, 2);
@@ -474,14 +474,15 @@ test('isHabitCompletedInPeriod evaluates Weight and Mood completion using >= 1 m
       habitId: 'mood-month',
       dateKey: '2026-12-02',
       kind: 'measure',
-      value: 4,
+      value: 75,
+      valueScale: 100,
     }),
   ];
 
   const weightDay = makeHabit({ id: 'weight-day', type: 'weight', goalPeriod: 'day', target: 0 });
   const weightWeek = makeHabit({ id: 'weight-week', type: 'weight', goalPeriod: 'week', target: 0 });
-  const moodDay = makeHabit({ id: 'mood-day', type: 'mood', goalPeriod: 'day', target: 5 });
-  const moodMonth = makeHabit({ id: 'mood-month', type: 'mood', goalPeriod: 'month', target: 5 });
+  const moodDay = makeHabit({ id: 'mood-day', type: 'mood', goalPeriod: 'day', target: 100 });
+  const moodMonth = makeHabit({ id: 'mood-month', type: 'mood', goalPeriod: 'month', target: 100 });
   const weightCustom = makeHabit({
     id: 'weight-custom',
     type: 'weight',
@@ -529,4 +530,86 @@ test('isHabitCompletedInPeriod evaluates Weight and Mood completion using >= 1 m
   const weekGroup = getGroupProgress([weightWeek], entries, '2026-12-09');
   assert.deepEqual(weekGroup, { completed: 1, total: 1, ratio: 1 });
 });
+
+test('quit habit create and edit preserve section, quitStartedAt, quitMilestonesEnabled, and quitMilestones while always grouping under other', async () => {
+  const { resolveQuitHabitSaveFields } = await import('./habitForm');
+  const { getQuitNextMilestone } = await import('./date');
+
+  const nowIso = '2026-12-10T10:00:00.000Z';
+  const createdFields = resolveQuitHabitSaveFields(
+    {
+      type: 'quit',
+      section: 'other',
+      quitStartedAt: '2026-12-09T08:30:00.000Z',
+      quitMilestonesEnabled: true,
+      quitMilestones: ['1d', '1w', '1m'],
+    },
+    null,
+    nowIso,
+  );
+  assert.deepEqual(createdFields, {
+    section: 'other',
+    quitStartedAt: '2026-12-09T08:30:00.000Z',
+    quitMilestonesEnabled: true,
+    quitMilestones: ['1d', '1w', '1m'],
+  });
+
+  // Editing an older Quit habit that stored section: 'daily' keeps section: 'daily' intact
+  // without exposing "Nhóm hiển thị" in the form, while still grouping it into 'other'.
+  const existingQuit = makeHabit({
+    id: 'quit-legacy-daily',
+    type: 'quit',
+    section: 'daily',
+    goalPeriod: 'day',
+    quitStartedAt: '2026-12-01T08:00:00.000Z',
+    quitMilestonesEnabled: true,
+    quitMilestones: ['3d', '1m'],
+  });
+  const updatedFields = resolveQuitHabitSaveFields(
+    {
+      type: 'quit',
+      section: 'other',
+      quitStartedAt: '2026-12-02T09:15:00.000Z',
+      quitMilestonesEnabled: false,
+      quitMilestones: ['3d', '1m'],
+    },
+    existingQuit,
+    nowIso,
+  );
+  assert.equal(updatedFields.section, 'daily');
+  assert.equal(updatedFields.quitStartedAt, '2026-12-02T09:15:00.000Z');
+  assert.equal(updatedFields.quitMilestonesEnabled, false);
+  assert.deepEqual(updatedFields.quitMilestones, ['3d', '1m']);
+
+  const savedDailySectionQuit = makeHabit({
+    ...existingQuit,
+    ...updatedFields,
+  });
+  const savedOtherSectionQuit = makeHabit({
+    id: 'quit-other-section',
+    type: 'quit',
+    section: 'other',
+    goalPeriod: 'week',
+    quitStartedAt: createdFields.quitStartedAt,
+    quitMilestonesEnabled: createdFields.quitMilestonesEnabled,
+    quitMilestones: createdFields.quitMilestones,
+  });
+
+  const grouped = groupHabitsByPeriod([savedDailySectionQuit, savedOtherSectionQuit]);
+  assert.deepEqual(
+    grouped.map((g) => [g.key, g.habits.map((h) => h.id)]),
+    [['other', ['quit-legacy-daily', 'quit-other-section']]],
+  );
+
+  // Saved milestone selections remain functional
+  assert.deepEqual(
+    getQuitNextMilestone(savedOtherSectionQuit, 12 * 3600, true, 'vi'),
+    { label: '1 ngày', percent: 50 },
+  );
+  assert.deepEqual(
+    getQuitNextMilestone(savedDailySectionQuit, 12 * 3600, true, 'vi'),
+    { label: null, percent: 0 },
+  );
+});
+
 

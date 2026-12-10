@@ -61,7 +61,7 @@ function buildDefaultDraftForType(
       name: prefillName,
       type: 'mood',
       section: 'other',
-      target: 5,
+      target: 100,
       unit: '',
       weeklyDays: [0, 1, 2, 3, 4, 5, 6],
       goalType: 'positive',

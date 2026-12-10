@@ -1,5 +1,5 @@
 import { useId, useMemo } from 'react';
-import { Area, CartesianGrid, ComposedChart, XAxis, YAxis } from 'recharts';
+import { Area, CartesianGrid, ComposedChart, ReferenceLine, XAxis, YAxis } from 'recharts';
 import {
   Card,
   ChartContainer,
@@ -21,6 +21,7 @@ interface MeasureLineChartProps {
   yAxisTickFormatter?: (value: number) => string;
   yDomainOverride?: [number, number];
   yTicksOverride?: number[];
+  referenceLines?: readonly number[];
   height?: number;
 }
 
@@ -40,6 +41,7 @@ export function MeasureLineChart({
   yAxisTickFormatter,
   yDomainOverride,
   yTicksOverride,
+  referenceLines,
   height = 200,
 }: MeasureLineChartProps) {
   const { lang, t } = useI18n();
@@ -128,6 +130,15 @@ export function MeasureLineChart({
             strokeOpacity={0.65}
             strokeDasharray="3 3"
           />
+          {referenceLines?.map((val) => (
+            <ReferenceLine
+              key={`ref-${val}`}
+              y={val}
+              stroke="var(--border-subtle)"
+              strokeOpacity={0.6}
+              strokeDasharray="3 3"
+            />
+          ))}
           <XAxis
             dataKey="key"
             ticks={xAxisTicks && xAxisTicks.length > 0 ? [...xAxisTicks] : undefined}
