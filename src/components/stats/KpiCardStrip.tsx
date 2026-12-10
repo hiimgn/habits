@@ -74,7 +74,10 @@ export function KpiCardStrip({ kpis, className }: KpiCardStripProps) {
               <div className="text-[11px] font-medium text-[var(--text-secondary)] truncate">
                 {kpi.label}
               </div>
-              <div className={cn('text-lg sm:text-xl font-bold tabular-nums leading-tight', valColorClass)}>
+              <div
+                className={cn('text-lg sm:text-xl font-bold tabular-nums leading-tight', valColorClass)}
+                aria-label={kpi.ariaLabel}
+              >
                 {kpi.value}
               </div>
               {kpi.subtext ? (

@@ -19,9 +19,12 @@ test('formatElapsedParts & formatElapsedCompact handle invalid, negative, and bo
   assert.equal(formatElapsedCompact(-5000), '0s');
   assert.equal(formatElapsedCompact(Number.NaN), '0s');
   assert.equal(formatElapsedCompact(Number.POSITIVE_INFINITY), '0s');
+  assert.equal(formatElapsedCompact(null as unknown as number), '0s');
+  assert.equal(formatElapsedCompact(undefined as unknown as number), '0s');
 
   // Truncation (never round up)
   assert.equal(formatElapsedCompact(54 * SEC), '54s');
+  assert.equal(formatElapsedCompact(59 * SEC), '59s');
   assert.equal(formatElapsedCompact(59 * SEC + 999), '59s');
 
   // 1 minute boundary

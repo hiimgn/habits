@@ -339,6 +339,24 @@ test('Case 9: Quit resets (fewer = positive), All history > 24 months groups by 
   assert.equal(quitStats.comparison.sentiment, 'positive');
   assert.equal(quitStats.chartKind, 'bar');
 
+  const subDayQuitHabit = makeHabit({
+    type: 'quit',
+    target: 0,
+    unit: 'ngày',
+    quitStartedAt: '2026-12-09T02:57:15.000Z',
+    createdAt: '2026-12-01T00:00:00.000Z',
+  });
+  const subDayStats = computeHabitPeriodStats(subDayQuitHabit, [], {
+    period: 'month',
+    anchorKey: '2026-12-09',
+    todayKey: '2026-12-09',
+    nowMs: new Date('2026-12-09T10:00:00.000Z').getTime(),
+    lang: 'vi',
+  });
+  const subDayCurrentKpi = subDayStats.kpis.find((k) => k.id === 'quit-current');
+  assert.equal(subDayCurrentKpi?.value, '7h 02m 45s');
+  assert.equal(subDayCurrentKpi?.ariaLabel, '7 giờ 2 phút 45 giây');
+
   // > 24 months history groups into yearly bars for binary/cumulative
   const longHabit = makeHabit({
     type: 'journal',

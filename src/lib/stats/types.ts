@@ -48,6 +48,7 @@ export interface StatsKpiItem {
   id: string;
   label: string;
   value: string;
+  ariaLabel?: string;
   subtext?: string;
   sentiment?: DeltaSentiment;
 }

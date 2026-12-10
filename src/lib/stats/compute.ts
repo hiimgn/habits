@@ -20,7 +20,7 @@ import {
   resolveEntryTimestampIso,
   type SkipMode,
 } from '../date';
-import { formatElapsedCompact } from '../elapsed';
+import { formatElapsedAriaLabel, formatElapsedCompact } from '../elapsed';
 import { displayHabitUnit, translate, type Lang } from '../i18n';
 import { normalizeLegacyMeasureRecord } from '../measureRecords';
 import { getMoodBandLabel } from '../mood';
@@ -1716,6 +1716,10 @@ export function computeHabitPeriodStats(
       id: 'quit-current',
       label: translate(lang, 'statsCurrentStreakTitle'),
       value: currentStreakLabel,
+      ariaLabel:
+        records.currentStreak < 1 && habit.quitStartedAt
+          ? formatElapsedAriaLabel(currentQuitMs, lang)
+          : undefined,
     },
     {
       id: 'quit-best',
