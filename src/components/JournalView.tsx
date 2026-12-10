@@ -129,7 +129,7 @@ export function JournalView({
             <button
               type="button"
               onClick={() => onOpenJournalHabit(activeJournalHabit)}
-              className="relative inline-flex items-center justify-center max-w-full text-xs text-muted-foreground hover:text-foreground transition-colors cursor-pointer truncate after:content-[''] after:absolute after:inset-x-0 after:top-1/2 after:-translate-y-1/2 after:min-h-[44px]"
+              className="relative inline-flex items-center justify-center max-w-full text-xs text-muted-foreground hover:text-foreground transition-colors cursor-pointer after:content-[''] after:absolute after:inset-x-0 after:top-1/2 after:-translate-y-1/2 after:min-h-[44px]"
             >
               <span className="truncate tabular-nums">{headerSubtitle}</span>
             </button>
@@ -164,7 +164,9 @@ export function JournalView({
                 />
                 <Input
                   ref={searchInputRef}
-                  type="search"
+                  type="text"
+                  inputMode="search"
+                  enterKeyHint="search"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder={t('journalSearchPlaceholder')}

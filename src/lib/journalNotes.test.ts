@@ -477,10 +477,12 @@ test('MAX_FREE_NOTE_LENGTH is 20000 and matchesJournalSearch is NFC, case-insens
   assert.equal(matchesJournalSearch('Kế hoạch tuần mới', 'tuan'), false);
   assert.equal(matchesJournalSearch('Kế hoạch tuần mới', 'tuần'), true);
 
-  // Case-insensitive + Vietnamese đ/Đ
+  // Case-insensitive + Vietnamese đ/Đ + diacritic distinction with đ/d
   assert.equal(matchesJournalSearch('Đọc sách đêm khuya', 'đọc sách'), true);
   assert.equal(matchesJournalSearch('ĐỌC SÁCH ĐÊM KHUYA', 'đọc'), true);
   assert.equal(matchesJournalSearch('HỌC BÀI TỐI', 'học bài'), true);
+  assert.equal(matchesJournalSearch('Đặt mục tiêu', 'dat'), false);
+  assert.equal(matchesJournalSearch('Đặt mục tiêu', 'đặt'), true);
 
   // NFC vs NFD normalization
   const nfdText = 'Học bài cuối tuần'.normalize('NFD');
@@ -606,10 +608,31 @@ test('calculateJournalStreaks and formatJournalHeaderSubtitle handle day/week ha
     '2 days in a row · Nothing written today',
   );
 
-  // Streak = 0, words > 0 today -> omits streak prefix
+  // Streak = 0 (4 words < target 10, no prior streak), words > 0 today -> omits streak prefix
+  assert.equal(
+    formatJournalHeaderSubtitle({
+      habit: { ...habit, target: 10 },
+      entries: [entries[2]],
+      todayKey: '2026-12-10',
+      lang: 'vi',
+      nowMs,
+    }),
+    '4 từ hôm nay',
+  );
+  assert.equal(
+    formatJournalHeaderSubtitle({
+      habit: { ...habit, target: 10 },
+      entries: [entries[2]],
+      todayKey: '2026-12-10',
+      lang: 'en',
+      nowMs,
+    }),
+    '4 words today',
+  );
+  // When today's own target IS met (4 >= 2), streak becomes 1
   assert.equal(
     formatJournalHeaderSubtitle({ habit, entries: [entries[2]], todayKey: '2026-12-10', lang: 'vi', nowMs }),
-    '4 từ hôm nay',
+    '1 ngày liên tiếp · 4 từ hôm nay',
   );
 
   // Streak = 0 and 0 words today
@@ -646,6 +669,32 @@ test('calculateJournalStreaks and formatJournalHeaderSubtitle handle day/week ha
   assert.equal(
     formatJournalHeaderSubtitle({ habit: weekHabit, entries: weekEntries, todayKey: '2026-12-10', lang: 'vi', nowMs }),
     '2 tuần liên tiếp · 4 từ hôm nay',
+  );
+
+  // Monthly & yearly goalPeriod subtitle units
+  const monthHabit = makeHabit({
+    id: 'h-journal-month',
+    type: 'journal',
+    target: 1,
+    unit: 'lần',
+    goalPeriod: 'month',
+    createdAt: '2026-11-01T00:00:00.000Z',
+  });
+  assert.equal(
+    formatJournalHeaderSubtitle({ habit: monthHabit, entries: weekEntries, todayKey: '2026-12-10', lang: 'vi', nowMs }),
+    '1 tháng liên tiếp · 4 từ hôm nay',
+  );
+  const yearHabit = makeHabit({
+    id: 'h-journal-year',
+    type: 'journal',
+    target: 1,
+    unit: 'lần',
+    goalPeriod: 'year',
+    createdAt: '2026-01-01T00:00:00.000Z',
+  });
+  assert.equal(
+    formatJournalHeaderSubtitle({ habit: yearHabit, entries: weekEntries, todayKey: '2026-12-10', lang: 'vi', nowMs }),
+    '1 năm liên tiếp · 4 từ hôm nay',
   );
 
   // Archived / deleted / null habit returns null

@@ -179,3 +179,78 @@ test('computeJournalStats supports "lần" unit, week/day/year/all buckets, and 
   assert.equal(prevMonthEmpty.formattedDailyAvg, '—');
   assert.equal(prevMonthEmpty.periodTotal, 0);
 });
+
+test('computeJournalStats handles year/all periods, monthly goalLineValue, and dayRolloverHour attribution', () => {
+  const monthGoalHabit = makeJournalHabit({
+    target: 10,
+    unit: 'từ',
+    goalPeriod: 'month',
+    createdAt: '2026-01-01T00:00:00.000Z',
+  });
+  const todayKey = '2026-12-10';
+  const nowMs = new Date(2026, 11, 10, 16, 0, 0).getTime();
+
+  // 01:30 AM on Dec 10 with dayRolloverHour = 3 -> counts on Dec 09
+  const lateNote = createFreeNote({
+    id: 'rollover-dec09',
+    note: 'Viết lúc khuya một hai ba bốn năm', // 8 words
+    dateKey: '2026-12-09',
+    dayRolloverHour: 3,
+    occurredAt: new Date(2026, 11, 10, 1, 30, 0).toISOString(),
+    hasTime: true,
+    now: new Date(2026, 11, 10, 1, 30, 0),
+  });
+  const novNote = createFreeNote({
+    id: 'nov-note',
+    note: 'Tháng mười một hai ba', // 5 words
+    dateKey: '2026-11-15',
+    now: new Date(2026, 10, 15, 10, 0, 0),
+  });
+
+  const yearRes = computeJournalStats({
+    habit: monthGoalHabit,
+    entries: [lateNote, novNote],
+    period: 'year',
+    anchorDateKey: todayKey,
+    todayKey,
+    dayRolloverHour: 3,
+    lang: 'vi',
+    nowMs,
+  });
+  assert.equal(yearRes.goalLineValue, 10);
+  assert.equal(yearRes.chartPoints.length, 12);
+  assert.equal(yearRes.chartPoints[10].current, 5); // Nov
+  assert.equal(yearRes.chartPoints[11].current, 8); // Dec
+  assert.equal(yearRes.periodTotal, 13);
+
+  const allRes = computeJournalStats({
+    habit: monthGoalHabit,
+    entries: [lateNote, novNote],
+    period: 'all',
+    anchorDateKey: todayKey,
+    todayKey,
+    dayRolloverHour: 3,
+    lang: 'vi',
+    nowMs,
+  });
+  assert.equal(allRes.goalLineValue, 10);
+  assert.equal(allRes.chartPoints.length, 2); // 11/26, 12/26
+  assert.equal(allRes.writingDaysCount, 2);
+  // 26 elapsed days from 2026-11-15 through 2026-12-10 -> 13 / 26 = 0.5
+  assert.equal(allRes.dailyAvg, 0.5);
+  assert.equal(allRes.formattedDailyAvg, '0,5 từ');
+
+  // Day view on Dec 09 with rollover = 3 includes the 01:30 AM Dec 10 note at bucket 1h
+  const dec09DayRes = computeJournalStats({
+    habit: monthGoalHabit,
+    entries: [lateNote, novNote],
+    period: 'day',
+    anchorDateKey: '2026-12-09',
+    todayKey,
+    dayRolloverHour: 3,
+    lang: 'vi',
+    nowMs,
+  });
+  assert.equal(dec09DayRes.periodTotal, 8);
+  assert.equal(dec09DayRes.chartPoints[1].current, 8);
+});

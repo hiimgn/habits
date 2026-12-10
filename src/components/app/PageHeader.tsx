@@ -66,7 +66,13 @@ export function PageHeader({
             {titleSuffix ? <div className="shrink-0">{titleSuffix}</div> : null}
           </div>
           {subtitle ? (
-            <p className="text-xs text-muted-foreground mt-0.5 truncate">{subtitle}</p>
+            typeof subtitle === 'string' ? (
+              <p className="text-xs text-muted-foreground mt-0.5 truncate">{subtitle}</p>
+            ) : (
+              <div className="text-xs text-muted-foreground mt-0.5 min-w-0 max-w-full">
+                {subtitle}
+              </div>
+            )
           ) : null}
         </div>
 

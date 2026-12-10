@@ -444,7 +444,7 @@ export function HabitsView({
         onOpenSidebar={onOpenSidebar}
         hasActiveFilter={hasActiveFilter}
         title={headerTitle}
-        subtitle={<span className="tabular-nums">{headerSubtitle}</span>}
+        subtitle={<span className="block truncate tabular-nums">{headerSubtitle}</span>}
         className="mb-3 lg:mb-4"
         actions={
           <IconButton
