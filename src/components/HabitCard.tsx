@@ -262,7 +262,7 @@ export function HabitCard({
               variant="default"
               size="sm"
               title={t('streakTooltip', { n: streak })}
-              className="bg-[var(--bg-inset)] px-2.5 text-[12px] tabular-nums"
+              className="bg-[var(--bg-surface-2)] px-2.5 text-[12px] tabular-nums"
             >
               <Ban
                 strokeWidth={1.75}
@@ -280,7 +280,7 @@ export function HabitCard({
               variant="default"
               size="sm"
               title={t(measureStreakTooltipKey, { n: streak })}
-              className="bg-[var(--bg-inset)] px-2.5 text-[12px] tabular-nums"
+              className="bg-[var(--bg-surface-2)] px-2.5 text-[12px] tabular-nums"
             >
               <Smile
                 className={cn(
@@ -298,7 +298,7 @@ export function HabitCard({
               variant="default"
               size="sm"
               title={t(measureStreakTooltipKey, { n: streak })}
-              className="bg-[var(--bg-inset)] px-2.5 text-[12px] tabular-nums"
+              className="bg-[var(--bg-surface-2)] px-2.5 text-[12px] tabular-nums"
             >
               <Scale
                 className={cn(
@@ -316,7 +316,7 @@ export function HabitCard({
               variant="default"
               size="sm"
               title={t('streakTooltip', { n: streak })}
-              className="bg-[var(--bg-inset)] px-2.5 text-[12px] tabular-nums"
+              className="bg-[var(--bg-surface-2)] px-2.5 text-[12px] tabular-nums"
             >
               {habit.type === 'journal' ? (
                 <NotebookPen className="w-3 h-3 text-[var(--text-secondary)]" strokeWidth={1.75} />

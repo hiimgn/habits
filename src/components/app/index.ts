@@ -21,7 +21,13 @@ export { Chip, ChipBadge, type ChipBadgeProps, type ChipProps, type ChipSize, ty
 export { ChipScroller } from './ChipScroller';
 export { EmptyState } from './EmptyState';
 export { HelpBubble, HelpBubbleProvider } from './HelpBubble';
-export { IconButton, type IconButtonProps, type IconButtonSize, type IconButtonVariant } from './IconButton';
+export {
+  IconButton,
+  type IconButtonProps,
+  type IconButtonShape,
+  type IconButtonSize,
+  type IconButtonVariant,
+} from './IconButton';
 export { PageHeader } from './PageHeader';
 export { QuitOrbitBorder, SegmentedProgressBorder, getIntensityBarStyle } from './ProgressRings';
 export { RadioCard } from './RadioCard';

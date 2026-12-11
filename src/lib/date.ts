@@ -1143,6 +1143,28 @@ export function formatMonthYearComma(year: number, monthIndex0: number, lang: La
 }
 
 /**
+ * Resolve target year, 0-indexed month, and selected dateKey when jumping/shifting to a month:
+ * - Same month as `todayKey` -> selects `todayKey`
+ * - Any other month -> selects the 1st of that month (`YYYY-MM-01`)
+ * - Reports `changed: false` when picked month equals `(viewYear, viewMonth0)`.
+ */
+export function getMonthPickTarget(
+  todayKey: string,
+  viewYear: number,
+  viewMonth0: number,
+  pickedYear: number,
+  pickedMonth0: number,
+): { year: number; month0: number; selectedDateKey: string; changed: boolean } {
+  const normalized = new Date(pickedYear, pickedMonth0, 1, 12, 0, 0, 0);
+  const year = normalized.getFullYear();
+  const month0 = normalized.getMonth();
+  const prefix = `${year}-${String(month0 + 1).padStart(2, '0')}`;
+  const selectedDateKey = todayKey.startsWith(prefix) ? todayKey : `${prefix}-01`;
+  const changed = year !== viewYear || month0 !== viewMonth0;
+  return { year, month0, selectedDateKey, changed };
+}
+
+/**
  * Relative contextual title for the Habits header ("Hôm nay" / "Hôm qua" / "Ngày mai"
  * or short weekday + date like "T2, 7 Thg 12" when further away).
  */
@@ -1157,14 +1179,18 @@ export function formatRelativeDateTitle(dateKey: string, todayKey: string, lang:
     return lang === 'vi' ? 'Ngày mai' : 'Tomorrow';
   }
   const dt = parseDateKey(dateKey);
+  const todayDt = parseDateKey(todayKey);
+  const includeYear = dt.getFullYear() !== todayDt.getFullYear();
   const jsDay = dt.getDay();
   const mondayIdx = jsDay === 0 ? 6 : jsDay - 1;
   const d = dt.getDate();
   const m = dt.getMonth() + 1;
   if (lang === 'vi') {
-    return `${VI_WEEKDAYS[mondayIdx]}, ${d} Thg ${m}`;
+    const base = `${VI_WEEKDAYS[mondayIdx]}, ${d} Thg ${m}`;
+    return includeYear ? `${base}, ${dt.getFullYear()}` : base;
   }
-  return `${EN_WEEKDAYS_TOP[mondayIdx]}, ${EN_MONTHS[m - 1] || 'Jan'} ${d}`;
+  const base = `${EN_WEEKDAYS_TOP[mondayIdx]}, ${EN_MONTHS[m - 1] || 'Jan'} ${d}`;
+  return includeYear ? `${base}, ${dt.getFullYear()}` : base;
 }
 
 /**

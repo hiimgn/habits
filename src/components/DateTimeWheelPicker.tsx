@@ -226,8 +226,10 @@ interface DateTimeWheelPickerProps {
   visibleRows?: 3 | 5;
   showWeekday?: boolean;
   futureDays?: number;
-  /** 'single' keeps combined recent-days column; 'ymd' splits into Day | Month | Year columns. */
-  dateWheelMode?: 'single' | 'ymd';
+  /** 'single' keeps combined recent-days column; 'ymd' splits Day | Month | Year; 'ym' splits Month | Year. */
+  mode?: 'single' | 'ymd' | 'ym';
+  /** Legacy alias for `mode`. */
+  dateWheelMode?: 'single' | 'ymd' | 'ym';
   minYear?: number;
   maxYear?: number;
   onChangeDateKey: (next: string) => void;
@@ -254,6 +256,7 @@ export function DateTimeWheelPicker({
   visibleRows = 3,
   showWeekday = false,
   futureDays = 7,
+  mode,
   dateWheelMode = 'single',
   minYear,
   maxYear,
@@ -262,6 +265,7 @@ export function DateTimeWheelPicker({
   onChangeMinute,
 }: DateTimeWheelPickerProps) {
   const { lang } = useI18n();
+  const activeWheelMode = mode ?? dateWheelMode;
   const [editingCol, setEditingCol] = useState<
     'date' | 'day' | 'month' | 'year' | 'hour' | 'minute' | null
   >(null);
@@ -289,7 +293,7 @@ export function DateTimeWheelPicker({
   }, [includeTime, editingCol]);
 
   const dateOptions = useMemo<WheelOption<string>[]>(() => {
-    if (dateWheelMode === 'ymd') return [];
+    if (activeWheelMode === 'ymd' || activeWheelMode === 'ym') return [];
     const total = Math.max(1, daysDiff(startKey, endKey) + 1);
     return Array.from({ length: total }, (_, i) => {
       const dk = addDays(startKey, i);
@@ -298,7 +302,7 @@ export function DateTimeWheelPicker({
         label: formatWheelDateLabel(dk, lang, showWeekday),
       };
     });
-  }, [dateWheelMode, startKey, endKey, lang, showWeekday]);
+  }, [activeWheelMode, startKey, endKey, lang, showWeekday]);
 
   const maxDayInMonth = useMemo(
     () => new Date(selectedYear, selectedMonth, 0).getDate(),
@@ -339,7 +343,62 @@ export function DateTimeWheelPicker({
     onChangeDateKey(formatDateKey(new Date(safeYear, safeMonth - 1, safeDay, 12, 0, 0, 0)));
   };
 
-  if (dateWheelMode === 'ymd' && !includeTime) {
+  if (activeWheelMode === 'ym' && !includeTime) {
+    return (
+      <div className="flex items-center justify-center gap-3 px-1">
+        <WheelColumn
+          items={monthOptions}
+          value={selectedMonth}
+          onChange={(m) => commitYMD(selectedYear, m, 1)}
+          ariaLabel="Month"
+          visibleRows={visibleRows}
+          className="w-[112px] sm:w-[132px] shrink-0"
+          isEditing={editingCol === 'month'}
+          onStartEdit={() => setEditingCol('month')}
+          renderEditor={() => (
+            <NumericUnitEditor
+              value={selectedMonth}
+              min={1}
+              max={12}
+              ariaLabel="Month"
+              onCommit={(nextMonth) => {
+                commitYMD(selectedYear, nextMonth, 1);
+                setEditingCol(null);
+              }}
+              onCancel={() => setEditingCol(null)}
+            />
+          )}
+        />
+
+        <WheelColumn
+          items={yearOptions}
+          value={selectedYear}
+          onChange={(y) => commitYMD(y, selectedMonth, 1)}
+          ariaLabel="Year"
+          visibleRows={visibleRows}
+          className="w-[100px] sm:w-[116px] shrink-0"
+          isEditing={editingCol === 'year'}
+          onStartEdit={() => setEditingCol('year')}
+          renderEditor={() => (
+            <NumericUnitEditor
+              value={selectedYear}
+              min={resolvedMinYear}
+              max={resolvedMaxYear}
+              digits={4}
+              ariaLabel="Year"
+              onCommit={(nextYear) => {
+                commitYMD(nextYear, selectedMonth, 1);
+                setEditingCol(null);
+              }}
+              onCancel={() => setEditingCol(null)}
+            />
+          )}
+        />
+      </div>
+    );
+  }
+
+  if (activeWheelMode === 'ymd' && !includeTime) {
     return (
       <div className="flex items-center justify-center gap-2 sm:gap-3 px-1">
         <WheelColumn

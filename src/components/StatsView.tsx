@@ -211,12 +211,12 @@ export function StatsView({
     colorProbe.style.display = 'none';
     document.body.appendChild(colorProbe);
 
-    let bgApp = '#09090b';
-    let cardBg = '#111113';
-    let borderSubtle = '#27272a';
+    let bgApp = '#0a0a0a';
+    let cardBg = '#171717';
+    let borderSubtle = 'rgba(255, 255, 255, 0.1)';
     let textPrimary = '#fafafa';
-    let textSecondary = '#a1a1aa';
-    let textMuted = '#71717a';
+    let textSecondary = '#d4d4d4';
+    let textMuted = '#a1a1a1';
     let chartLine = '#60a5fa';
     let chartPrevious = '#8a8a8a';
     let successColor = '#4ade80';
@@ -230,12 +230,12 @@ export function StatsView({
         return computed || fallback;
       };
 
-      bgApp = resolveCssColor('--bg-app', bodyStyles.backgroundColor || '#09090b');
-      cardBg = resolveCssColor('--card', '#111113');
-      borderSubtle = resolveCssColor('--border-subtle', '#27272a');
+      bgApp = resolveCssColor('--bg-app', bodyStyles.backgroundColor || '#0a0a0a');
+      cardBg = resolveCssColor('--card', '#171717');
+      borderSubtle = resolveCssColor('--border-subtle', 'rgba(255, 255, 255, 0.1)');
       textPrimary = resolveCssColor('--text-primary', bodyStyles.color || '#fafafa');
-      textSecondary = resolveCssColor('--text-secondary', '#a1a1aa');
-      textMuted = resolveCssColor('--text-muted', '#71717a');
+      textSecondary = resolveCssColor('--text-secondary', '#d4d4d4');
+      textMuted = resolveCssColor('--text-muted', '#a1a1a1');
       chartLine = resolveCssColor('--chart-line', textPrimary);
       chartPrevious = resolveCssColor('--chart-previous', '#8a8a8a');
       successColor = resolveCssColor('--success', '#4ade80');
@@ -326,12 +326,8 @@ export function StatsView({
             if (chartKind === 'bar') {
               ctx.fillRect(legendX, legendY - 8, 10, 10);
             } else {
-              ctx.setLineDash([4, 4]);
-              ctx.lineWidth = 2;
-              ctx.beginPath();
-              ctx.moveTo(legendX, legendY - 3);
-              ctx.lineTo(legendX + 16, legendY - 3);
-              ctx.stroke();
+              ctx.globalAlpha = 0.75;
+              ctx.fillRect(legendX, legendY - 4, 16, 2);
             }
             ctx.restore();
             legendX += 22;
@@ -442,7 +438,7 @@ export function StatsView({
           const drawSeries = (
             key: 'previous' | 'current',
             strokeColor: string,
-            dashed: boolean,
+            mutedSeries: boolean,
             fillArea: boolean,
           ) => {
             const coords = points
@@ -458,7 +454,7 @@ export function StatsView({
 
             if (fillArea && coords.length > 1) {
               ctx.save();
-              ctx.globalAlpha = 0.14;
+              ctx.globalAlpha = mutedSeries ? 0.08 : 0.14;
               ctx.fillStyle = strokeColor;
               ctx.beginPath();
               ctx.moveTo(coords[0].x, plotY + plotH);
@@ -470,17 +466,20 @@ export function StatsView({
             }
 
             if (coords.length === 1) {
+              ctx.save();
+              if (mutedSeries) ctx.globalAlpha = 0.7;
               ctx.fillStyle = strokeColor;
               ctx.beginPath();
-              ctx.arc(coords[0].x, coords[0].y, 4, 0, Math.PI * 2);
+              ctx.arc(coords[0].x, coords[0].y, mutedSeries ? 3.5 : 4, 0, Math.PI * 2);
               ctx.fill();
+              ctx.restore();
               return;
             }
 
             ctx.save();
+            if (mutedSeries) ctx.globalAlpha = 0.7;
             ctx.strokeStyle = strokeColor;
-            ctx.lineWidth = dashed ? 1.75 : 2.25;
-            if (dashed) ctx.setLineDash([5, 4]);
+            ctx.lineWidth = mutedSeries ? 1.5 : 2.25;
             ctx.beginPath();
             ctx.moveTo(coords[0].x, coords[0].y);
             for (let i = 1; i < coords.length; i += 1) {
@@ -491,7 +490,7 @@ export function StatsView({
           };
 
           if (activeStats.comparison.hasPreviousData) {
-            drawSeries('previous', chartPrevious, true, false);
+            drawSeries('previous', chartPrevious, true, true);
           }
           drawSeries('current', chartLine, false, true);
         }

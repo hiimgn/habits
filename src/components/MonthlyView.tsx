@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Search, X } from 'lucide-react';
+import { Search, X } from 'lucide-react';
+import { DateTimeWheelPicker } from '@/components/DateTimeWheelPicker';
 import { TaskCalendar } from '@/components/TaskCalendar';
-import { IconButton, PageHeader } from '@/components/app';
+import { AppSheet, IconButton, PageHeader, WheelPickerFrame } from '@/components/app';
 import { Button, Input } from '@/components/ui';
-import { formatMonthYearComma, parseDateKey } from '@/lib/date';
+import { formatFullMonthYear, getMonthPickTarget, parseDateKey } from '@/lib/date';
 import { useI18n } from '@/lib/i18n';
 import {
   getTodayNavigationTarget,
@@ -11,7 +12,7 @@ import {
   type TaskCalendarMode,
 } from '@/lib/tasks';
 import { cn, getActiveHabits } from '@/lib/utils';
-import type { Habit, HabitEntry } from '@/types/habit';
+import type { Habit, HabitEntry, TaskPriority } from '@/types/habit';
 
 interface MonthlyViewProps {
   habits: Habit[];
@@ -21,11 +22,16 @@ interface MonthlyViewProps {
   mode: TaskCalendarMode;
   onModeChange: (mode: TaskCalendarMode) => void;
   delayedDoneById: ReadonlyMap<string, boolean>;
+  sidebarOpen?: boolean;
   onOpenSidebar: () => void;
   onSelectedDateChange?: (dateKey: string) => void;
   onEditTask: (task: Habit) => void;
   onToggleTask: (task: Habit) => void;
-  onQuickAddTask: (name: string, dueDateKey: string | null) => Promise<void> | void;
+  onQuickAddTask: (
+    name: string,
+    dueDateKey: string | null,
+    priority: TaskPriority,
+  ) => Promise<void> | void;
   onDeleteCompletedTasks: (taskIds: string[]) => Promise<void> | void;
 }
 
@@ -62,6 +68,7 @@ export function MonthlyView({
   mode,
   onModeChange,
   delayedDoneById,
+  sidebarOpen = false,
   onOpenSidebar,
   onSelectedDateChange,
   onEditTask,
@@ -77,6 +84,10 @@ export function MonthlyView({
   const [viewYear, setViewYear] = useState(todayYear);
   const [viewMonth0, setViewMonth0] = useState(todayMonth0);
   const [calendarDateKey, setCalendarDateKey] = useState(todayKey);
+  const [jumpSheetOpen, setJumpSheetOpen] = useState(false);
+  const [jumpDraftMonthKey, setJumpDraftMonthKey] = useState(
+    () => `${todayYear}-${String(todayMonth0 + 1).padStart(2, '0')}-01`,
+  );
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -98,18 +109,10 @@ export function MonthlyView({
   const onToday = isOnToday(calendarDateKey, viewYear, viewMonth0, todayKey);
 
   const shiftMonth = (delta: number) => {
-    const dt = new Date(viewYear, viewMonth0 + delta, 1);
-    const nextY = dt.getFullYear();
-    const nextM0 = dt.getMonth();
-    setViewYear(nextY);
-    setViewMonth0(nextM0);
-
-    const nextPrefix = `${nextY}-${String(nextM0 + 1).padStart(2, '0')}`;
-    if (todayKey.startsWith(nextPrefix)) {
-      setCalendarDateKey(todayKey);
-    } else if (!calendarDateKey.startsWith(nextPrefix)) {
-      setCalendarDateKey(`${nextPrefix}-01`);
-    }
+    const target = getMonthPickTarget(todayKey, viewYear, viewMonth0, viewYear, viewMonth0 + delta);
+    setViewYear(target.year);
+    setViewMonth0(target.month0);
+    setCalendarDateKey(target.selectedDateKey);
   };
 
   const selectDateFromGrid = (dateKey: string) => {
@@ -137,66 +140,49 @@ export function MonthlyView({
   return (
     <div className="space-y-4 pb-[calc(7.5rem+env(safe-area-inset-bottom))]">
       <PageHeader
-        gridMode="flexCenter"
         onOpenSidebar={onOpenSidebar}
+        sidebarOpen={sidebarOpen}
         title={
-          <span className="tabular-nums">
-            {formatMonthYearComma(viewYear, viewMonth0, lang)}
-          </span>
-        }
-        titlePrefix={
-          <IconButton
-            variant="ghost"
-            size="xs"
-            onClick={() => shiftMonth(-1)}
-            aria-label={t('prevMonth')}
-            title={t('prevMonth')}
+          <button
+            type="button"
+            onClick={() => {
+              setJumpDraftMonthKey(`${viewYear}-${String(viewMonth0 + 1).padStart(2, '0')}-01`);
+              setJumpSheetOpen(true);
+            }}
+            aria-label={t('taskCalendarJumpAria')}
+            className="inline-flex items-center justify-start max-w-full min-h-[44px] px-1.5 rounded-lg align-middle cursor-pointer transition-colors hover:bg-[var(--bg-surface-2)] active:bg-[var(--bg-surface-elevated)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--background)]"
           >
-            <ChevronLeft className="w-4 h-4" strokeWidth={1.75} />
-          </IconButton>
-        }
-        titleSuffix={
-          <IconButton
-            variant="ghost"
-            size="xs"
-            onClick={() => shiftMonth(1)}
-            aria-label={t('nextMonth')}
-            title={t('nextMonth')}
-          >
-            <ChevronRight className="w-4 h-4" strokeWidth={1.75} />
-          </IconButton>
+            <span className="truncate tabular-nums">
+              {formatFullMonthYear(viewYear, viewMonth0, lang)}
+            </span>
+          </button>
         }
         actions={
-          <div className="inline-grid grid-cols-[minmax(44px,1fr)_1px_minmax(44px,1fr)] items-stretch h-10 lg:h-9 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] shrink-0">
-            <button
-              type="button"
+          <div className="flex items-center gap-1 shrink-0">
+            <IconButton
+              variant="ghost"
+              shape="circle"
+              size="sm"
+              disabled={onToday}
               onClick={() => {
                 if (onToday) return;
                 jumpToToday();
               }}
               aria-label={t('goToTodayAria')}
               title={t('goToTodayAria')}
-              aria-disabled={onToday ? 'true' : undefined}
-              className={cn(
-                'relative min-w-[44px] h-full rounded-l-full flex items-center justify-center text-[var(--text-primary)] transition-[background-color,opacity] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--background)]',
-                'after:content-[""] after:absolute after:left-1/2 after:top-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:min-w-[44px] after:min-h-[44px]',
-                onToday
-                  ? 'opacity-40 cursor-default'
-                  : 'cursor-pointer hover:bg-foreground/[0.06] active:opacity-75',
-              )}
+              className="text-[var(--text-primary)]"
             >
               <TargetTodayIcon className="w-[18px] h-[18px]" />
-            </button>
-            <span
-              aria-hidden="true"
-              className="w-px h-[55%] self-center bg-[var(--border-subtle)] pointer-events-none"
-            />
-            <button
-              type="button"
+            </IconButton>
+            <IconButton
+              variant="ghost"
+              shape="circle"
+              size="sm"
+              active={searchOpen}
               aria-label={t('taskSearchAria')}
               title={t('taskSearchAria')}
-              aria-pressed={searchOpen}
               aria-expanded={searchOpen}
+              className="text-[var(--text-primary)]"
               onClick={() => {
                 if (searchOpen) {
                   closeSearch();
@@ -204,16 +190,9 @@ export function MonthlyView({
                   setSearchOpen(true);
                 }
               }}
-              className={cn(
-                'relative min-w-[44px] h-full rounded-r-full flex items-center justify-center text-[var(--text-primary)] transition-[background-color,opacity] cursor-pointer active:opacity-75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--background)]',
-                'after:content-[""] after:absolute after:left-1/2 after:top-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:min-w-[44px] after:min-h-[44px]',
-                searchOpen
-                  ? 'bg-[var(--seg-active-bg)]'
-                  : 'hover:bg-foreground/[0.06]',
-              )}
             >
-              <Search className="w-[18px] h-[18px]" strokeWidth={searchOpen ? 2 : 1.75} />
-            </button>
+              <Search className="w-[18px] h-[18px]" strokeWidth={1.75} />
+            </IconButton>
           </div>
         }
         below={
@@ -284,11 +263,56 @@ export function MonthlyView({
         searchOpen={searchOpen}
         searchQuery={searchQuery}
         onSelectDate={selectDateFromGrid}
+        onShiftMonth={shiftMonth}
         onEditTask={onEditTask}
         onToggleTask={onToggleTask}
         onQuickAddTask={onQuickAddTask}
         onDeleteCompletedTasks={onDeleteCompletedTasks}
       />
+
+      <AppSheet
+        open={jumpSheetOpen}
+        onClose={() => setJumpSheetOpen(false)}
+        size="compact"
+        title={t('taskCalendarJumpTitle')}
+        maxWidthClass="max-w-md"
+        primaryAction={{
+          label: t('doneBtn'),
+          onClick: () => {
+            const picked = parseDateKey(jumpDraftMonthKey);
+            const target = getMonthPickTarget(
+              todayKey,
+              viewYear,
+              viewMonth0,
+              picked.getFullYear(),
+              picked.getMonth(),
+            );
+            if (target.changed) {
+              setViewYear(target.year);
+              setViewMonth0(target.month0);
+              setCalendarDateKey(target.selectedDateKey);
+            }
+            setJumpSheetOpen(false);
+          },
+        }}
+      >
+        <WheelPickerFrame className="bg-[var(--bg-surface-2)] p-2.5">
+          <DateTimeWheelPicker
+            mode="ym"
+            dateKey={jumpDraftMonthKey}
+            todayKey={todayKey}
+            includeTime={false}
+            hour={0}
+            minute={0}
+            visibleRows={5}
+            minYear={todayYear - 5}
+            maxYear={todayYear + 20}
+            onChangeDateKey={setJumpDraftMonthKey}
+            onChangeHour={() => {}}
+            onChangeMinute={() => {}}
+          />
+        </WheelPickerFrame>
+      </AppSheet>
     </div>
   );
 }

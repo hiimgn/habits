@@ -10,20 +10,19 @@ interface PageHeaderProps {
   titlePrefix?: ReactNode;
   titleSuffix?: ReactNode;
   onOpenSidebar?: () => void;
-  hasActiveFilter?: boolean;
+  sidebarOpen?: boolean;
   leftActions?: ReactNode;
   actions?: ReactNode;
   below?: ReactNode;
-  gridMode?: 'symmetric' | 'flexCenter';
   className?: string;
 }
 
 /**
- * Standardized 3-column main-tab header shared across the 3 primary pages
+ * Standardized shadcn sidebar-07 / Notion left-aligned header shared across the 3 primary pages
  * (Thói quen, Nhật ký, Lịch):
- * - symmetric (`1fr / auto / 1fr`): truly centered title when left/right weights match.
- * - flexCenter (`auto / minmax(0,1fr) / auto`): centers title cleanly in remaining space between unequal left/right controls (e.g. Calendar double pill).
- * Zero bottom divider border.
+ * - Ghost square PanelLeft trigger (hover/press background only) + 16px vertical `|` separator + left-aligned title.
+ * - Right-aligned ghost circular action buttons (hover/press background only).
+ * - Zero bottom divider border.
  */
 export function PageHeader({
   title,
@@ -31,77 +30,66 @@ export function PageHeader({
   titlePrefix,
   titleSuffix,
   onOpenSidebar,
-  hasActiveFilter = false,
+  sidebarOpen = false,
   leftActions,
   actions,
   below,
-  gridMode = 'symmetric',
   className,
 }: PageHeaderProps) {
   const { t } = useI18n();
-  const isFlexCenter = gridMode === 'flexCenter';
+  const sidebarLabel = sidebarOpen ? t('closeSidebarAria') : t('openSidebarAria');
 
   return (
     <header className={cn('pt-2 pb-1 space-y-3', className)}>
-      <div
-        className={cn(
-          'grid items-center gap-2 min-h-11',
-          isFlexCenter ? 'grid-cols-[auto_minmax(0,1fr)_auto]' : 'grid-cols-[1fr_auto_1fr]',
-        )}
-      >
-        <div className="flex items-center justify-start gap-1.5 min-w-0">
+      <div className="flex items-center justify-between gap-2 min-h-11">
+        <div className="flex items-center gap-2 min-w-0 flex-1">
           {onOpenSidebar ? (
-            <IconButton
-              variant="surface-elevated"
-              size="md"
-              onClick={onOpenSidebar}
-              badgeDot={hasActiveFilter}
-              aria-label={t('openSidebarAria')}
-              title={t('openSidebarAria')}
-            >
-              <PanelLeft className="w-[18px] h-[18px]" strokeWidth={1.75} />
-            </IconButton>
+            <>
+              <IconButton
+                variant="ghost"
+                shape="square"
+                size="sm"
+                onClick={onOpenSidebar}
+                aria-expanded={sidebarOpen}
+                aria-label={sidebarLabel}
+                title={sidebarLabel}
+                className="text-[var(--text-primary)]"
+              >
+                <PanelLeft className="w-[18px] h-[18px]" strokeWidth={1.75} />
+              </IconButton>
+              <span
+                aria-hidden="true"
+                className="w-px h-4 bg-[var(--border-subtle)] shrink-0"
+              />
+            </>
           ) : null}
           {leftActions}
-        </div>
 
-        <div
-          className={cn(
-            'min-w-0 text-center transition-opacity duration-200 group-data-[timer-pill=open]/app:opacity-0 group-data-[timer-pill=open]/app:pointer-events-none',
-            isFlexCenter ? 'w-full px-0.5 sm:px-1' : 'max-w-[min(64vw,26rem)] px-1',
-          )}
-        >
-          <div
-            className={cn(
-              'flex items-center justify-center min-w-0',
-              isFlexCenter ? 'gap-0.5 sm:gap-1' : 'gap-1',
-            )}
-          >
-            {titlePrefix ? <div className="shrink-0">{titlePrefix}</div> : null}
-            <h1
-              className={cn(
-                'font-semibold tracking-[-0.015em] text-foreground truncate',
-                isFlexCenter ? 'text-[15px] sm:text-lg lg:text-xl' : 'text-lg lg:text-xl',
-              )}
-            >
-              {title}
-            </h1>
-            {titleSuffix ? <div className="shrink-0">{titleSuffix}</div> : null}
+          <div className="min-w-0 flex-1 text-left transition-opacity duration-200 group-data-[timer-pill=open]/app:opacity-0 group-data-[timer-pill=open]/app:pointer-events-none">
+            <div className="flex items-center justify-start min-w-0 gap-1">
+              {titlePrefix ? <div className="shrink-0">{titlePrefix}</div> : null}
+              <h1 className="min-w-0 flex-1 font-semibold tracking-[-0.015em] text-foreground truncate text-lg lg:text-xl">
+                {title}
+              </h1>
+              {titleSuffix ? <div className="shrink-0">{titleSuffix}</div> : null}
+            </div>
+            {subtitle ? (
+              typeof subtitle === 'string' ? (
+                <p className="text-xs text-muted-foreground mt-0.5 truncate">{subtitle}</p>
+              ) : (
+                <div className="text-xs text-muted-foreground mt-0.5 min-w-0 max-w-full">
+                  {subtitle}
+                </div>
+              )
+            ) : null}
           </div>
-          {subtitle ? (
-            typeof subtitle === 'string' ? (
-              <p className="text-xs text-muted-foreground mt-0.5 truncate">{subtitle}</p>
-            ) : (
-              <div className="text-xs text-muted-foreground mt-0.5 min-w-0 max-w-full">
-                {subtitle}
-              </div>
-            )
-          ) : null}
         </div>
 
-        <div className="flex items-center justify-end gap-1.5 min-w-0">
-          {actions}
-        </div>
+        {actions ? (
+          <div className="flex items-center justify-end gap-1 shrink-0">
+            {actions}
+          </div>
+        ) : null}
       </div>
       {below}
     </header>

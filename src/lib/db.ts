@@ -105,6 +105,7 @@ const SETTINGS_META_KEY = 'app_settings_v1';
 const SEEDED_META_KEY = 'seeded_demo_v1';
 const TIMER_STORAGE_KEY = 'habits_active_timer_v1';
 const SIDEBAR_COLLAPSIBLE_KEY = 'habits_sidebar_collapsible_v1';
+const DESKTOP_SIDEBAR_OPEN_KEY = 'habits_desktop_sidebar_open_v1';
 const LAST_COUNTDOWN_SECONDS_KEY = 'habits_last_countdown_sec_v1';
 
 export async function loadSettings(): Promise<AppSettings> {
@@ -170,6 +171,24 @@ export function loadSidebarCollapsibleState(): Record<string, boolean> {
 export function saveSidebarCollapsibleState(state: Record<string, boolean>): void {
   try {
     localStorage.setItem(SIDEBAR_COLLAPSIBLE_KEY, JSON.stringify(state));
+  } catch {
+    // Ignore storage quota / private mode errors.
+  }
+}
+
+export function loadDesktopSidebarOpen(fallback = true): boolean {
+  try {
+    const raw = localStorage.getItem(DESKTOP_SIDEBAR_OPEN_KEY);
+    if (raw === null) return fallback;
+    return raw === 'true';
+  } catch {
+    return fallback;
+  }
+}
+
+export function saveDesktopSidebarOpen(open: boolean): void {
+  try {
+    localStorage.setItem(DESKTOP_SIDEBAR_OPEN_KEY, open ? 'true' : 'false');
   } catch {
     // Ignore storage quota / private mode errors.
   }

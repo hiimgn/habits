@@ -11,7 +11,7 @@ import { ArchivedHabitsSheet } from '@/components/ArchivedHabitsSheet';
 import { CreateHabitSheet } from '@/components/CreateHabitSheet';
 import { HabitDetailSheet } from '@/components/HabitDetailSheet';
 import { HabitFormModal } from '@/components/HabitFormModal';
-import { HabitsView, type HomeFilter } from '@/components/HabitsView';
+import { HabitsView } from '@/components/HabitsView';
 import { JournalNoteSheet, type JournalNoteSavePayload } from '@/components/JournalNoteSheet';
 import { JournalView } from '@/components/JournalView';
 import { MeasureEntrySheet, type MeasureEntrySavePayload } from '@/components/measure';
@@ -49,10 +49,12 @@ import {
   db,
   ensureSeedData,
   loadActiveTimer,
+  loadDesktopSidebarOpen,
   loadLastCountdownSeconds,
   loadSettings,
   restoreDemoData,
   saveActiveTimer,
+  saveDesktopSidebarOpen,
   saveLastCountdownSeconds,
   saveSettings,
 } from '@/lib/db';
@@ -64,6 +66,7 @@ import {
 } from '@/lib/backStack';
 import {
   getDefaultTaskDueDateKey,
+  getOverdueTasks,
   groupHabitsByPeriod,
   isHabitCompletedInPeriod,
   isTaskCompleted,
@@ -107,6 +110,7 @@ import {
   normalizeTasksWithEntries,
   type TaskCalendarMode,
 } from '@/lib/tasks';
+import { useIsDesktop } from '@/lib/useIsDesktop';
 import { cn, createId, findDuplicateHabit, getActiveHabits } from '@/lib/utils';
 import type {
   ActiveTimerState,
@@ -117,13 +121,13 @@ import type {
   HabitList,
   NavTab,
   SyncStatusInfo,
+  TaskPriority,
 } from '@/types/habit';
 
 export function App() {
   recordLayoutRender('App');
   const [ready, setReady] = useState(false);
   const [activeTab, setActiveTab] = useState<NavTab>('habits');
-  const [homeFilter, setHomeFilter] = useState<HomeFilter>('today');
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [habits, setHabits] = useState<Habit[]>([]);
   const [entries, setEntries] = useState<HabitEntry[]>([]);
@@ -144,7 +148,11 @@ export function App() {
   );
   const [detailHabitId, setDetailHabitId] = useState<string | null>(null);
   const [returnToDetailId, setReturnToDetailId] = useState<string | null>(null);
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const isDesktop = useIsDesktop();
+  const [desktopSidebarOpen, setDesktopSidebarOpen] = useState<boolean>(() =>
+    loadDesktopSidebarOpen(true),
+  );
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [archivedOpen, setArchivedOpen] = useState(false);
   const [navCreateMenuOpen, setNavCreateMenuOpen] = useState(false);
   const [calendarMode, setCalendarMode] = useState<TaskCalendarMode>('byDay');
@@ -178,6 +186,41 @@ export function App() {
   const [activeTimer, setActiveTimer] = useState<ActiveTimerState | null>(() => loadActiveTimer());
   const hasOpenSheet = useHasOpenSheet();
   const lastRootBackRef = useRef<number>(0);
+
+  const effectiveSidebarOpen = isDesktop ? desktopSidebarOpen : mobileSidebarOpen;
+  const toggleSidebar = useCallback(() => {
+    if (isDesktop) {
+      setDesktopSidebarOpen((prev) => {
+        const next = !prev;
+        saveDesktopSidebarOpen(next);
+        return next;
+      });
+    } else {
+      setMobileSidebarOpen((prev) => !prev);
+    }
+  }, [isDesktop]);
+
+  useEffect(() => {
+    if (!isDesktop) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
+      if (event.key.toLowerCase() !== 'b') return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (hasOpenSheet) return;
+      event.preventDefault();
+      toggleSidebar();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isDesktop, hasOpenSheet, toggleSidebar]);
 
   const [syncStatus, setSyncStatus] = useState<SyncStatusInfo>({
     state: 'idle',
@@ -792,7 +835,11 @@ export function App() {
     await reloadFromDb();
   };
 
-  const handleQuickAddTask = async (rawName: string, dueDateKey: string | null) => {
+  const handleQuickAddTask = async (
+    rawName: string,
+    dueDateKey: string | null,
+    priority: TaskPriority = 'none',
+  ) => {
     const cleanName = rawName.trim();
     if (!cleanName) return;
     const nowIso = new Date().toISOString();
@@ -807,7 +854,7 @@ export function App() {
       weeklyDays: [0, 1, 2, 3, 4, 5, 6],
       quitStartedAt: null,
       dueDateKey,
-      priority: 'none',
+      priority: normalizeTaskPriority(priority),
       note: '',
       completedAt: null,
       completedDateKey: null,
@@ -1759,6 +1806,11 @@ export function App() {
       )
     : '00:00';
 
+  const hasOverdueTasks = useMemo(
+    () => getOverdueTasks(habits, entries, { todayKey }).length > 0,
+    [habits, entries, todayKey],
+  );
+
   const handleBottomNavAction = () => {
     if (activeTab === 'habits') {
       setNavCreateMenuOpen((v) => !v);
@@ -1800,131 +1852,141 @@ export function App() {
       ) : (
         <div
           data-timer-pill={showLiveTimerBanner ? 'open' : 'closed'}
-          className="group/app min-h-dvh bg-[var(--bg-app)] text-[var(--text-primary)] flex flex-col"
+          className="group/app min-h-dvh bg-[var(--bg-app)] text-[var(--text-primary)] flex"
         >
-          {/* Unified Left Slide-Out Sidebar (opened strictly via header PanelLeft button) */}
+          {/* Unified Notion/shadcn Sidebar: docked collapsible on desktop, slide-out overlay on mobile */}
           <AppSidebar
-            open={sidebarOpen}
-            activeTab={activeTab}
+            open={effectiveSidebarOpen}
+            isDesktop={isDesktop}
             syncStatus={syncStatus}
             integrationStates={settings.integrationStates}
-            onClose={() => setSidebarOpen(false)}
+            onClose={() => setMobileSidebarOpen(false)}
             onOpenStats={() => setStatsOpen(true)}
             onOpenArchived={() => setArchivedOpen(true)}
             onOpenSettings={() => setSettingsOpen(true)}
             onManualSync={() => handleManualSync(false)}
           />
 
-          {/* Fixed Floating Running Timer Pill (overlay, zero layout shift, token colors for Light & Dark) */}
-          {showLiveTimerBanner ? (
-            <button
-              type="button"
-              onClick={() => setTimerDrawerOpen(true)}
-              aria-label={t('timerPillLabel', { clock: bannerDisplayClock })}
-              className="fixed top-[max(0.875rem,env(safe-area-inset-top))] lg:top-[1.625rem] left-1/2 -translate-x-1/2 z-40 rounded-full bg-foreground text-background px-4 h-10 text-xs font-semibold inline-flex items-center gap-2 shadow-[0_8px_24px_rgba(0,0,0,0.22)] hover:opacity-90 active:scale-[0.98] transition-all cursor-pointer tabular-nums after:content-[''] after:absolute after:inset-x-0 after:top-1/2 after:-translate-y-1/2 after:min-h-[44px]"
-            >
-              <span className="w-3 h-3 flex items-center justify-center shrink-0" aria-hidden="true">
-                {activeTimer?.startedAtMs ? (
-                  <span className="w-2 h-2 rounded-full bg-background animate-timer-dot-pulse" />
-                ) : (
-                  <Pause className="w-3 h-3 text-background fill-current" strokeWidth={2} />
+          <div className="flex-1 min-w-0 flex flex-col relative">
+            {/* Fixed Floating Running Timer Pill (overlay, zero layout shift, token colors for Light & Dark) */}
+            {showLiveTimerBanner ? (
+              <button
+                type="button"
+                onClick={() => setTimerDrawerOpen(true)}
+                aria-label={t('timerPillLabel', { clock: bannerDisplayClock })}
+                className={cn(
+                  "fixed top-[max(0.875rem,env(safe-area-inset-top))] lg:top-[1.625rem] left-1/2 -translate-x-1/2 z-40 rounded-full bg-foreground text-background px-4 h-10 text-xs font-semibold inline-flex items-center gap-2 shadow-[0_8px_24px_rgba(0,0,0,0.22)] hover:opacity-90 active:scale-[0.98] transition-all cursor-pointer tabular-nums after:content-[''] after:absolute after:inset-x-0 after:top-1/2 after:-translate-y-1/2 after:min-h-[44px]",
+                  isDesktop && desktopSidebarOpen && 'lg:left-[calc(50%+8rem)]',
                 )}
-              </span>
-              <span className="whitespace-nowrap">
-                {t('timerPillLabel', { clock: bannerDisplayClock })}
-              </span>
-            </button>
-          ) : null}
+              >
+                <span className="w-3 h-3 flex items-center justify-center shrink-0" aria-hidden="true">
+                  {activeTimer?.startedAtMs ? (
+                    <span className="w-2 h-2 rounded-full bg-background animate-timer-dot-pulse" />
+                  ) : (
+                    <Pause className="w-3 h-3 text-background fill-current" strokeWidth={2} />
+                  )}
+                </span>
+                <span className="whitespace-nowrap">
+                  {t('timerPillLabel', { clock: bannerDisplayClock })}
+                </span>
+              </button>
+            ) : null}
 
-          {/* Main Content Container: strictly the 3 top-level tabs */}
-          <main className="flex-1 w-full max-w-md lg:max-w-5xl mx-auto px-3.5 sm:px-6 lg:px-8 pt-1 lg:py-4">
-            <HabitsTabStage
-              active={activeTab === 'habits'}
-              habits={habits}
-              entries={entries}
-              settings={settings}
-              selectedDateKey={selectedDateKey}
-              todayKey={todayKey}
-              homeFilter={homeFilter}
-              onChangeHomeFilter={setHomeFilter}
-              nowMs={nowMs}
-              activeTimer={activeTimer}
-              onOpenSidebar={() => setSidebarOpen(true)}
-              onSelectDateKey={setSelectedDateKey}
-              onUpdateSettings={handleUpdateSettings}
-              onOpenTimer={() => setTimerDrawerOpen(true)}
-              onToggleTask={(task) => handleToggleTask(task, selectedDateKey)}
-              onEditTask={(task) => {
-                setEditingTask(task);
-                setTaskFormOpen(true);
-              }}
-              onSelectHabit={(h) => setDetailHabitId(h.id)}
-              onQuickAction={handleQuickAction}
-              onRefresh={async () => {
-                await reloadFromDb();
-                if (getEffectiveServerBaseUrl(settings.serverUrl) !== null) {
-                  try {
-                    await handleManualSync(false);
-                  } catch {
-                    // Stay offline gracefully on refresh
+            {/* Main Content Container: strictly the 3 top-level tabs */}
+            <main className="flex-1 w-full max-w-md lg:max-w-5xl mx-auto px-3.5 sm:px-6 lg:px-8 pt-1 lg:py-4">
+              <HabitsTabStage
+                active={activeTab === 'habits'}
+                habits={habits}
+                entries={entries}
+                settings={settings}
+                selectedDateKey={selectedDateKey}
+                todayKey={todayKey}
+                nowMs={nowMs}
+                activeTimer={activeTimer}
+                sidebarOpen={effectiveSidebarOpen}
+                onOpenSidebar={toggleSidebar}
+                onSelectDateKey={setSelectedDateKey}
+                onUpdateSettings={handleUpdateSettings}
+                onOpenTimer={() => setTimerDrawerOpen(true)}
+                onSelectHabit={(h) => setDetailHabitId(h.id)}
+                onQuickAction={handleQuickAction}
+                onRefresh={async () => {
+                  await reloadFromDb();
+                  if (getEffectiveServerBaseUrl(settings.serverUrl) !== null) {
+                    try {
+                      await handleManualSync(false);
+                    } catch {
+                      // Stay offline gracefully on refresh
+                    }
                   }
-                }
-              }}
-            />
-            <CalendarTabStage
-              active={activeTab === 'calendar'}
-              habits={habits}
-              entries={entries}
-              todayKey={todayKey}
-              dayRolloverHour={settings.dayRolloverHour}
-              mode={calendarMode}
-              selectedDateKey={calendarSelectedDateKey}
-              onModeChange={setCalendarMode}
-              onOpenSidebar={() => setSidebarOpen(true)}
-              onSelectedDateChange={setCalendarSelectedDateKey}
-              onEditTask={(task) => {
-                setEditingTask(task);
-                setTaskFormOpen(true);
-              }}
-              onToggleTask={(task) => handleToggleTask(task, calendarSelectedDateKey)}
-              onQuickAddTask={handleQuickAddTask}
-              onDeleteCompletedTasks={handleDeleteCompletedTasks}
-            />
-            {activeTab === 'journal' ? (
-              <JournalView
+                }}
+              />
+              <CalendarTabStage
+                active={activeTab === 'calendar'}
                 habits={habits}
                 entries={entries}
                 todayKey={todayKey}
                 dayRolloverHour={settings.dayRolloverHour}
-                nowMs={nowMs}
-                onOpenSidebar={() => setSidebarOpen(true)}
-                onOpenCompose={() =>
-                  setJournalNoteModal({
-                    layer: 1,
-                    editingEntry: null,
-                    defaultDateKey: todayKey,
-                  })
-                }
-                onOpenEditNote={(entry) =>
-                  setJournalNoteModal({
-                    layer: 1,
-                    editingEntry: entry,
-                  })
-                }
-                onOpenJournalHabit={(h) => setDetailHabitId(h.id)}
+                mode={calendarMode}
+                selectedDateKey={calendarSelectedDateKey}
+                onModeChange={setCalendarMode}
+                sidebarOpen={effectiveSidebarOpen}
+                onOpenSidebar={toggleSidebar}
+                onSelectedDateChange={setCalendarSelectedDateKey}
+                onEditTask={(task) => {
+                  setEditingTask(task);
+                  setTaskFormOpen(true);
+                }}
+                onToggleTask={(task) => handleToggleTask(task, calendarSelectedDateKey)}
+                onQuickAddTask={handleQuickAddTask}
+                onDeleteCompletedTasks={handleDeleteCompletedTasks}
               />
-            ) : null}
-          </main>
+              {activeTab === 'journal' ? (
+                <JournalView
+                  habits={habits}
+                  entries={entries}
+                  todayKey={todayKey}
+                  dayRolloverHour={settings.dayRolloverHour}
+                  nowMs={nowMs}
+                  sidebarOpen={effectiveSidebarOpen}
+                  onOpenSidebar={toggleSidebar}
+                  onOpenCompose={() =>
+                    setJournalNoteModal({
+                      layer: 1,
+                      editingEntry: null,
+                      defaultDateKey: todayKey,
+                    })
+                  }
+                  onOpenEditNote={(entry) =>
+                    setJournalNoteModal({
+                      layer: 1,
+                      editingEntry: entry,
+                    })
+                  }
+                  onOpenJournalHabit={(h) => setDetailHabitId(h.id)}
+                />
+              ) : null}
+            </main>
 
-          {/* Unified Floating Bottom Navigation Pill (3 tabs + circular "+") */}
-          <BottomNav
-            items={[
-              { id: 'habits', label: t('navTabHabits'), icon: CheckSquare },
-              { id: 'journal', label: t('navTabJournal'), icon: FileText },
-              { id: 'calendar', label: t('navTabCalendar'), icon: Calendar },
-            ]}
-            activeId={activeTab}
-            hidden={hasOpenSheet || sidebarOpen}
+            {/* Unified Floating Bottom Navigation Pill (3 tabs + circular "+") */}
+            <BottomNav
+              items={[
+                { id: 'habits', label: t('navTabHabits'), icon: CheckSquare },
+                { id: 'journal', label: t('navTabJournal'), icon: FileText },
+                {
+                  id: 'calendar',
+                  label: t('navTabCalendar'),
+                  icon: Calendar,
+                  badgeDot: hasOverdueTasks,
+                  badgeAriaLabel: hasOverdueTasks ? t('calendarOverdueBadgeAria') : undefined,
+                },
+              ]}
+              activeId={activeTab}
+              hidden={hasOpenSheet || (!isDesktop && mobileSidebarOpen)}
+              className={cn(
+                'lg:transition-[padding-left] lg:duration-200 lg:ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:lg:transition-none',
+                isDesktop && desktopSidebarOpen && 'lg:pl-64',
+              )}
             onSelect={(id) => {
               setNavCreateMenuOpen(false);
               setActiveTab(id);
@@ -1966,6 +2028,7 @@ export function App() {
               ) : undefined
             }
           />
+          </div>
 
           {/* Sheets & Modals */}
           <ArchivedHabitsSheet
@@ -2309,16 +2372,13 @@ interface HabitsTabStageProps {
   settings: AppSettings;
   selectedDateKey: string;
   todayKey: string;
-  homeFilter: HomeFilter;
-  onChangeHomeFilter: (next: HomeFilter) => void;
   nowMs: number;
   activeTimer: ActiveTimerState | null;
+  sidebarOpen?: boolean;
   onOpenSidebar: () => void;
   onSelectDateKey: (dateKey: string) => void;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
   onOpenTimer: () => void;
-  onToggleTask: (task: Habit) => void;
-  onEditTask: (task: Habit) => void;
   onSelectHabit: (habit: Habit) => void;
   onQuickAction: (habit: Habit) => void;
   onRefresh: () => Promise<void>;
@@ -2335,16 +2395,13 @@ function HabitsTabStage({
   settings,
   selectedDateKey,
   todayKey,
-  homeFilter,
-  onChangeHomeFilter,
   nowMs,
   activeTimer,
+  sidebarOpen = false,
   onOpenSidebar,
   onSelectDateKey,
   onUpdateSettings,
   onOpenTimer,
-  onToggleTask,
-  onEditTask,
   onSelectHabit,
   onQuickAction,
   onRefresh,
@@ -2385,7 +2442,7 @@ function HabitsTabStage({
     return map;
   }, [nonTaskHabits, habitSnapshots]);
 
-  const delayedContextKey = `${selectedDateKey}|${todayKey}|${homeFilter}`;
+  const delayedContextKey = `${selectedDateKey}|${todayKey}`;
   const delayedDoneById = useDelayedCompletionMap(
     realDoneById,
     delayedContextKey,
@@ -2394,7 +2451,7 @@ function HabitsTabStage({
   );
 
   const groupCollapseInput = useMemo(() => {
-    const groupedRaw = homeFilter === 'tasks' ? [] : groupHabitsByPeriod(nonTaskHabits);
+    const groupedRaw = groupHabitsByPeriod(nonTaskHabits);
     const groups: GroupCollapseSyncItem[] = [];
     for (const { key, habits: groupHabits } of groupedRaw) {
       if (key === 'other') continue;
@@ -2433,7 +2490,6 @@ function HabitsTabStage({
       groups,
     };
   }, [
-    homeFilter,
     nonTaskHabits,
     delayedDoneById,
     realDoneById,
@@ -2455,19 +2511,16 @@ function HabitsTabStage({
       settings={settings}
       selectedDateKey={selectedDateKey}
       todayKey={todayKey}
-      homeFilter={homeFilter}
-      onChangeHomeFilter={onChangeHomeFilter}
       delayedDoneById={delayedDoneById}
       collapseRecords={collapseRecords}
       onToggleGroupCollapsed={toggleGroupCollapsed}
       nowMs={nowMs}
       activeTimer={activeTimer}
+      sidebarOpen={sidebarOpen}
       onOpenSidebar={onOpenSidebar}
       onSelectDateKey={onSelectDateKey}
       onUpdateSettings={onUpdateSettings}
       onOpenTimer={onOpenTimer}
-      onToggleTask={onToggleTask}
-      onEditTask={onEditTask}
       onSelectHabit={onSelectHabit}
       onQuickAction={onQuickAction}
       onRefresh={onRefresh}
@@ -2484,11 +2537,16 @@ interface CalendarTabStageProps {
   mode: TaskCalendarMode;
   selectedDateKey: string;
   onModeChange: (next: TaskCalendarMode) => void;
+  sidebarOpen?: boolean;
   onOpenSidebar: () => void;
   onSelectedDateChange: (dateKey: string) => void;
   onEditTask: (task: Habit) => void;
   onToggleTask: (task: Habit) => void;
-  onQuickAddTask: (name: string, dueDateKey: string | null) => Promise<void> | void;
+  onQuickAddTask: (
+    name: string,
+    dueDateKey: string | null,
+    priority: TaskPriority,
+  ) => Promise<void> | void;
   onDeleteCompletedTasks: (taskIds: string[]) => Promise<void> | void;
 }
 
@@ -2506,6 +2564,7 @@ function CalendarTabStage({
   mode,
   selectedDateKey,
   onModeChange,
+  sidebarOpen = false,
   onOpenSidebar,
   onSelectedDateChange,
   onEditTask,
@@ -2544,6 +2603,7 @@ function CalendarTabStage({
       mode={mode}
       onModeChange={onModeChange}
       delayedDoneById={delayedDoneById}
+      sidebarOpen={sidebarOpen}
       onOpenSidebar={onOpenSidebar}
       onSelectedDateChange={onSelectedDateChange}
       onEditTask={onEditTask}

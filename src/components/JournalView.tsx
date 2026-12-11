@@ -22,6 +22,7 @@ interface JournalViewProps {
   todayKey: string;
   dayRolloverHour: number;
   nowMs: number;
+  sidebarOpen?: boolean;
   onOpenSidebar: () => void;
   onOpenCompose: () => void;
   onOpenEditNote: (entry: HabitEntry) => void;
@@ -44,6 +45,7 @@ export function JournalView({
   todayKey,
   dayRolloverHour,
   nowMs,
+  sidebarOpen = false,
   onOpenSidebar,
   onOpenCompose,
   onOpenEditNote,
@@ -123,13 +125,14 @@ export function JournalView({
     <div className="space-y-4 pb-[calc(7.5rem+env(safe-area-inset-bottom))]">
       <PageHeader
         onOpenSidebar={onOpenSidebar}
+        sidebarOpen={sidebarOpen}
         title={t('navTabJournal')}
         subtitle={
           headerSubtitle && activeJournalHabit ? (
             <button
               type="button"
               onClick={() => onOpenJournalHabit(activeJournalHabit)}
-              className="relative inline-flex items-center justify-center max-w-full text-xs text-muted-foreground hover:text-foreground transition-colors cursor-pointer after:content-[''] after:absolute after:inset-x-0 after:top-1/2 after:-translate-y-1/2 after:min-h-[44px]"
+              className="relative inline-flex items-center justify-start max-w-full text-xs text-muted-foreground hover:text-foreground transition-colors cursor-pointer after:content-[''] after:absolute after:inset-x-0 after:top-1/2 after:-translate-y-1/2 after:min-h-[44px]"
             >
               <span className="truncate tabular-nums">{headerSubtitle}</span>
             </button>
@@ -137,12 +140,14 @@ export function JournalView({
         }
         actions={
           <IconButton
-            variant="surface-elevated"
-            size="md"
+            variant="ghost"
+            shape="circle"
+            size="sm"
             active={searchOpen}
             aria-label={t('journalSearchAria')}
             title={t('journalSearchAria')}
             aria-expanded={searchOpen}
+            className="text-[var(--text-primary)]"
             onClick={() => {
               if (searchOpen) {
                 closeSearch();

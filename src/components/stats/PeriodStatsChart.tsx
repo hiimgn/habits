@@ -5,7 +5,6 @@ import {
   BarChart,
   CartesianGrid,
   ComposedChart,
-  Line,
   ReferenceLine,
   XAxis,
   YAxis,
@@ -57,7 +56,9 @@ export function PeriodStatsChart({
   height = 190,
 }: PeriodStatsChartProps) {
   const { t } = useI18n();
-  const gradientId = useId().replace(/:/g, '');
+  const baseGradientId = useId().replace(/:/g, '');
+  const gradientId = `${baseGradientId}-curr`;
+  const prevGradientId = `${baseGradientId}-prev`;
 
   const chartConfig = useMemo<ChartConfig>(
     () => ({
@@ -126,8 +127,8 @@ export function PeriodStatsChart({
                 />
               ) : (
                 <span
-                  className="w-3.5 border-t-2 border-dashed shrink-0"
-                  style={{ borderColor: 'var(--chart-previous)' }}
+                  className="w-3.5 h-[2px] rounded-full shrink-0 opacity-75"
+                  style={{ backgroundColor: 'var(--chart-previous)' }}
                 />
               )}
               <span>{t('statsPrevPeriodLegend')}</span>
@@ -228,8 +229,12 @@ export function PeriodStatsChart({
           >
             <defs>
               <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="var(--chart-line)" stopOpacity={0.2} />
+                <stop offset="0%" stopColor="var(--chart-line)" stopOpacity={0.22} />
                 <stop offset="100%" stopColor="var(--chart-line)" stopOpacity={0.01} />
+              </linearGradient>
+              <linearGradient id={prevGradientId} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="var(--chart-previous)" stopOpacity={0.14} />
+                <stop offset="100%" stopColor="var(--chart-previous)" stopOpacity={0.01} />
               </linearGradient>
             </defs>
             <CartesianGrid
@@ -286,13 +291,14 @@ export function PeriodStatsChart({
               )}
             />
             {hasPreviousData ? (
-              <Line
+              <Area
                 type="monotone"
                 dataKey="previous"
                 name={t('statsPrevPeriodLegend')}
                 stroke="var(--chart-previous)"
-                strokeWidth={1.75}
-                strokeDasharray="4 4"
+                strokeOpacity={0.7}
+                strokeWidth={1.5}
+                fill={`url(#${prevGradientId})`}
                 dot={false}
                 activeDot={{ r: 3.5, fill: 'var(--chart-previous)', strokeWidth: 0 }}
                 connectNulls={connectNulls}

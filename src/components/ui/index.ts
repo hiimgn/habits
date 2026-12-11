@@ -1,5 +1,6 @@
 export { Button, buttonVariants, type ButtonProps, type ButtonSize, type ButtonVariant } from './button';
 export { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from './card';
+export { Checkbox, type CheckboxProps } from './checkbox';
 export { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from './chart';
 export { Collapsible, CollapsibleContent, CollapsibleTrigger } from './collapsible';
 export {

@@ -15,13 +15,10 @@ import {
   Rows3,
   SlidersHorizontal,
   Timer,
-  X,
 } from 'lucide-react';
 import { HabitCard } from '@/components/HabitCard';
-import { TaskCard } from '@/components/TaskCard';
 import {
   AnimatedGroupSection,
-  Chip,
   EmptyState,
   IconButton,
   PageHeader,
@@ -39,7 +36,6 @@ import {
   buildQuitResetDates,
   calculateHabitStreakAsOf,
   formatRelativeDateTitle,
-  formatWeekHeaderSubtitle,
   getMondayWeekDays,
   getQuitDaysOnDate,
   getQuitElapsedMs,
@@ -54,7 +50,6 @@ import { buildHabitTotalsByDateForHabit, isFreeNoteEntry } from '@/lib/journalNo
 import {
   getEffectiveGroupCollapsed,
   getGroupProgress,
-  getOverdueTasks,
   getRestrictOnlyGroupProgress,
   groupHabitsByPeriod,
   isHabitCompletedInPeriod,
@@ -82,16 +77,12 @@ import type {
   ViewMode,
 } from '@/types/habit';
 
-export type HomeFilter = 'today' | 'tasks' | 'habits';
-
 interface HabitsViewProps {
   habits: Habit[];
   entries: HabitEntry[];
   settings: AppSettings;
   selectedDateKey: string;
   todayKey: string;
-  homeFilter: HomeFilter;
-  onChangeHomeFilter: (next: HomeFilter) => void;
   delayedDoneById: ReadonlyMap<string, boolean>;
   collapseRecords: Partial<Record<HabitGroupKey, GroupCollapseRecord>>;
   onToggleGroupCollapsed: (
@@ -101,12 +92,11 @@ interface HabitsViewProps {
   ) => void;
   nowMs: number;
   activeTimer: ActiveTimerState | null;
+  sidebarOpen?: boolean;
   onOpenSidebar: () => void;
   onSelectDateKey: (dateKey: string) => void;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
   onOpenTimer: () => void;
-  onToggleTask: (task: Habit) => void;
-  onEditTask: (task: Habit) => void;
   onSelectHabit: (habit: Habit) => void;
   onQuickAction: (habit: Habit) => void;
   onRefresh?: () => Promise<void> | void;
@@ -427,19 +417,16 @@ export function HabitsView({
   settings,
   selectedDateKey,
   todayKey,
-  homeFilter,
-  onChangeHomeFilter,
   delayedDoneById,
   collapseRecords,
   onToggleGroupCollapsed,
   nowMs,
   activeTimer,
+  sidebarOpen = false,
   onOpenSidebar,
   onSelectDateKey,
   onUpdateSettings,
   onOpenTimer,
-  onToggleTask,
-  onEditTask,
   onSelectHabit,
   onQuickAction,
   onRefresh,
@@ -447,7 +434,6 @@ export function HabitsView({
   recordLayoutRender('HabitsView');
   const { lang, t } = useI18n();
   const isPageCovered = useIsPageCovered();
-  const [overdueCollapsed, setOverdueCollapsed] = useState(false);
   const [otherCollapsed, setOtherCollapsed] = useState(false);
 
   const toggleGroupCollapsed = (
@@ -526,9 +512,6 @@ export function HabitsView({
   };
 
   const activeHabits = getActiveHabits(habits);
-
-  const overdueTasks =
-    homeFilter === 'habits' ? [] : getOverdueTasks(habits, entries, { todayKey });
 
   // Per-date habit state
   const nonTaskHabits = activeHabits.filter((h) => h.type !== 'task');
@@ -620,7 +603,7 @@ export function HabitsView({
     };
   });
 
-  const groupedRaw = homeFilter === 'tasks' ? [] : groupHabitsByPeriod(nonTaskHabits);
+  const groupedRaw = groupHabitsByPeriod(nonTaskHabits);
   const enrichedById = new Map(enriched.map((item) => [item.habit.id, item]));
   const completionSnapshotsById = new Map<string, HabitCompletionSnapshot>(
     enriched.map((item) => [
@@ -633,7 +616,7 @@ export function HabitsView({
     ]),
   );
 
-  const delayedContextKey = `${selectedDateKey}|${todayKey}|${homeFilter}`;
+  const delayedContextKey = `${selectedDateKey}|${todayKey}`;
 
   const visibleHabitGroups = groupedRaw
     .map(({ key, habits: groupHabits }) => {
@@ -711,18 +694,7 @@ export function HabitsView({
     }
   };
 
-  const hasActiveFilter = homeFilter !== 'today';
-  const activeFilterLabel =
-    homeFilter === 'tasks'
-      ? t('filterAllTasks')
-      : homeFilter === 'habits'
-        ? t('filterAllHabits')
-        : '';
-
   const headerTitle = formatRelativeDateTitle(selectedDateKey, todayKey, lang);
-  const headerSubtitle = hasActiveFilter
-    ? t('filteringLabel', { label: activeFilterLabel })
-    : formatWeekHeaderSubtitle(weekDays, lang);
 
   return (
     <div
@@ -807,17 +779,17 @@ export function HabitsView({
         </div>
       ) : null}
 
-      {/* Unified 3-column Header: PanelLeft | Relative Date + Month/Range | Single Cross-Fade Clock/Target */}
+      {/* Unified shadcn-style Header: [PanelLeft] | Title | Ghost Circular Timer/Today */}
       <PageHeader
         onOpenSidebar={onOpenSidebar}
-        hasActiveFilter={hasActiveFilter}
+        sidebarOpen={sidebarOpen}
         title={headerTitle}
-        subtitle={<span className="block truncate tabular-nums">{headerSubtitle}</span>}
         className="mb-3 lg:mb-4"
         actions={
           <IconButton
-            variant="surface-elevated"
-            size="md"
+            variant="ghost"
+            shape="circle"
+            size="sm"
             onClick={() => {
               if (isTodaySelected) {
                 onOpenTimer();
@@ -827,6 +799,7 @@ export function HabitsView({
             }}
             aria-label={isTodaySelected ? t('openTimer') : t('today')}
             title={isTodaySelected ? t('openTimer') : t('today')}
+            className="text-[var(--text-primary)]"
           >
             <span className="relative w-[18px] h-[18px] flex items-center justify-center">
               <Timer
@@ -850,25 +823,12 @@ export function HabitsView({
           </IconButton>
         }
         below={
-          <div className="hidden lg:flex items-center justify-between gap-3 flex-wrap">
-            <SegmentedControl
-              size="sm"
-              fullWidth={false}
-              value={homeFilter}
-              onValueChange={onChangeHomeFilter}
-              options={[
-                { value: 'today', label: t('filterTodayView') },
-                { value: 'tasks', label: t('filterAllTasks') },
-                { value: 'habits', label: t('filterAllHabits') },
-              ]}
-            />
-
+          <div className="hidden xl:flex items-center justify-end gap-3">
             <SegmentedControl
               size="sm"
               fullWidth={false}
               value={settings.viewMode}
               onValueChange={(next) => onUpdateSettings({ viewMode: next })}
-              className="hidden xl:inline-grid"
               options={[
                 {
                   value: 'compact',
@@ -1094,88 +1054,8 @@ export function HabitsView({
         </IconButton>
       </div>
 
-      {/* Active Filter Chip Strip */}
-      {hasActiveFilter ? (
-        <div className="flex items-center gap-2 flex-wrap mb-3">
-          <Chip variant="selected" size="sm" onClick={() => onChangeHomeFilter('today')}>
-            <span>{activeFilterLabel}</span>
-            <X className="w-3.5 h-3.5" strokeWidth={1.75} />
-          </Chip>
-        </div>
-      ) : null}
-
       {/* Main Card Lists */}
       <div className="space-y-5">
-        {/* Overdue Tasks Section (topmost, hidden when empty) */}
-        {overdueTasks.length > 0 ? (
-          <AnimatedGroupSection
-            isCollapsed={overdueCollapsed}
-            contextKey={delayedContextKey}
-            cardCount={overdueTasks.length}
-            renderHeader={(chevronStyle) => (
-              <button
-                type="button"
-                onClick={() => setOverdueCollapsed((v) => !v)}
-                className="w-full flex items-center justify-between py-1.5 mb-2 cursor-pointer"
-              >
-                <div className="flex items-center gap-2.5">
-                  <span
-                    className="w-2 h-2 rounded-full bg-[var(--dot-red)] shrink-0"
-                    aria-hidden="true"
-                  />
-                  <span className="text-[15px] font-medium text-[var(--text-primary)]">
-                    {t('overdueSection')}
-                  </span>
-                </div>
-                <div className="flex items-center gap-2.5">
-                  <span className="text-sm text-[var(--text-muted)] tabular-nums">
-                    {overdueTasks.length}
-                  </span>
-                  <span className="w-7 h-7 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-secondary)]">
-                    <ChevronDown
-                      style={chevronStyle}
-                      className={cn(
-                        'w-4 h-4 group-collapse-chevron',
-                        overdueCollapsed && '-rotate-90',
-                      )}
-                      strokeWidth={1.75}
-                    />
-                  </span>
-                </div>
-              </button>
-            )}
-          >
-            {({ motion, timings }) => (
-              <StaticAnimatedCardGrid
-                ids={overdueTasks.map((task) => task.id)}
-                layoutKey="overdue"
-                className="grid grid-cols-1 xl:grid-cols-2 gap-2.5"
-                isCollapsed={overdueCollapsed}
-                motion={motion}
-                timings={timings}
-                renderItem={(_id, idx) => {
-                  const task = overdueTasks[idx];
-                  return (
-                    <TaskCard
-                      task={task}
-                      done={false}
-                      todayKey={todayKey}
-                      overdueSectionStyle
-                      onEdit={onEditTask}
-                      onToggle={onToggleTask}
-                    />
-                  );
-                }}
-              />
-            )}
-          </AnimatedGroupSection>
-        ) : null}
-
-        {/* Overdue Tasks Only — non-overdue tasks live in Calendar tab (MonthlyView / TaskCalendar) */}
-        {homeFilter === 'tasks' && overdueTasks.length === 0 ? (
-          <EmptyState compact description={t('emptyTasksFilter')} />
-        ) : null}
-
         {/* Period-Grouped Habit Sections */}
         {visibleHabitGroups.map(
           ({
@@ -1371,9 +1251,7 @@ export function HabitsView({
           },
         )}
 
-        {homeFilter !== 'tasks' &&
-        visibleHabitGroups.length === 0 &&
-        overdueTasks.length === 0 ? (
+        {visibleHabitGroups.length === 0 ? (
           <EmptyState compact description={t('emptyDaily')} />
         ) : null}
       </div>

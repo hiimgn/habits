@@ -1,19 +1,18 @@
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import {
-  ArrowUp,
   ChevronDown,
   MoreHorizontal,
   Trash2,
 } from 'lucide-react';
 import { TaskCard } from '@/components/TaskCard';
+import { TaskMonthGrid } from '@/components/TaskMonthGrid';
+import { TaskQuickAddBar } from '@/components/TaskQuickAddBar';
 import {
   AnimatedGroupSection,
-  ChipBadge,
   EmptyState,
   FlipAnimatedCardGrid,
   IconButton,
   SegmentedControl,
-  SlidingPillTrack,
 } from '@/components/app';
 import { ConfirmActionDialog } from '@/components/measure/ConfirmActionDialog';
 import {
@@ -22,13 +21,8 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-  Input,
 } from '@/components/ui';
-import {
-  formatFullDate,
-  getMonthCalendarGrid,
-  getWeekdayHeaders,
-} from '@/lib/date';
+import { formatFullDate } from '@/lib/date';
 import { isTaskCompleted } from '@/lib/grouping';
 import { useI18n } from '@/lib/i18n';
 import {
@@ -43,7 +37,7 @@ import {
   type TaskDotPriority,
 } from '@/lib/tasks';
 import { cn } from '@/lib/utils';
-import type { Habit, HabitEntry } from '@/types/habit';
+import type { Habit, HabitEntry, TaskPriority } from '@/types/habit';
 
 interface TaskCalendarProps {
   tasks: Habit[];
@@ -59,28 +53,19 @@ interface TaskCalendarProps {
   searchOpen: boolean;
   searchQuery: string;
   onSelectDate: (dateKey: string) => void;
+  onShiftMonth: (delta: number) => void;
   onEditTask: (task: Habit) => void;
   onToggleTask: (task: Habit) => void;
-  onQuickAddTask: (name: string, dueDateKey: string | null) => Promise<void> | void;
+  onQuickAddTask: (
+    name: string,
+    dueDateKey: string | null,
+    priority: TaskPriority,
+  ) => Promise<void> | void;
   onDeleteCompletedTasks: (taskIds: string[]) => Promise<void> | void;
 }
 
-const DOT_COLOR_CLASS: Record<TaskDotPriority, string> = {
-  high: 'bg-[var(--dot-red)]',
-  medium: 'bg-[var(--dot-yellow)]',
-  low: 'bg-[var(--dot-blue)]',
-  none: 'bg-[var(--dot-gray)] opacity-60',
-};
-
-const DOT_ARIA_KEY: Record<
-  TaskDotPriority,
-  'taskDotHighAria' | 'taskDotMediumAria' | 'taskDotLowAria' | 'taskDotNoneAria'
-> = {
-  high: 'taskDotHighAria',
-  medium: 'taskDotMediumAria',
-  low: 'taskDotLowAria',
-  none: 'taskDotNoneAria',
-};
+const TASK_GROUP_CONTAINER_CLASS =
+  'rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden divide-y divide-[var(--border-subtle)]/60';
 
 export function TaskCalendar({
   tasks,
@@ -96,18 +81,13 @@ export function TaskCalendar({
   searchOpen,
   searchQuery,
   onSelectDate,
+  onShiftMonth,
   onEditTask,
   onToggleTask,
   onQuickAddTask,
   onDeleteCompletedTasks,
 }: TaskCalendarProps) {
   const { lang, t } = useI18n();
-  const grid = useMemo(() => getMonthCalendarGrid(year, monthIndex0), [year, monthIndex0]);
-  const weekdayHeaders = getWeekdayHeaders(lang);
-
-  const [quickDraft, setQuickDraft] = useState('');
-  const quickAddWrapRef = useRef<HTMLFormElement | null>(null);
-  const quickAddInputRef = useRef<HTMLInputElement | null>(null);
 
   const [overdueCollapsed, setOverdueCollapsed] = useState(false);
   const [todoCollapsed, setTodoCollapsed] = useState(false);
@@ -157,15 +137,15 @@ export function TaskCalendar({
 
   const dotByDateKey = useMemo(() => {
     const map = new Map<string, TaskDotPriority | null>();
-    for (const cell of grid) {
-      const dayTasks = datedTasksByDateKey.get(cell.dateKey);
-      map.set(
-        cell.dateKey,
-        dayTasks && dayTasks.length > 0 ? getDayDot(dayTasks, { doneById: realDoneById }) : null,
-      );
+    for (const [dateKey, dayTasks] of datedTasksByDateKey.entries()) {
+      if (dayTasks.length === 0) continue;
+      const dot = getDayDot(dayTasks, { doneById: realDoneById });
+      if (dot) {
+        map.set(dateKey, dot);
+      }
     }
     return map;
-  }, [grid, datedTasksByDateKey, realDoneById]);
+  }, [datedTasksByDateKey, realDoneById]);
 
   const groups = useMemo(
     () =>
@@ -235,15 +215,6 @@ export function TaskCalendar({
     groups.noDue.length === 0 &&
     groups.completed.length === 0;
 
-  const handleQuickAddSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = quickDraft.trim();
-    if (!trimmed) return;
-    setQuickDraft('');
-    await onQuickAddTask(trimmed, quickAddDefaultDueKey);
-    quickAddInputRef.current?.focus();
-  };
-
   const renderGroupHeader = ({
     title,
     count,
@@ -262,113 +233,46 @@ export function TaskCalendar({
     <button
       type="button"
       onClick={onToggle}
-      className="w-full flex items-center justify-between py-1.5 mb-2 cursor-pointer"
+      className="w-full min-h-[44px] py-2 flex items-center justify-between gap-2 cursor-pointer"
     >
       <div className="flex items-center gap-2 min-w-0">
         {leadingDotClass ? (
           <span className={cn('w-2 h-2 rounded-full shrink-0', leadingDotClass)} aria-hidden="true" />
         ) : null}
-        <span className="text-[14px] font-medium text-[var(--text-primary)] truncate">{title}</span>
+        <span className="text-[13px] font-medium text-[var(--text-primary)] truncate">{title}</span>
+        <span className="text-xs font-medium text-[var(--text-muted)] tabular-nums shrink-0">{count}</span>
       </div>
-      <div className="flex items-center gap-2 shrink-0">
-        <span className="text-xs text-[var(--text-muted)] tabular-nums">{count}</span>
-        <span className="w-7 h-7 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-secondary)]">
-          <ChevronDown
-            style={chevronStyle}
-            className={cn('w-4 h-4 group-collapse-chevron', collapsed && '-rotate-90')}
-            strokeWidth={1.75}
-          />
-        </span>
-      </div>
+      <ChevronDown
+        style={chevronStyle}
+        className={cn(
+          'w-4 h-4 text-[var(--text-muted)] shrink-0 group-collapse-chevron',
+          collapsed && '-rotate-90',
+        )}
+        strokeWidth={1.75}
+      />
     </button>
   );
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-5 items-start">
-      {/* Month Calendar Grid */}
-      <div className="lg:col-span-7 rounded-2xl overflow-hidden border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
-        <div className="grid grid-cols-7 border-b border-[var(--border-subtle)] bg-[var(--bg-inset)]">
-          {weekdayHeaders.map((hdr) => (
-            <div
-              key={hdr}
-              className="py-2 text-[11px] font-medium text-center text-[var(--text-secondary)] border-r last:border-r-0 border-[var(--border-subtle)]"
-            >
-              {hdr}
-            </div>
-          ))}
-        </div>
+      <div className="lg:col-span-7 space-y-4">
+        <TaskMonthGrid
+          year={year}
+          monthIndex0={monthIndex0}
+          todayKey={todayKey}
+          selectedDateKey={selectedDateKey}
+          dotByDateKey={dotByDateKey}
+          onSelectDate={onSelectDate}
+          onShiftMonth={onShiftMonth}
+        />
 
-        <SlidingPillTrack
-          activeKey={grid.some((c) => c.dateKey === selectedDateKey) ? selectedDateKey : null}
-          resetKey={grid[15]?.dateKey}
-          className="grid grid-cols-7"
-          pillClassName="z-10 bg-[var(--text-primary)]/[0.06] ring-1 ring-inset ring-[var(--border-strong)]/70"
-        >
-          {grid.map((cell, idx) => {
-            const dot = dotByDateKey.get(cell.dateKey) ?? null;
-            const isSelected = cell.dateKey === selectedDateKey;
-            const isToday = cell.dateKey === todayKey;
-            const isLastCol = idx % 7 === 6;
-            const isLastRow = idx >= grid.length - 7;
-
-            return (
-              <div
-                key={cell.dateKey}
-                data-pill-active={isSelected ? 'true' : undefined}
-                role="button"
-                tabIndex={0}
-                aria-pressed={isSelected}
-                onClick={() => onSelectDate(cell.dateKey)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    onSelectDate(cell.dateKey);
-                  }
-                }}
-                className={cn(
-                  'min-w-0 min-h-[52px] sm:min-h-[60px] lg:min-h-[64px] py-2 px-1 border-[var(--border-subtle)] flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors',
-                  !isLastCol && 'border-r',
-                  !isLastRow && 'border-b',
-                  !cell.inMonth
-                    ? 'bg-[var(--bg-inset)]/60'
-                    : isSelected
-                      ? 'bg-[var(--bg-surface)]'
-                      : 'bg-[var(--bg-surface)] hover:bg-[var(--bg-surface-2)]/50',
-                )}
-              >
-                {isToday ? (
-                  <ChipBadge
-                    variant="selected"
-                    size="xs"
-                    className="relative z-20 h-6 min-w-6 px-1.5 tabular-nums justify-center text-[12px]"
-                  >
-                    {cell.dayNumber}
-                  </ChipBadge>
-                ) : (
-                  <span
-                    className={cn(
-                      'relative z-20 h-6 flex items-center justify-center text-[13px] font-medium tabular-nums leading-none',
-                      cell.inMonth
-                        ? 'text-[var(--text-primary)]'
-                        : 'text-[var(--text-muted)]/45',
-                    )}
-                  >
-                    {cell.dayNumber}
-                  </span>
-                )}
-
-                <div className="relative z-20 h-2 flex items-center justify-center">
-                  {dot ? (
-                    <span
-                      className={cn('w-1.5 h-1.5 rounded-full', DOT_COLOR_CLASS[dot])}
-                      aria-label={t(DOT_ARIA_KEY[dot])}
-                    />
-                  ) : null}
-                </div>
-              </div>
-            );
-          })}
-        </SlidingPillTrack>
+        {!searchOpen ? (
+          <TaskQuickAddBar
+            placeholder={quickAddPlaceholder}
+            defaultDueDateKey={quickAddDefaultDueKey}
+            onSubmitTask={onQuickAddTask}
+          />
+        ) : null}
       </div>
 
       {/* Task List / Search Panel */}
@@ -381,7 +285,7 @@ export function TaskCalendar({
               ids={searchResults.map((task) => task.id)}
               animateContextKey={`search|${trimmedSearch}|${todayKey}`}
               layoutKey="task-search"
-              className="space-y-2"
+              className={TASK_GROUP_CONTAINER_CLASS}
               isCollapsed={false}
               motion={{
                 contextKey: `search|${trimmedSearch}`,
@@ -433,46 +337,11 @@ export function TaskCalendar({
               </h2>
             ) : null}
 
-            {/* Quick-add bar */}
-            <form
-              ref={quickAddWrapRef}
-              onSubmit={handleQuickAddSubmit}
-              className="relative w-full"
-            >
-              <Input
-                ref={quickAddInputRef}
-                type="text"
-                enterKeyHint="done"
-                value={quickDraft}
-                onChange={(e) => setQuickDraft(e.target.value)}
-                onFocus={() => {
-                  quickAddWrapRef.current?.scrollIntoView({
-                    behavior: 'smooth',
-                    block: 'nearest',
-                  });
-                }}
-                placeholder={quickAddPlaceholder}
-                aria-label={quickAddPlaceholder}
-                className="h-11 pr-12 w-full"
-              />
-              <IconButton
-                type="submit"
-                variant={quickDraft.trim() ? 'primary' : 'ghost'}
-                size="sm"
-                disabled={!quickDraft.trim()}
-                aria-label={t('taskQuickSubmitAria')}
-                title={t('taskQuickSubmitAria')}
-                className="absolute right-1.5 top-1/2 -translate-y-1/2"
-              >
-                <ArrowUp className="w-4 h-4" strokeWidth={2} />
-              </IconButton>
-            </form>
-
             {/* Empty states */}
             {isEmptyByDay ? <EmptyState compact description={t('noTasksOnDay')} /> : null}
             {isEmptyAll ? <EmptyState compact description={t('taskEmptyAll')} /> : null}
 
-            <div className="space-y-4">
+            <div className="space-y-6">
               {/* Overdue (shared between By day and All) */}
               {groups.overdue.length > 0 ? (
                 <AnimatedGroupSection
@@ -495,7 +364,7 @@ export function TaskCalendar({
                       ids={groups.overdue.map((task) => task.id)}
                       animateContextKey={animateContextKey}
                       layoutKey={`overdue-${mode}`}
-                      className="space-y-2"
+                      className={TASK_GROUP_CONTAINER_CLASS}
                       isCollapsed={overdueCollapsed}
                       suppressFlip={overdueCollapsed || motion.isAnimating}
                       motion={motion}
@@ -540,7 +409,7 @@ export function TaskCalendar({
                       ids={groups.todo.map((task) => task.id)}
                       animateContextKey={animateContextKey}
                       layoutKey="byDay-todo"
-                      className="space-y-2"
+                      className={TASK_GROUP_CONTAINER_CLASS}
                       isCollapsed={todoCollapsed}
                       suppressFlip={todoCollapsed || motion.isAnimating}
                       motion={motion}
@@ -584,7 +453,7 @@ export function TaskCalendar({
                       ids={groups.today.map((task) => task.id)}
                       animateContextKey={animateContextKey}
                       layoutKey="all-today"
-                      className="space-y-2"
+                      className={TASK_GROUP_CONTAINER_CLASS}
                       isCollapsed={todayCollapsed}
                       suppressFlip={todayCollapsed || motion.isAnimating}
                       motion={motion}
@@ -597,7 +466,6 @@ export function TaskCalendar({
                             task={task}
                             done={Boolean(realDoneById.get(id))}
                             todayKey={todayKey}
-                            showDueDate
                             onEdit={onEditTask}
                             onToggle={onToggleTask}
                           />
@@ -624,17 +492,17 @@ export function TaskCalendar({
                   }
                 >
                   {({ motion, timings }) => (
-                    <div className="space-y-3">
+                    <div className="space-y-4">
                       {groups.upcoming.map((bucket) => (
-                        <div key={bucket.dateKey} className="space-y-2">
-                          <div className="text-xs font-medium text-[var(--text-secondary)] px-0.5 tabular-nums">
+                        <div key={bucket.dateKey} className="space-y-1.5">
+                          <div className="text-xs font-medium text-[var(--text-muted)] px-0.5 tabular-nums">
                             {formatTaskDueLine(bucket.dateKey, todayKey, lang)}
                           </div>
                           <FlipAnimatedCardGrid
                             ids={bucket.tasks.map((task) => task.id)}
                             animateContextKey={animateContextKey}
                             layoutKey={`all-upcoming-${bucket.dateKey}`}
-                            className="space-y-2"
+                            className={TASK_GROUP_CONTAINER_CLASS}
                             isCollapsed={upcomingCollapsed}
                             suppressFlip={upcomingCollapsed || motion.isAnimating}
                             motion={motion}
@@ -647,7 +515,6 @@ export function TaskCalendar({
                                   task={task}
                                   done={Boolean(realDoneById.get(id))}
                                   todayKey={todayKey}
-                                  showDueDate
                                   onEdit={onEditTask}
                                   onToggle={onToggleTask}
                                 />
@@ -681,7 +548,7 @@ export function TaskCalendar({
                       ids={groups.noDue.map((task) => task.id)}
                       animateContextKey={animateContextKey}
                       layoutKey="all-noDue"
-                      className="space-y-2"
+                      className={TASK_GROUP_CONTAINER_CLASS}
                       isCollapsed={noDueCollapsed}
                       suppressFlip={noDueCollapsed || motion.isAnimating}
                       motion={motion}
@@ -711,16 +578,16 @@ export function TaskCalendar({
                   contextKey={animateContextKey}
                   cardCount={visibleCompleted.length}
                   renderHeader={(chevronStyle) => (
-                    <div className="flex items-center justify-between gap-2 py-1.5 mb-2">
+                    <div className="flex items-center justify-between gap-2 min-h-[44px] py-1">
                       <button
                         type="button"
                         onClick={() => setCompletedCollapsed((v) => !v)}
-                        className="flex-1 min-w-0 flex items-center justify-between cursor-pointer"
+                        className="flex-1 min-w-0 min-h-[44px] flex items-center gap-2 text-left cursor-pointer"
                       >
-                        <span className="text-[14px] font-medium text-[var(--text-secondary)] truncate">
+                        <span className="text-[13px] font-medium text-[var(--text-secondary)] truncate">
                           {t('taskGroupCompleted')}
                         </span>
-                        <span className="text-xs text-[var(--text-muted)] tabular-nums ml-2">
+                        <span className="text-xs font-medium text-[var(--text-muted)] tabular-nums shrink-0">
                           {groups.completed.length}
                         </span>
                       </button>
@@ -751,7 +618,7 @@ export function TaskCalendar({
                           type="button"
                           onClick={() => setCompletedCollapsed((v) => !v)}
                           aria-label={t('taskGroupCompleted')}
-                          className="relative w-7 h-7 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-secondary)] cursor-pointer after:content-[''] after:absolute after:-inset-2"
+                          className="relative w-8 h-8 flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors cursor-pointer after:content-[''] after:absolute after:-inset-1.5"
                         >
                           <ChevronDown
                             style={chevronStyle}
@@ -772,7 +639,7 @@ export function TaskCalendar({
                         ids={visibleCompleted.map((task) => task.id)}
                         animateContextKey={animateContextKey}
                         layoutKey={`completed-${mode}`}
-                        className="space-y-2"
+                        className={TASK_GROUP_CONTAINER_CLASS}
                         isCollapsed={completedCollapsed}
                         suppressFlip={completedCollapsed || motion.isAnimating}
                         motion={motion}

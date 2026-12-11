@@ -9,6 +9,8 @@ export interface BottomNavItem<T extends string = string> {
   id: T;
   label: string;
   icon: ComponentType<{ className?: string; strokeWidth?: number }>;
+  badgeDot?: boolean;
+  badgeAriaLabel?: string;
 }
 
 interface BottomNavProps<T extends string> {
@@ -116,6 +118,12 @@ export function BottomNav<T extends string>({
                     onSelect(item.id);
                   }}
                   aria-current={active ? 'page' : undefined}
+                  aria-label={
+                    item.badgeDot && item.badgeAriaLabel
+                      ? `${item.label} — ${item.badgeAriaLabel}`
+                      : undefined
+                  }
+                  title={item.badgeDot ? item.badgeAriaLabel : undefined}
                   className={cn(
                     'relative z-10 min-h-[48px] h-12 rounded-full flex flex-col items-center justify-center gap-0.5 text-[11px] transition-colors cursor-pointer px-1.5',
                     active
@@ -123,10 +131,18 @@ export function BottomNav<T extends string>({
                       : 'text-muted-foreground hover:text-foreground/80 font-medium',
                   )}
                 >
-                  <Icon
-                    className="w-[18px] h-[18px] shrink-0"
-                    strokeWidth={active ? 2 : 1.75}
-                  />
+                  <span className="relative inline-flex items-center justify-center shrink-0">
+                    <Icon
+                      className="w-[18px] h-[18px] shrink-0"
+                      strokeWidth={active ? 2 : 1.75}
+                    />
+                    {item.badgeDot ? (
+                      <span
+                        aria-hidden="true"
+                        className="absolute -top-0.5 -right-2.5 w-2 h-2 rounded-full bg-[var(--dot-red)]"
+                      />
+                    ) : null}
+                  </span>
                   <span className="leading-tight whitespace-nowrap">{item.label}</span>
                 </button>
               );
