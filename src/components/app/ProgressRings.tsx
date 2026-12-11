@@ -20,6 +20,7 @@ interface SegmentedProgressBorderProps {
   size: number;
   radius: number;
   strokeWidth?: number;
+  trackStrokeWidth?: number;
   segments: number;
   ratio?: number;
   layers?: ProgressRingLayer[];
@@ -44,6 +45,7 @@ export function SegmentedProgressBorder({
   size,
   radius,
   strokeWidth = 2.5,
+  trackStrokeWidth,
   segments,
   ratio = 0,
   layers,
@@ -283,7 +285,10 @@ export function SegmentedProgressBorder({
         fill="none"
         pathLength={1000}
         stroke={trackColor}
-        strokeWidth={isMulti ? Math.max(1.8, strokeWidth - 0.3) : Math.max(1.5, strokeWidth - 0.8)}
+        strokeWidth={
+          trackStrokeWidth ??
+          (isMulti ? Math.max(1.8, strokeWidth - 0.3) : Math.max(1.5, strokeWidth - 0.8))
+        }
         strokeDasharray={isMulti ? `${dash} ${gap}` : undefined}
         strokeDashoffset={isMulti ? dashOffset : undefined}
         strokeLinecap={isMulti ? 'round' : undefined}

@@ -224,7 +224,7 @@ export function JournalView({
               <button
                 type="button"
                 onClick={onOpenCompose}
-                className="w-full min-h-[44px] rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)] active:scale-[0.995] px-4 py-3 flex items-center gap-2.5 text-left text-sm text-[var(--text-muted)] transition-all cursor-pointer"
+                className="w-full min-h-[44px] rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)] active:scale-[0.995] px-4 py-3 flex items-center gap-2.5 text-left text-sm text-[var(--text-muted)] transition-[border-color,transform] cursor-pointer"
               >
                 <SquarePen
                   className="w-4 h-4 shrink-0 text-[var(--text-secondary)]"
@@ -257,7 +257,7 @@ export function JournalView({
                             key={entry.id}
                             type="button"
                             onClick={() => onOpenEditNote(entry)}
-                            className="w-full text-left rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)] active:scale-[0.995] px-4 py-3.5 transition-all cursor-pointer space-y-2"
+                            className="w-full text-left rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)] active:scale-[0.995] px-4 py-3.5 transition-[border-color,transform] cursor-pointer space-y-2"
                           >
                             <p className="text-sm text-[var(--text-primary)] leading-relaxed whitespace-pre-wrap break-words line-clamp-4">
                               {entry.note}

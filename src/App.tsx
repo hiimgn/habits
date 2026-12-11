@@ -11,7 +11,7 @@ import { ArchivedHabitsSheet } from '@/components/ArchivedHabitsSheet';
 import { CreateHabitSheet } from '@/components/CreateHabitSheet';
 import { HabitDetailSheet } from '@/components/HabitDetailSheet';
 import { HabitFormModal } from '@/components/HabitFormModal';
-import { HabitsView } from '@/components/HabitsView';
+import { HabitsView, type HomeFilter } from '@/components/HabitsView';
 import { JournalNoteSheet, type JournalNoteSavePayload } from '@/components/JournalNoteSheet';
 import { JournalView } from '@/components/JournalView';
 import { MeasureEntrySheet, type MeasureEntrySavePayload } from '@/components/measure';
@@ -25,6 +25,7 @@ import { TimerQuickModal } from '@/components/TimerQuickModal';
 import { AppSheet, AppSidebar, BottomNav, HelpBubbleProvider } from '@/components/app';
 import { Button } from '@/components/ui';
 import {
+  buildHabitSkipsByDate,
   buildMeasureByDate,
   formatDateKey,
   formatFullDate,
@@ -61,15 +62,23 @@ import {
   setRootBackHandler,
   useHasOpenSheet,
 } from '@/lib/backStack';
-import { getDefaultTaskDueDateKey } from '@/lib/grouping';
+import {
+  getDefaultTaskDueDateKey,
+  groupHabitsByPeriod,
+  isHabitCompletedInPeriod,
+  sortHabitsInGroup,
+} from '@/lib/grouping';
 import { findExistingJournalHabit, resolveQuitHabitSaveFields } from '@/lib/habitForm';
 import { I18nContext, displayUnit, translate, type TKey } from '@/lib/i18n';
+import { JOURNAL_FREE_NOTE_HABIT_ID, buildHabitTotalsByDateForHabit, createFreeNote, softDeleteFreeNote, updateFreeNote } from '@/lib/journalNotes';
+import { initLayoutDebugMonitor, recordLayoutRender } from '@/lib/layoutDebug';
+import { SORT_DELAY_MS, prefersReducedMotion } from '@/lib/motionTiming';
+import { PageCoverProvider, useIsPageCovered } from '@/lib/pageCover';
 import {
-  JOURNAL_FREE_NOTE_HABIT_ID,
-  createFreeNote,
-  softDeleteFreeNote,
-  updateFreeNote,
-} from '@/lib/journalNotes';
+  useDelayedCompletionMap,
+  useGroupAutoCollapse,
+  type GroupCollapseSyncItem,
+} from '@/lib/useDelayedCompletionMap';
 import {
   buildMoodCsv,
   buildWeightCsv,
@@ -103,8 +112,10 @@ import type {
 } from '@/types/habit';
 
 export function App() {
+  recordLayoutRender('App');
   const [ready, setReady] = useState(false);
   const [activeTab, setActiveTab] = useState<NavTab>('habits');
+  const [homeFilter, setHomeFilter] = useState<HomeFilter>('today');
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [habits, setHabits] = useState<Habit[]>([]);
   const [entries, setEntries] = useState<HabitEntry[]>([]);
@@ -200,6 +211,21 @@ export function App() {
     document.title = t('appTitle');
     document.documentElement.lang = settings.language;
   }, [settings.language, t]);
+
+  const i18nContextValue = useMemo(
+    () => ({ lang: settings.language, t }),
+    [settings.language, t],
+  );
+
+  const prevActiveTabRef = useRef<NavTab>(activeTab);
+  useEffect(() => {
+    if (prevActiveTabRef.current !== activeTab) {
+      prevActiveTabRef.current = activeTab;
+      window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+    }
+  }, [activeTab]);
+
+  useEffect(() => initLayoutDebugMonitor(), []);
 
   useEffect(() => initPlatformBackListeners(), []);
 
@@ -363,6 +389,52 @@ export function App() {
       document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, [habits, activeTimer?.startedAtMs]);
+
+  // Keep todayKey in sync across dayRolloverHour boundaries even without active timers or Quit habits.
+  useEffect(() => {
+    let cancelled = false;
+    let timerId: number | null = null;
+
+    const scheduleRolloverTick = () => {
+      if (cancelled) return;
+      const now = new Date();
+      const rolloverHour = Math.max(0, Math.min(23, Math.floor(settings.dayRolloverHour || 0)));
+      const nextRollover = new Date(
+        now.getFullYear(),
+        now.getMonth(),
+        now.getDate(),
+        rolloverHour,
+        0,
+        0,
+        50,
+      );
+      if (nextRollover.getTime() <= now.getTime()) {
+        nextRollover.setDate(nextRollover.getDate() + 1);
+      }
+      const delayMs = Math.max(1000, nextRollover.getTime() - now.getTime());
+      timerId = window.setTimeout(() => {
+        if (cancelled) return;
+        setNowMs(Date.now());
+        scheduleRolloverTick();
+      }, delayMs);
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState !== 'visible' || cancelled) return;
+      setNowMs(Date.now());
+      if (timerId !== null) window.clearTimeout(timerId);
+      scheduleRolloverTick();
+    };
+
+    scheduleRolloverTick();
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      cancelled = true;
+      if (timerId !== null) window.clearTimeout(timerId);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [settings.dayRolloverHour]);
 
   // Automatically finalize any scheduled quit resumes once their target timestamp is reached.
   const finalizingResumeIdsRef = useRef<Set<string>>(new Set());
@@ -1614,16 +1686,17 @@ export function App() {
           : t('fabOpenMenu');
 
   return (
-    <I18nContext.Provider value={{ lang: settings.language, t }}>
+    <I18nContext.Provider value={i18nContextValue}>
       <HelpBubbleProvider>
+        <PageCoverProvider isTabCovered={activeTab !== 'habits'}>
         {!ready ? (
-        <div className="min-h-screen flex items-center justify-center bg-[var(--bg-app)] text-[var(--text-muted)] text-xs">
+        <div className="min-h-dvh flex items-center justify-center bg-[var(--bg-app)] text-[var(--text-muted)] text-xs">
           {t('loadingOffline')}
         </div>
       ) : (
         <div
           data-timer-pill={showLiveTimerBanner ? 'open' : 'closed'}
-          className="group/app min-h-screen bg-[var(--bg-app)] text-[var(--text-primary)] flex flex-col"
+          className="group/app min-h-dvh bg-[var(--bg-app)] text-[var(--text-primary)] flex flex-col"
         >
           {/* Unified Left Slide-Out Sidebar (opened strictly via header PanelLeft button) */}
           <AppSidebar
@@ -1661,38 +1734,40 @@ export function App() {
 
           {/* Main Content Container: strictly the 3 top-level tabs */}
           <main className="flex-1 w-full max-w-md lg:max-w-5xl mx-auto px-3.5 sm:px-6 lg:px-8 pt-1 lg:py-4">
-            {activeTab === 'habits' ? (
-              <HabitsView
-                habits={habits}
-                entries={entries}
-                settings={settings}
-                selectedDateKey={selectedDateKey}
-                todayKey={todayKey}
-                nowMs={nowMs}
-                activeTimer={activeTimer}
-                onOpenSidebar={() => setSidebarOpen(true)}
-                onSelectDateKey={setSelectedDateKey}
-                onUpdateSettings={handleUpdateSettings}
-                onOpenTimer={() => setTimerDrawerOpen(true)}
-                onToggleTask={(task) => handleToggleTask(task, selectedDateKey)}
-                onEditTask={(task) => {
-                  setEditingTask(task);
-                  setTaskFormOpen(true);
-                }}
-                onSelectHabit={(h) => setDetailHabitId(h.id)}
-                onQuickAction={handleQuickAction}
-                onRefresh={async () => {
-                  await reloadFromDb();
-                  if (getEffectiveServerBaseUrl(settings.serverUrl) !== null) {
-                    try {
-                      await handleManualSync(false);
-                    } catch {
-                      // Stay offline gracefully on refresh
-                    }
+            <HabitsTabStage
+              active={activeTab === 'habits'}
+              habits={habits}
+              entries={entries}
+              settings={settings}
+              selectedDateKey={selectedDateKey}
+              todayKey={todayKey}
+              homeFilter={homeFilter}
+              onChangeHomeFilter={setHomeFilter}
+              nowMs={nowMs}
+              activeTimer={activeTimer}
+              onOpenSidebar={() => setSidebarOpen(true)}
+              onSelectDateKey={setSelectedDateKey}
+              onUpdateSettings={handleUpdateSettings}
+              onOpenTimer={() => setTimerDrawerOpen(true)}
+              onToggleTask={(task) => handleToggleTask(task, selectedDateKey)}
+              onEditTask={(task) => {
+                setEditingTask(task);
+                setTaskFormOpen(true);
+              }}
+              onSelectHabit={(h) => setDetailHabitId(h.id)}
+              onQuickAction={handleQuickAction}
+              onRefresh={async () => {
+                await reloadFromDb();
+                if (getEffectiveServerBaseUrl(settings.serverUrl) !== null) {
+                  try {
+                    await handleManualSync(false);
+                  } catch {
+                    // Stay offline gracefully on refresh
                   }
-                }}
-              />
-            ) : activeTab === 'journal' ? (
+                }
+              }}
+            />
+            {activeTab === 'journal' ? (
               <JournalView
                 habits={habits}
                 entries={entries}
@@ -1715,7 +1790,7 @@ export function App() {
                 }
                 onOpenJournalHabit={(h) => setDetailHabitId(h.id)}
               />
-            ) : (
+            ) : activeTab === 'calendar' ? (
               <MonthlyView
                 habits={habits}
                 entries={entries}
@@ -1733,7 +1808,7 @@ export function App() {
                   setTaskFormOpen(true);
                 }}
               />
-            )}
+            ) : null}
           </main>
 
           {/* Unified Floating Bottom Navigation Pill (3 tabs + circular "+") */}
@@ -2115,8 +2190,183 @@ export function App() {
           ) : null}
         </div>
       )}
+        </PageCoverProvider>
       </HelpBubbleProvider>
     </I18nContext.Provider>
   );
 }
+
+interface HabitsTabStageProps {
+  active: boolean;
+  habits: Habit[];
+  entries: HabitEntry[];
+  settings: AppSettings;
+  selectedDateKey: string;
+  todayKey: string;
+  homeFilter: HomeFilter;
+  onChangeHomeFilter: (next: HomeFilter) => void;
+  nowMs: number;
+  activeTimer: ActiveTimerState | null;
+  onOpenSidebar: () => void;
+  onSelectDateKey: (dateKey: string) => void;
+  onUpdateSettings: (patch: Partial<AppSettings>) => void;
+  onOpenTimer: () => void;
+  onToggleTask: (task: Habit) => void;
+  onEditTask: (task: Habit) => void;
+  onSelectHabit: (habit: Habit) => void;
+  onQuickAction: (habit: Habit) => void;
+  onRefresh: () => Promise<void>;
+}
+
+/**
+ * Keeps DelayedCompletionController and GroupAutoCollapseController alive across tab switches
+ * (`journal` / `calendar` -> `habits`) while rendering `<HabitsView />` only when active.
+ */
+function HabitsTabStage({
+  active,
+  habits,
+  entries,
+  settings,
+  selectedDateKey,
+  todayKey,
+  homeFilter,
+  onChangeHomeFilter,
+  nowMs,
+  activeTimer,
+  onOpenSidebar,
+  onSelectDateKey,
+  onUpdateSettings,
+  onOpenTimer,
+  onToggleTask,
+  onEditTask,
+  onSelectHabit,
+  onQuickAction,
+  onRefresh,
+}: HabitsTabStageProps) {
+  const isPageCovered = useIsPageCovered();
+  const activeHabits = useMemo(() => getActiveHabits(habits), [habits]);
+  const nonTaskHabits = useMemo(
+    () => activeHabits.filter((h) => h.type !== 'task'),
+    [activeHabits],
+  );
+
+  const habitSnapshots = useMemo(() => {
+    const map = new Map<
+      string,
+      { isCompleted: boolean; skipToday: SkipMode | undefined }
+    >();
+    for (const h of nonTaskHabits) {
+      const totalsByDate = buildHabitTotalsByDateForHabit(h, entries, settings.dayRolloverHour);
+      const measureByDate = buildMeasureByDate(entries, h.id);
+      const skipToday = buildHabitSkipsByDate(entries, h.id).get(selectedDateKey);
+      const isCompleted = isHabitCompletedInPeriod(h, entries, selectedDateKey, {
+        totalsByDate,
+        measureByDate,
+        dayRolloverHour: settings.dayRolloverHour,
+      });
+      map.set(h.id, { isCompleted, skipToday });
+    }
+    return map;
+  }, [nonTaskHabits, entries, selectedDateKey, settings.dayRolloverHour]);
+
+  const realDoneById = useMemo(() => {
+    const map = new Map<string, boolean>();
+    for (const h of nonTaskHabits) {
+      if (h.type !== 'quit' && normalizeHabitGoalType(h.goalType) !== 'negative') {
+        map.set(h.id, Boolean(habitSnapshots.get(h.id)?.isCompleted));
+      }
+    }
+    return map;
+  }, [nonTaskHabits, habitSnapshots]);
+
+  const delayedContextKey = `${selectedDateKey}|${todayKey}|${homeFilter}`;
+  const delayedDoneById = useDelayedCompletionMap(
+    realDoneById,
+    delayedContextKey,
+    isPageCovered,
+    SORT_DELAY_MS,
+  );
+
+  const groupCollapseInput = useMemo(() => {
+    const groupedRaw = homeFilter === 'tasks' ? [] : groupHabitsByPeriod(nonTaskHabits);
+    const groups: GroupCollapseSyncItem[] = [];
+    for (const { key, habits: groupHabits } of groupedRaw) {
+      if (key === 'other') continue;
+      const baseOrdered = [...groupHabits].sort((a, b) => a.sortOrder - b.sortOrder);
+      const sortedHabits = sortHabitsInGroup(baseOrdered, delayedDoneById);
+      const visibleHabits =
+        settings.completedBehavior === 'hide'
+          ? sortedHabits.filter((h) => {
+              const snap = habitSnapshots.get(h.id);
+              return !snap?.isCompleted && !snap?.skipToday;
+            })
+          : sortedHabits;
+      if (visibleHabits.length === 0) continue;
+
+      const normalHabits = baseOrdered.filter(
+        (h) => normalizeHabitGoalType(h.goalType) !== 'negative',
+      );
+      const hasNormalHabits = normalHabits.length > 0;
+      const delayedGroupDone =
+        hasNormalHabits && normalHabits.every((h) => Boolean(delayedDoneById.get(h.id)));
+      const realGroupDone =
+        hasNormalHabits && normalHabits.every((h) => Boolean(realDoneById.get(h.id)));
+      groups.push({
+        key,
+        hasNormalHabits,
+        delayedGroupDone,
+        realGroupDone,
+        orderSignature: visibleHabits.map((h) => h.id).join(','),
+      });
+    }
+    return {
+      dayKey: todayKey,
+      contextKey: delayedContextKey,
+      isPageCovered,
+      reducedMotion: prefersReducedMotion(),
+      groups,
+    };
+  }, [
+    homeFilter,
+    nonTaskHabits,
+    delayedDoneById,
+    realDoneById,
+    habitSnapshots,
+    settings.completedBehavior,
+    todayKey,
+    delayedContextKey,
+    isPageCovered,
+  ]);
+
+  const { collapseRecords, toggleGroupCollapsed } = useGroupAutoCollapse(groupCollapseInput);
+
+  if (!active) return null;
+
+  return (
+    <HabitsView
+      habits={habits}
+      entries={entries}
+      settings={settings}
+      selectedDateKey={selectedDateKey}
+      todayKey={todayKey}
+      homeFilter={homeFilter}
+      onChangeHomeFilter={onChangeHomeFilter}
+      delayedDoneById={delayedDoneById}
+      collapseRecords={collapseRecords}
+      onToggleGroupCollapsed={toggleGroupCollapsed}
+      nowMs={nowMs}
+      activeTimer={activeTimer}
+      onOpenSidebar={onOpenSidebar}
+      onSelectDateKey={onSelectDateKey}
+      onUpdateSettings={onUpdateSettings}
+      onOpenTimer={onOpenTimer}
+      onToggleTask={onToggleTask}
+      onEditTask={onEditTask}
+      onSelectHabit={onSelectHabit}
+      onQuickAction={onQuickAction}
+      onRefresh={onRefresh}
+    />
+  );
+}
+
 export default App;

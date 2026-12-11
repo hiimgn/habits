@@ -1,4 +1,12 @@
 export {
+  AnimatedGroupSection,
+  FlipAnimatedCardGrid,
+  StaticAnimatedCardGrid,
+  getGroupCardStackStyle,
+  useGroupCollapseMotion,
+  useStackSlotOffsets,
+} from './AnimatedGroupSection';
+export {
   AppSheet,
   useAppSheet,
   useAppSheetContainer,

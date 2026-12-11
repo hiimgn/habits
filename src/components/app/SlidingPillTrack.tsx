@@ -8,6 +8,11 @@ import {
   type MouseEvent,
   type ReactNode,
 } from 'react';
+import {
+  recordLayoutEffectSetState,
+  recordResizeObserverCallback,
+} from '@/lib/layoutDebug';
+import { hasMeasuredRectChanged } from '@/lib/layoutStability';
 import { cn } from '@/lib/utils';
 
 /**
@@ -51,7 +56,11 @@ export function SlidingPillTrack({
     const activeEl = container.querySelector<HTMLElement>('[data-pill-active="true"]');
     if (!activeEl) {
       wasVisibleRef.current = false;
-      setRect((prev) => (prev.visible ? { ...prev, visible: false } : prev));
+      setRect((prev) => {
+        if (!prev.visible) return prev;
+        recordLayoutEffectSetState('SlidingPillTrack:hide');
+        return { ...prev, visible: false };
+      });
       return false;
     }
     const left = activeEl.offsetLeft;
@@ -59,23 +68,15 @@ export function SlidingPillTrack({
     const width = activeEl.offsetWidth;
     const height = activeEl.offsetHeight;
     const visible = width > 0 && height > 0;
+    const nextRect = { left, top, width, height, visible };
     setRect((prev) => {
-      if (
-        prev.left === left &&
-        prev.top === top &&
-        prev.width === width &&
-        prev.height === height &&
-        prev.visible === visible
-      ) {
+      if (!hasMeasuredRectChanged(prev, nextRect)) {
         return prev;
       }
-      return { left, top, width, height, visible };
+      recordLayoutEffectSetState('SlidingPillTrack:rect');
+      return nextRect;
     });
-    if (visible) {
-      wasVisibleRef.current = true;
-    } else {
-      wasVisibleRef.current = false;
-    }
+    wasVisibleRef.current = visible;
     return visible;
   }, []);
 
@@ -84,7 +85,10 @@ export function SlidingPillTrack({
     prevResetRef.current = resetKey;
 
     if (resetChanged || !wasVisibleRef.current) {
-      setAnimate(false);
+      setAnimate((prev) => {
+        if (prev) recordLayoutEffectSetState('SlidingPillTrack:animateOff');
+        return false;
+      });
     }
 
     const visible = measure();
@@ -105,11 +109,14 @@ export function SlidingPillTrack({
     if (!container || typeof ResizeObserver === 'undefined') return;
     let rafId = 0;
     const observer = new ResizeObserver(() => {
+      recordResizeObserverCallback('SlidingPillTrack');
       const hadVisible = wasVisibleRef.current;
       const visible = measure();
       if (visible && !hadVisible) {
         setAnimate(false);
+        if (rafId) window.cancelAnimationFrame(rafId);
         rafId = window.requestAnimationFrame(() => {
+          rafId = 0;
           setAnimate(true);
         });
       }

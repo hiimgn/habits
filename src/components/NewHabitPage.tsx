@@ -1,4 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { recordLayoutEffectSetState, recordResizeObserverCallback } from '@/lib/layoutDebug';
 import {
   Ban,
   BookOpen,
@@ -147,7 +148,10 @@ function SuggestionChipRow({
     const el = containerRef.current;
     if (!el) return;
 
-    const measure = () => {
+    const measure = (fromObserver = false) => {
+      if (fromObserver) {
+        recordResizeObserverCallback('NewHabitPage');
+      }
       const children = Array.from(el.children) as HTMLElement[];
       if (children.length === 0) return;
       let maxTop = -Infinity;
@@ -157,14 +161,18 @@ function SuggestionChipRow({
         return top;
       });
       const next = tops.map((top) => top < maxTop - 2);
-      setStretchedIndices((prev) =>
-        prev.length === next.length && prev.every((v, i) => v === next[i]) ? prev : next,
-      );
+      setStretchedIndices((prev) => {
+        if (prev.length === next.length && prev.every((v, i) => v === next[i])) {
+          return prev;
+        }
+        recordLayoutEffectSetState('NewHabitPage:stretchedIndices');
+        return next;
+      });
     };
 
-    measure();
+    measure(false);
     if (typeof ResizeObserver !== 'undefined') {
-      const ro = new ResizeObserver(measure);
+      const ro = new ResizeObserver(() => measure(true));
       ro.observe(el);
       return () => ro.disconnect();
     }

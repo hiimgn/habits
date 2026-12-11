@@ -8,11 +8,20 @@ import {
 } from './date';
 import {
   getDefaultTaskDueDateKey,
+  getEffectiveGroupCollapsed,
   getGroupProgress,
   getOverdueTasks,
+  getRestrictOnlyGroupProgress,
   groupHabitsByPeriod,
   isHabitCompletedInPeriod,
+  isHabitNamePillDimmed,
+  isRestrictOnlyGroup,
+  resolveGroupCollapseOnCompletionChange,
+  resolveGroupCollapseOnManualToggle,
+  shouldAutoCollapseGroup,
+  sortHabitsInGroup,
 } from './grouping';
+import { DelayedCompletionController } from './useDelayedCompletionMap';
 import { SUGGESTION_SECTIONS, toHabitDraft } from './suggestions';
 import { clampCustomPeriodDays, getTimerModeSummary } from './habitForm';
 import type { Habit, HabitEntry } from '@/types/habit';
@@ -611,5 +620,343 @@ test('quit habit create and edit preserve section, quitStartedAt, quitMilestones
     { label: null, percent: 0 },
   );
 });
+
+test('sortHabitsInGroup enforces 3 stable tiers: incomplete positive -> completed positive -> negative (all types)', () => {
+  const habits: Habit[] = [
+    makeHabit({ id: 'neg-1', type: 'count', goalType: 'negative', sortOrder: 0 }),
+    makeHabit({ id: 'pos-count-1', type: 'count', goalType: 'positive', sortOrder: 1 }),
+    makeHabit({ id: 'pos-timer-1', type: 'timer', goalType: 'positive', sortOrder: 2 }),
+    makeHabit({ id: 'neg-2', type: 'timer', goalType: 'negative', sortOrder: 3 }),
+    makeHabit({ id: 'pos-journal-1', type: 'journal', goalType: 'positive', sortOrder: 4 }),
+    makeHabit({ id: 'pos-weight-1', type: 'weight', goalType: 'positive', sortOrder: 5 }),
+    makeHabit({ id: 'pos-mood-1', type: 'mood', goalType: 'positive', sortOrder: 6 }),
+  ];
+
+  // Initial: none done -> all positive in original order, then all negative in original order
+  assert.deepEqual(
+    sortHabitsInGroup(habits, new Map()).map((h) => h.id),
+    [
+      'pos-count-1',
+      'pos-timer-1',
+      'pos-journal-1',
+      'pos-weight-1',
+      'pos-mood-1',
+      'neg-1',
+      'neg-2',
+    ],
+  );
+
+  // Complete count, journal, mood; also mark neg-1 as "true" in done map (negative must NEVER move!)
+  const doneMap = new Map<string, boolean>([
+    ['neg-1', true],
+    ['pos-count-1', true],
+    ['pos-journal-1', true],
+    ['pos-mood-1', true],
+  ]);
+  assert.deepEqual(
+    sortHabitsInGroup(habits, doneMap).map((h) => h.id),
+    [
+      'pos-timer-1',
+      'pos-weight-1',
+      'pos-count-1',
+      'pos-journal-1',
+      'pos-mood-1',
+      'neg-1',
+      'neg-2',
+    ],
+  );
+
+  // Undo pos-journal-1 -> returns cleanly to tier (a) preserving its original relative order between pos-timer-1 and pos-weight-1
+  doneMap.set('pos-journal-1', false);
+  assert.deepEqual(
+    sortHabitsInGroup(habits, doneMap).map((h) => h.id),
+    [
+      'pos-timer-1',
+      'pos-journal-1',
+      'pos-weight-1',
+      'pos-count-1',
+      'pos-mood-1',
+      'neg-1',
+      'neg-2',
+    ],
+  );
+});
+
+test('DelayedCompletionController delays sorting updates by 1500ms, cancels rapid undo, and syncs immediately on context switch', async () => {
+  const ctrl = new DelayedCompletionController(60);
+  let commits = 0;
+
+  const initial = new Map<string, boolean>([
+    ['h1', false],
+    ['h2', false],
+  ]);
+  ctrl.sync(initial, '2026-12-10|2026-12-10|today', () => {
+    commits += 1;
+  });
+  assert.equal(ctrl.getSnapshot(initial, '2026-12-10|2026-12-10|today').get('h1'), false);
+
+  // Toggle h1 -> true: must stay false before delay expires
+  const step1 = new Map<string, boolean>([
+    ['h1', true],
+    ['h2', false],
+  ]);
+  ctrl.sync(step1, '2026-12-10|2026-12-10|today', () => {
+    commits += 1;
+  });
+  assert.equal(ctrl.getSnapshot(step1, '2026-12-10|2026-12-10|today').get('h1'), false);
+
+  // Rapid undo h1 -> false before delay expires -> cancels pending timer, never commits
+  const undoStep = new Map<string, boolean>([
+    ['h1', false],
+    ['h2', false],
+  ]);
+  ctrl.sync(undoStep, '2026-12-10|2026-12-10|today', () => {
+    commits += 1;
+  });
+  await new Promise((r) => setTimeout(r, 90));
+  assert.equal(commits, 0);
+  assert.equal(ctrl.getSnapshot(undoStep, '2026-12-10|2026-12-10|today').get('h1'), false);
+
+  // Complete h1 again and wait past delay -> commits true
+  ctrl.sync(step1, '2026-12-10|2026-12-10|today', () => {
+    commits += 1;
+  });
+  await new Promise((r) => setTimeout(r, 90));
+  assert.equal(commits, 1);
+  assert.equal(ctrl.getSnapshot(step1, '2026-12-10|2026-12-10|today').get('h1'), true);
+
+  // Date switch syncs immediately (0ms) without waiting
+  const nextDateMap = new Map<string, boolean>([
+    ['h1', false],
+    ['h2', true],
+  ]);
+  ctrl.sync(nextDateMap, '2026-12-09|2026-12-10|today', () => {
+    commits += 1;
+  });
+  const snap = ctrl.getSnapshot(nextDateMap, '2026-12-09|2026-12-10|today');
+  assert.equal(snap.get('h1'), false);
+  assert.equal(snap.get('h2'), true);
+
+  ctrl.dispose();
+});
+
+test('isHabitNamePillDimmed dims negative pills when limit > 0 and used >= limit, never dims limit=0, and undoes cleanly', () => {
+  const negLimit3 = makeHabit({ id: 'neg-3', type: 'count', goalType: 'negative', target: 3 });
+  const negLimit0 = makeHabit({ id: 'neg-0', type: 'count', goalType: 'negative', target: 0 });
+  const posLimit3 = makeHabit({ id: 'pos-3', type: 'count', goalType: 'positive', target: 3 });
+
+  assert.equal(isHabitNamePillDimmed(negLimit3, 0), false);
+  assert.equal(isHabitNamePillDimmed(negLimit3, 2), false);
+  assert.equal(isHabitNamePillDimmed(negLimit3, 3), true);
+  assert.equal(isHabitNamePillDimmed(negLimit3, 5), true); // over limit still dimmed
+  assert.equal(isHabitNamePillDimmed(negLimit3, 2), false); // undo back under limit
+
+  // Limit 0 never dims
+  assert.equal(isHabitNamePillDimmed(negLimit0, 0), false);
+  assert.equal(isHabitNamePillDimmed(negLimit0, 2), false);
+
+  // Positive parity
+  assert.equal(isHabitNamePillDimmed(posLimit3, 2), false);
+  assert.equal(isHabitNamePillDimmed(posLimit3, 3), true);
+});
+
+test('Khối 4 auto-collapse state transitions respect rising edges, manual overrides, undo, and restrict-only defaults', () => {
+  // Restrict-only period groups default to collapsed; normal/other groups default to open
+  assert.equal(getEffectiveGroupCollapsed(undefined, true), true);
+  assert.equal(getEffectiveGroupCollapsed(undefined, false), false);
+
+  // Normal group: rising edge false -> true triggers auto-collapse
+  assert.equal(
+    shouldAutoCollapseGroup({
+      hasNormalHabits: true,
+      prevGroupDone: false,
+      nextGroupDone: true,
+      record: undefined,
+    }),
+    true,
+  );
+
+  // Does NOT trigger if already done on initial state (prevGroupDone: true, nextGroupDone: true)
+  assert.equal(
+    shouldAutoCollapseGroup({
+      hasNormalHabits: true,
+      prevGroupDone: true,
+      nextGroupDone: true,
+      record: undefined,
+    }),
+    false,
+  );
+
+  // User manually expands an auto-collapsed done group -> suppresses auto-collapse while still done
+  const autoCollapsed = { collapsed: true, source: 'auto' as const, suppressAutoCollapse: false };
+  const manuallyExpanded = resolveGroupCollapseOnManualToggle(autoCollapsed, false, true);
+  assert.deepEqual(manuallyExpanded, {
+    collapsed: false,
+    source: 'manual',
+    suppressAutoCollapse: true,
+  });
+  assert.equal(
+    shouldAutoCollapseGroup({
+      hasNormalHabits: true,
+      prevGroupDone: false,
+      nextGroupDone: true,
+      record: manuallyExpanded,
+    }),
+    false,
+  );
+
+  // Undo (done -> not-done) clears suppressAutoCollapse on manuallyExpanded, stays open
+  const afterUndoFromManualOpen = resolveGroupCollapseOnCompletionChange({
+    hasNormalHabits: true,
+    prevGroupDone: true,
+    nextGroupDone: false,
+    record: manuallyExpanded,
+  });
+  assert.equal(afterUndoFromManualOpen.nextRecord?.suppressAutoCollapse, false);
+  assert.equal(afterUndoFromManualOpen.nextRecord?.collapsed, false);
+
+  // Re-completing after the not-done cycle CAN auto-collapse again
+  assert.equal(
+    shouldAutoCollapseGroup({
+      hasNormalHabits: true,
+      prevGroupDone: false,
+      nextGroupDone: true,
+      record: afterUndoFromManualOpen.nextRecord,
+    }),
+    true,
+  );
+
+  // Undo from auto-collapsed reopens automatically
+  const afterUndoFromAuto = resolveGroupCollapseOnCompletionChange({
+    hasNormalHabits: true,
+    prevGroupDone: true,
+    nextGroupDone: false,
+    record: autoCollapsed,
+  });
+  assert.deepEqual(afterUndoFromAuto.nextRecord, {
+    collapsed: false,
+    source: 'default',
+    suppressAutoCollapse: false,
+  });
+
+  // Undo from manual collapse does NOT reopen
+  const manualCollapsed = { collapsed: true, source: 'manual' as const, suppressAutoCollapse: true };
+  const afterUndoFromManualClose = resolveGroupCollapseOnCompletionChange({
+    hasNormalHabits: true,
+    prevGroupDone: true,
+    nextGroupDone: false,
+    record: manualCollapsed,
+  });
+  assert.equal(afterUndoFromManualClose.nextRecord, undefined);
+});
+
+test('isRestrictOnlyGroup and getRestrictOnlyGroupProgress calculate average remaining ratio across periods and limit=0', () => {
+  const negDayA = makeHabit({
+    id: 'neg-day-a',
+    type: 'count',
+    goalType: 'negative',
+    goalPeriod: 'day',
+    target: 4,
+    unit: 'ly',
+  });
+  const negDayB = makeHabit({
+    id: 'neg-day-b',
+    type: 'timer',
+    goalType: 'negative',
+    goalPeriod: 'day',
+    target: 60,
+    unit: 'phút',
+  });
+  const negLimitZero = makeHabit({
+    id: 'neg-zero',
+    type: 'count',
+    goalType: 'negative',
+    goalPeriod: 'day',
+    target: 0,
+  });
+  const posDay = makeHabit({
+    id: 'pos-day',
+    type: 'count',
+    goalType: 'positive',
+    goalPeriod: 'day',
+    target: 1,
+  });
+  const negWeek = makeHabit({
+    id: 'neg-week',
+    type: 'count',
+    goalType: 'negative',
+    goalPeriod: 'week',
+    target: 4,
+  });
+  const quitHabit = makeHabit({ id: 'quit-x', type: 'quit', goalType: 'negative' });
+
+  // Classification checks
+  assert.equal(isRestrictOnlyGroup('day', [negDayA, negDayB]), true);
+  assert.equal(isRestrictOnlyGroup('day', [negDayA, posDay]), false);
+  assert.equal(isRestrictOnlyGroup('other', [quitHabit]), false);
+  assert.equal(isRestrictOnlyGroup('day', []), false);
+
+  // Mixed group returns null
+  assert.equal(getRestrictOnlyGroupProgress([negDayA, posDay], [], '2026-12-09'), null);
+
+  // Unused restrict-only group is 100% full (ratio = 1)
+  assert.deepEqual(getRestrictOnlyGroupProgress([negDayA, negDayB], [], '2026-12-09'), {
+    count: 2,
+    ratio: 1,
+  });
+
+  // Partial + over-limit clamping: negDayA used 6/4 -> clamp 0; negDayB used 30/60 -> 0.5 => average = 0.25
+  const entriesDay: HabitEntry[] = [
+    makeEntry({ id: 'e1', habitId: 'neg-day-a', dateKey: '2026-12-09', value: 6 }),
+    makeEntry({ id: 'e2', habitId: 'neg-day-b', dateKey: '2026-12-09', value: 30 }),
+  ];
+  const res = getRestrictOnlyGroupProgress([negDayA, negDayB], entriesDay, '2026-12-09');
+  assert.ok(res);
+  assert.equal(res.count, 2);
+  assert.ok(Math.abs(res.ratio - 0.25) < 1e-9);
+
+  // Exhausted / over all limits -> 0
+  const entriesExhausted: HabitEntry[] = [
+    makeEntry({ id: 'e3', habitId: 'neg-day-a', dateKey: '2026-12-09', value: 4 }),
+    makeEntry({ id: 'e4', habitId: 'neg-day-b', dateKey: '2026-12-09', value: 60 }),
+  ];
+  assert.deepEqual(
+    getRestrictOnlyGroupProgress([negDayA, negDayB], entriesExhausted, '2026-12-09'),
+    { count: 2, ratio: 0 },
+  );
+
+  // limit === 0: 1 when used <= 0, 0 when used > 0
+  assert.deepEqual(getRestrictOnlyGroupProgress([negLimitZero], [], '2026-12-09'), {
+    count: 1,
+    ratio: 1,
+  });
+  assert.deepEqual(
+    getRestrictOnlyGroupProgress(
+      [negLimitZero],
+      [makeEntry({ id: 'ez', habitId: 'neg-zero', dateKey: '2026-12-09', value: 1 })],
+      '2026-12-09',
+    ),
+    { count: 1, ratio: 0 },
+  );
+
+  // Weekly negative habit aggregates across week bounds (2026-12-07..13)
+  const weekEntries: HabitEntry[] = [
+    makeEntry({ id: 'ew0', habitId: 'neg-week', dateKey: '2026-12-06', value: 4 }), // prior week ignored
+    makeEntry({ id: 'ew1', habitId: 'neg-week', dateKey: '2026-12-07', value: 1 }),
+    makeEntry({ id: 'ew2', habitId: 'neg-week', dateKey: '2026-12-09', value: 1 }), // 2/4 remaining = 0.5
+  ];
+  assert.deepEqual(
+    getRestrictOnlyGroupProgress([negWeek], weekEntries, '2026-12-09'),
+    { count: 1, ratio: 0.5 },
+  );
+
+  // Existing getGroupProgress contract stays intact
+  assert.deepEqual(getGroupProgress([negDayA, negDayB], [], '2026-12-09'), {
+    completed: 0,
+    total: 0,
+    ratio: 0,
+  });
+});
+
 
 

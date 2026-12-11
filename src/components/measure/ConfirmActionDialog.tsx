@@ -1,6 +1,7 @@
 import { createPortal } from 'react-dom';
 import { useAppSheetContainer } from '@/components/app/AppSheet';
 import { useBackStack } from '@/lib/backStack';
+import { useRegisterPageCover } from '@/lib/pageCover';
 import { cn } from '@/lib/utils';
 
 interface ConfirmActionDialogProps {
@@ -35,6 +36,8 @@ export function ConfirmActionDialog({
     kind: 'popover',
     onBack: onCancel,
   });
+
+  useRegisterPageCover(open, { closeSettleMs: 0 });
 
   if (!open) return null;
 

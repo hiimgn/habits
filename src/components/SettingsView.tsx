@@ -51,6 +51,7 @@ import type {
 import { useBackStack } from '@/lib/backStack';
 import { formatDateKey, formatTimeHHmm } from '@/lib/date';
 import { useI18n, type Lang, type TKey } from '@/lib/i18n';
+import { useRegisterPageCover } from '@/lib/pageCover';
 import { checkServerConnection } from '@/lib/sync';
 import { cn } from '@/lib/utils';
 import type { AppSettings, SyncStatusInfo, ThemeMode } from '@/types/habit';
@@ -160,6 +161,8 @@ function DangerZoneConfirmDialog({
       if (!submitting) onCancel();
     },
   });
+
+  useRegisterPageCover(open, { closeSettleMs: 0 });
 
   if (!open || !sheetContainer) return null;
 

@@ -1,6 +1,8 @@
-import { db } from '@/lib/db';
+import { normalizeHabitRecord } from '@/lib/date';
+import { db, loadSettings } from '@/lib/db';
 import { collectJournalV4Upgrades } from '@/lib/journalNotes';
 import { normalizeLegacyMeasureRecord } from '@/lib/measureRecords';
+import { normalizeTasksWithEntries } from '@/lib/tasks';
 import type { AppSettings, Habit, HabitEntry, HabitType } from '@/types/habit';
 
 const META_LAST_SEQ = 'last_server_seq';
@@ -94,8 +96,12 @@ export async function mergeRecordsIntoLocal(
   let mergedHabits = 0;
   let mergedEntries = 0;
 
+  const settings = await loadSettings();
+  const rolloverHour = settings.dayRolloverHour ?? 0;
+
   await db.transaction('rw', db.habits, db.entries, async () => {
-    for (const h of incomingHabits) {
+    for (const rawHabit of incomingHabits) {
+      const h = normalizeHabitRecord(rawHabit);
       const existing = await db.habits.get(h.id);
       if (!existing || h.updatedAt >= existing.updatedAt) {
         await db.habits.put(h);
@@ -122,6 +128,12 @@ export async function mergeRecordsIntoLocal(
     const journalUpgrades = collectJournalV4Upgrades(allHabits, allEntries);
     if (journalUpgrades.length > 0) {
       await db.entries.bulkPut(journalUpgrades);
+    }
+
+    const normalizedTasks = normalizeTasksWithEntries(allHabits, allEntries, rolloverHour);
+    const changedTasks = normalizedTasks.filter((h, idx) => h !== allHabits[idx]);
+    if (changedTasks.length > 0) {
+      await db.habits.bulkPut(changedTasks);
     }
   });
 

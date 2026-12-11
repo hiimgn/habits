@@ -53,6 +53,7 @@
 
   /* Priority / status dot utilities */
   --color-dot-red: var(--dot-red);
+  --color-dot-yellow: var(--dot-yellow);
   --color-dot-blue: var(--dot-blue);
   --color-dot-gray: var(--dot-gray);
 }
@@ -87,7 +88,7 @@
   --contrast-pill-fg: #09090b;
   --success: #4ade80;
   --destructive: #e56458;
-  --warning: #fb923c;
+  --warning: #d8a32f;
   --info: #2783de;
   --progress-over: #2783de;
   --chart-line: #60a5fa;
@@ -95,6 +96,7 @@
 
   /* Notion dot tokens (theme-independent) */
   --dot-red: #e56458;
+  --dot-yellow: #d8a32f;
   --dot-blue: #2783de;
   --dot-gray: #8e8b86;
 
@@ -175,7 +177,7 @@ html[data-theme="dark"] {
   --contrast-pill-fg: #09090b;
   --success: #4ade80;
   --destructive: #e56458;
-  --warning: #fb923c;
+  --warning: #d8a32f;
   --info: #2783de;
   --chart-line: #60a5fa;
   --chart-previous: #8a8a8a;
@@ -230,7 +232,7 @@ html[data-theme="light"] {
   --contrast-pill-fg: #09090b;
   --success: #15803d;
   --destructive: #e56458;
-  --warning: #c2410c;
+  --warning: #d8a32f;
   --info: #2783de;
   --chart-line: var(--foreground);
   --chart-previous: #8a8a8a;
@@ -256,6 +258,11 @@ html[data-theme="light"] {
   --tag-red-fg: #6d3531;
 }
 
+html {
+  scrollbar-gutter: stable;
+  overflow-anchor: none;
+}
+
 html, body {
   background-color: var(--bg-app);
   color: var(--text-primary);
@@ -264,6 +271,10 @@ html, body {
   -webkit-tap-highlight-color: transparent;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+main {
+  overflow-anchor: none;
 }
 
 .tabular-nums {
@@ -526,7 +537,10 @@ input[type="number"] {
   }
 
   .group-progress-ring-arc,
-  .group-progress-ring-arc[data-active="true"] {
+  .group-progress-ring-arc[data-active="true"],
+  .group-collapse-track,
+  .group-collapse-card,
+  .group-collapse-chevron {
     transition: none;
   }
 }

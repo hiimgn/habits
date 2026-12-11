@@ -226,6 +226,10 @@ interface DateTimeWheelPickerProps {
   visibleRows?: 3 | 5;
   showWeekday?: boolean;
   futureDays?: number;
+  /** 'single' keeps combined recent-days column; 'ymd' splits into Day | Month | Year columns. */
+  dateWheelMode?: 'single' | 'ymd';
+  minYear?: number;
+  maxYear?: number;
   onChangeDateKey: (next: string) => void;
   onChangeHour: (next: number) => void;
   onChangeMinute: (next: number) => void;
@@ -250,12 +254,26 @@ export function DateTimeWheelPicker({
   visibleRows = 3,
   showWeekday = false,
   futureDays = 7,
+  dateWheelMode = 'single',
+  minYear,
+  maxYear,
   onChangeDateKey,
   onChangeHour,
   onChangeMinute,
 }: DateTimeWheelPickerProps) {
   const { lang } = useI18n();
-  const [editingCol, setEditingCol] = useState<'date' | 'hour' | 'minute' | null>(null);
+  const [editingCol, setEditingCol] = useState<
+    'date' | 'day' | 'month' | 'year' | 'hour' | 'minute' | null
+  >(null);
+
+  const todayYear = useMemo(() => parseDateKey(todayKey).getFullYear(), [todayKey]);
+  const parsedDate = useMemo(() => parseDateKey(dateKey), [dateKey]);
+  const selectedYear = parsedDate.getFullYear();
+  const selectedMonth = parsedDate.getMonth() + 1;
+  const selectedDay = parsedDate.getDate();
+
+  const resolvedMinYear = Math.min(minYear ?? todayYear - 5, selectedYear);
+  const resolvedMaxYear = Math.max(maxYear ?? todayYear + 20, selectedYear);
 
   // Only expand the date wheel bounds if dateKey falls outside the cached window,
   // avoiding rebuilding ~373 Date objects on every single day scroll tick.
@@ -271,6 +289,7 @@ export function DateTimeWheelPicker({
   }, [includeTime, editingCol]);
 
   const dateOptions = useMemo<WheelOption<string>[]>(() => {
+    if (dateWheelMode === 'ymd') return [];
     const total = Math.max(1, daysDiff(startKey, endKey) + 1);
     return Array.from({ length: total }, (_, i) => {
       const dk = addDays(startKey, i);
@@ -279,7 +298,125 @@ export function DateTimeWheelPicker({
         label: formatWheelDateLabel(dk, lang, showWeekday),
       };
     });
-  }, [startKey, endKey, lang, showWeekday]);
+  }, [dateWheelMode, startKey, endKey, lang, showWeekday]);
+
+  const maxDayInMonth = useMemo(
+    () => new Date(selectedYear, selectedMonth, 0).getDate(),
+    [selectedYear, selectedMonth],
+  );
+
+  const dayOptions = useMemo<WheelOption<number>[]>(
+    () =>
+      Array.from({ length: maxDayInMonth }, (_, i) => {
+        const d = i + 1;
+        return { value: d, label: String(d).padStart(2, '0') };
+      }),
+    [maxDayInMonth],
+  );
+
+  const monthOptions = useMemo<WheelOption<number>[]>(
+    () =>
+      Array.from({ length: 12 }, (_, i) => ({
+        value: i + 1,
+        label: lang === 'vi' ? `Thg ${i + 1}` : EN_MONTHS_SHORT[i],
+      })),
+    [lang],
+  );
+
+  const yearOptions = useMemo<WheelOption<number>[]>(() => {
+    const count = Math.max(1, resolvedMaxYear - resolvedMinYear + 1);
+    return Array.from({ length: count }, (_, i) => {
+      const y = resolvedMinYear + i;
+      return { value: y, label: String(y) };
+    });
+  }, [resolvedMinYear, resolvedMaxYear]);
+
+  const commitYMD = (nextYear: number, nextMonth: number, nextDay: number) => {
+    const safeYear = Math.max(resolvedMinYear, Math.min(resolvedMaxYear, nextYear));
+    const safeMonth = Math.max(1, Math.min(12, nextMonth));
+    const maxDay = new Date(safeYear, safeMonth, 0).getDate();
+    const safeDay = Math.max(1, Math.min(maxDay, nextDay));
+    onChangeDateKey(formatDateKey(new Date(safeYear, safeMonth - 1, safeDay, 12, 0, 0, 0)));
+  };
+
+  if (dateWheelMode === 'ymd' && !includeTime) {
+    return (
+      <div className="flex items-center justify-center gap-2 sm:gap-3 px-1">
+        <WheelColumn
+          items={dayOptions}
+          value={selectedDay}
+          onChange={(d) => commitYMD(selectedYear, selectedMonth, d)}
+          ariaLabel="Day"
+          visibleRows={visibleRows}
+          className="w-[74px] sm:w-[84px] shrink-0"
+          isEditing={editingCol === 'day'}
+          onStartEdit={() => setEditingCol('day')}
+          renderEditor={() => (
+            <NumericUnitEditor
+              value={selectedDay}
+              min={1}
+              max={maxDayInMonth}
+              ariaLabel="Day"
+              onCommit={(nextDay) => {
+                commitYMD(selectedYear, selectedMonth, nextDay);
+                setEditingCol(null);
+              }}
+              onCancel={() => setEditingCol(null)}
+            />
+          )}
+        />
+
+        <WheelColumn
+          items={monthOptions}
+          value={selectedMonth}
+          onChange={(m) => commitYMD(selectedYear, m, selectedDay)}
+          ariaLabel="Month"
+          visibleRows={visibleRows}
+          className="flex-1 min-w-[96px] max-w-[132px]"
+          isEditing={editingCol === 'month'}
+          onStartEdit={() => setEditingCol('month')}
+          renderEditor={() => (
+            <NumericUnitEditor
+              value={selectedMonth}
+              min={1}
+              max={12}
+              ariaLabel="Month"
+              onCommit={(nextMonth) => {
+                commitYMD(selectedYear, nextMonth, selectedDay);
+                setEditingCol(null);
+              }}
+              onCancel={() => setEditingCol(null)}
+            />
+          )}
+        />
+
+        <WheelColumn
+          items={yearOptions}
+          value={selectedYear}
+          onChange={(y) => commitYMD(y, selectedMonth, selectedDay)}
+          ariaLabel="Year"
+          visibleRows={visibleRows}
+          className="w-[84px] sm:w-[96px] shrink-0"
+          isEditing={editingCol === 'year'}
+          onStartEdit={() => setEditingCol('year')}
+          renderEditor={() => (
+            <NumericUnitEditor
+              value={selectedYear}
+              min={resolvedMinYear}
+              max={resolvedMaxYear}
+              digits={4}
+              ariaLabel="Year"
+              onCommit={(nextYear) => {
+                commitYMD(nextYear, selectedMonth, selectedDay);
+                setEditingCol(null);
+              }}
+              onCancel={() => setEditingCol(null)}
+            />
+          )}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="flex items-center justify-center gap-2 sm:gap-3 px-1">

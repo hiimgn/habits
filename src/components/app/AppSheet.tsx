@@ -22,6 +22,8 @@ import {
 import { IconButton } from '@/components/app/IconButton';
 import { dispatchBackPress, useBackStack } from '@/lib/backStack';
 import { useI18n } from '@/lib/i18n';
+import { SHEET_CLOSE_SETTLE_MS } from '@/lib/motionTiming';
+import { useRegisterPageCover } from '@/lib/pageCover';
 import { cn } from '@/lib/utils';
 
 export interface AppSheetPrimaryAction {
@@ -193,6 +195,9 @@ export function AppSheet({
     kind: parentDepth >= 1 ? 'subsheet' : 'sheet',
     onBack: () => attemptClose('back'),
   });
+
+  // Register unified page-cover signal (stays active until Vaul close animation completes)
+  useRegisterPageCover(open, { closeSettleMs: SHEET_CLOSE_SETTLE_MS });
 
   // Register discard confirmation overlay above the sheet
   useBackStack({

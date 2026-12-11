@@ -271,8 +271,33 @@ export function normalizeHabitGoalType(goalType?: string | null): HabitGoalType 
   return goalType === 'negative' ? 'negative' : 'positive';
 }
 
-/** Ensure any persisted or imported habit record conforms to positive | negative goal invariants without data loss. */
+/** Ensure any persisted or imported habit record conforms to positive | negative goal invariants and task field defaults without data loss. */
 export function normalizeHabitRecord(habit: Habit): Habit {
+  if (habit.type === 'task') {
+    const priority =
+      habit.priority === 'low' || habit.priority === 'medium' || habit.priority === 'high'
+        ? habit.priority
+        : 'none';
+    const rawNote = typeof habit.note === 'string' ? habit.note : '';
+    const note = rawNote.length > 500 ? rawNote.slice(0, 500) : rawNote;
+    const completedAt = habit.completedAt ?? null;
+    const completedDateKey = habit.completedDateKey ?? null;
+    if (
+      habit.priority === priority &&
+      habit.note === note &&
+      habit.completedAt === completedAt &&
+      habit.completedDateKey === completedDateKey
+    ) {
+      return habit;
+    }
+    return {
+      ...habit,
+      priority,
+      note,
+      completedAt,
+      completedDateKey,
+    };
+  }
   const goalType = normalizeHabitGoalType(habit.goalType);
   if (!isTargetHabit(habit)) {
     return habit.goalType === goalType ? habit : { ...habit, goalType };
@@ -331,18 +356,17 @@ export function hasFractionalMinutes(hoursValue: number): boolean {
 
 export function formatHoursCompact(
   hoursValue: number,
-  lang: Lang = 'vi',
+  _lang: Lang = 'vi',
   referenceHours?: number,
 ): string {
   const { hours, minutes, totalMinutes } = splitHoursAndMinutes(hoursValue);
-  const minUnit = lang === 'vi' ? 'ph' : 'm';
   if (totalMinutes === 0) {
     const refTotal = referenceHours !== undefined ? splitHoursAndMinutes(referenceHours).totalMinutes : 60;
-    return refTotal > 0 && refTotal < 60 ? `0${minUnit}` : '0h';
+    return refTotal > 0 && refTotal < 60 ? '0m' : '0h';
   }
-  if (hours > 0 && minutes > 0) return `${hours}h ${minutes}${minUnit}`;
+  if (hours > 0 && minutes > 0) return `${hours}h ${minutes}m`;
   if (hours > 0) return `${hours}h`;
-  return `${minutes}${minUnit}`;
+  return `${minutes}m`;
 }
 
 export function formatHoursVerbose(hoursValue: number, lang: Lang = 'vi'): string {
@@ -369,6 +393,60 @@ export function formatGoalPillNumber(value: number, lang: Lang = 'vi'): string {
   const normalized = Object.is(rounded, -0) ? 0 : rounded;
   const raw = normalized.toFixed(2).replace(/\.?0+$/, '');
   return lang === 'vi' ? raw.replace('.', ',') : raw;
+}
+
+/**
+ * Outer-card progress formatting ONLY for HabitCard on the Habits page:
+ * - Hours target (`isHoursUnit`): "<val> / <target>h" (e.g. "1,5 / 2h" vi, "1.5 / 2h" en)
+ * - Minutes target (`isMinutesUnit`): "<val> / <target>m" (unit shown once at end, e.g. "15 / 90m")
+ * - Non-time units: "<val> / <target> <unit>" unchanged
+ */
+export function formatCardTimeProgressParts(
+  value: number,
+  target: number,
+  unit?: string | null,
+  lang: Lang = 'vi',
+  fallbackUnitLabel?: string,
+): { valueText: string; targetSuffix: string; fullText: string } {
+  if (isHoursUnit(unit)) {
+    const valueText = formatGoalPillNumber(value, lang);
+    const targetText = formatGoalPillNumber(target, lang);
+    const targetSuffix = ` / ${targetText}h`;
+    return {
+      valueText,
+      targetSuffix,
+      fullText: `${valueText}${targetSuffix}`,
+    };
+  }
+  if (isMinutesUnit(unit)) {
+    const valueText = formatGoalPillNumber(value, lang);
+    const targetText = formatGoalPillNumber(target, lang);
+    const targetSuffix = ` / ${targetText}m`;
+    return {
+      valueText,
+      targetSuffix,
+      fullText: `${valueText}${targetSuffix}`,
+    };
+  }
+  const unitText = (fallbackUnitLabel ?? unit ?? '').trim();
+  const valueText = String(Number.isFinite(value) ? value : 0);
+  const targetText = String(Number.isFinite(target) ? target : 0);
+  const targetSuffix = unitText ? ` / ${targetText} ${unitText}` : ` / ${targetText}`;
+  return {
+    valueText,
+    targetSuffix,
+    fullText: `${valueText}${targetSuffix}`,
+  };
+}
+
+export function formatCardTimeProgress(
+  value: number,
+  target: number,
+  unit?: string | null,
+  lang: Lang = 'vi',
+  fallbackUnitLabel?: string,
+): string {
+  return formatCardTimeProgressParts(value, target, unit, lang, fallbackUnitLabel).fullText;
 }
 
 export function getHabitStepAmount(

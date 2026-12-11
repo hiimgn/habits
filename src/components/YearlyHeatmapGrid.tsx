@@ -1,4 +1,9 @@
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  recordLayoutEffectSetState,
+  recordResizeObserverCallback,
+} from '@/lib/layoutDebug';
+import { hasHeatmapMetricsChanged } from '@/lib/layoutStability';
 
 export interface YearHeatmapCell {
   dateKey: string;
@@ -62,25 +67,30 @@ export function YearlyHeatmapGrid({ columns, renderCell }: YearlyHeatmapGridProp
     const el = containerRef.current;
     if (!el) return;
 
-    const update = () => {
+    const update = (fromObserver = false) => {
+      if (fromObserver) {
+        recordResizeObserverCallback('YearlyHeatmapGrid');
+      }
       const width = el.getBoundingClientRect().width || el.clientWidth;
       const next = computeFullWidthMetrics(width, colCount);
-      setMetrics((prev) =>
-        Math.abs(prev.containerWidthCss - next.containerWidthCss) < 0.25 &&
-        Math.abs(prev.gapCss - next.gapCss) < 0.01
-          ? prev
-          : next,
-      );
+      setMetrics((prev) => {
+        if (!hasHeatmapMetricsChanged(prev, next)) {
+          return prev;
+        }
+        recordLayoutEffectSetState('YearlyHeatmapGrid:metrics');
+        return next;
+      });
     };
 
-    update();
+    update(false);
 
     if (typeof ResizeObserver === 'undefined') {
-      window.addEventListener('resize', update);
-      return () => window.removeEventListener('resize', update);
+      const onResize = () => update(false);
+      window.addEventListener('resize', onResize);
+      return () => window.removeEventListener('resize', onResize);
     }
 
-    const observer = new ResizeObserver(update);
+    const observer = new ResizeObserver(() => update(true));
     observer.observe(el);
     return () => observer.disconnect();
   }, [colCount]);

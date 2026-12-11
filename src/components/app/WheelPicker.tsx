@@ -441,6 +441,8 @@ export function WheelColumn<T extends string | number>({
 interface NumericUnitEditorProps {
   value: number;
   max: number;
+  min?: number;
+  digits?: number;
   ariaLabel: string;
   onCommit: (nextVal: number) => void;
   onCancel: () => void;
@@ -449,11 +451,13 @@ interface NumericUnitEditorProps {
 export function NumericUnitEditor({
   value,
   max,
+  min = 0,
+  digits = 2,
   ariaLabel,
   onCommit,
   onCancel,
 }: NumericUnitEditorProps) {
-  const [text, setText] = useState(() => String(value).padStart(2, '0'));
+  const [text, setText] = useState(() => String(value).padStart(digits, '0'));
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -471,7 +475,7 @@ export function NumericUnitEditor({
       onCancel();
       return;
     }
-    onCommit(Math.max(0, Math.min(max, parsed)));
+    onCommit(Math.max(min, Math.min(max, parsed)));
   };
 
   const commitRef = useRef(commit);
@@ -506,11 +510,11 @@ export function NumericUnitEditor({
       type="text"
       inputMode="numeric"
       pattern="[0-9]*"
-      maxLength={2}
+      maxLength={digits}
       aria-label={ariaLabel}
       value={text}
       onFocus={(e) => e.currentTarget.select()}
-      onChange={(e) => setText(e.target.value.replace(/\D/g, '').slice(0, 2))}
+      onChange={(e) => setText(e.target.value.replace(/\D/g, '').slice(0, digits))}
       onBlur={commit}
       className="w-full h-8 rounded-md bg-transparent text-center text-base font-semibold tabular-nums text-[var(--text-primary)] focus:outline-none"
     />

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { recordResizeObserverCallback } from '@/lib/layoutDebug';
 import { cn } from '@/lib/utils';
 
 interface ChipScrollerProps {
@@ -27,7 +28,10 @@ export function ChipScroller({
     right: false,
   });
 
-  const updateEdges = useCallback(() => {
+  const updateEdges = useCallback((fromObserver = false) => {
+    if (fromObserver) {
+      recordResizeObserverCallback('ChipScroller');
+    }
     const el = scrollerRef.current;
     if (!el) return;
     const maxScroll = el.scrollWidth - el.clientWidth;
@@ -41,14 +45,14 @@ export function ChipScroller({
   }, []);
 
   useEffect(() => {
-    updateEdges();
-    const rafId = window.requestAnimationFrame(updateEdges);
+    updateEdges(false);
+    const rafId = window.requestAnimationFrame(() => updateEdges(false));
     const el = scrollerRef.current;
     const innerEl = innerRef.current;
     if (!el || typeof ResizeObserver === 'undefined') {
       return () => window.cancelAnimationFrame(rafId);
     }
-    const observer = new ResizeObserver(updateEdges);
+    const observer = new ResizeObserver(() => updateEdges(true));
     observer.observe(el);
     if (innerEl) observer.observe(innerEl);
     return () => {
@@ -69,7 +73,7 @@ export function ChipScroller({
   return (
     <div
       ref={scrollerRef}
-      onScroll={updateEdges}
+      onScroll={() => updateEdges(false)}
       style={
         maskGradient
           ? { maskImage: maskGradient, WebkitMaskImage: maskGradient }

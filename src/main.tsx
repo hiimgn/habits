@@ -21,7 +21,7 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, BoundaryState>
   render() {
     if (this.state.error) {
       return (
-        <div className="min-h-screen flex flex-col items-center justify-center gap-3 p-6 bg-[var(--bg-app)] text-[var(--text-primary)] text-center">
+        <div className="min-h-dvh flex flex-col items-center justify-center gap-3 p-6 bg-[var(--bg-app)] text-[var(--text-primary)] text-center">
           <p className="text-sm font-semibold">Đã xảy ra lỗi hiển thị</p>
           <p className="text-xs text-[var(--text-muted)] max-w-sm break-words">
             {this.state.error.message}

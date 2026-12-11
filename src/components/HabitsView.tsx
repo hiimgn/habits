@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   Calendar,
   CalendarClock,
@@ -20,12 +20,17 @@ import {
 import { HabitCard } from '@/components/HabitCard';
 import { TaskCard } from '@/components/TaskCard';
 import {
+  AnimatedGroupSection,
   Chip,
   EmptyState,
   IconButton,
   PageHeader,
   SegmentedControl,
+  SegmentedProgressBorder,
   SlidingPillTrack,
+  StaticAnimatedCardGrid,
+  getGroupCardStackStyle,
+  useStackSlotOffsets,
 } from '@/components/app';
 import {
   addDays,
@@ -39,29 +44,45 @@ import {
   getQuitDaysOnDate,
   getQuitElapsedMs,
   isHabitQuitPaused,
+  normalizeHabitGoalType,
   resolveEntryEffectiveDateKey,
+  type SkipMode,
+  type WeekDayInfo,
 } from '@/lib/date';
 import { formatElapsedAriaLabel, formatElapsedTwoLines } from '@/lib/elapsed';
-import { useHasOpenSheet } from '@/lib/backStack';
 import { buildHabitTotalsByDateForHabit, isFreeNoteEntry } from '@/lib/journalNotes';
 import {
+  getEffectiveGroupCollapsed,
   getGroupProgress,
   getOverdueTasks,
+  getRestrictOnlyGroupProgress,
   groupHabitsByPeriod,
   isHabitCompletedInPeriod,
+  isRestrictOnlyGroup,
+  sortHabitsInGroup,
+  type GroupCollapseRecord,
   type HabitCompletionSnapshot,
   type HabitGroupKey,
 } from '@/lib/grouping';
 import { useI18n } from '@/lib/i18n';
+import type {
+  GroupCollapseMotionState,
+  GroupCollapseTimings,
+} from '@/lib/groupMotion';
+import { recordFlipExecution, recordLayoutRender } from '@/lib/layoutDebug';
+import { shouldRunFlipLayout } from '@/lib/layoutStability';
+import { FLIP_SLIDE_DURATION_MS, prefersReducedMotion } from '@/lib/motionTiming';
+import { useIsPageCovered } from '@/lib/pageCover';
 import { cn, getActiveHabits } from '@/lib/utils';
 import type {
   ActiveTimerState,
   AppSettings,
   Habit,
   HabitEntry,
+  ViewMode,
 } from '@/types/habit';
 
-type HomeFilter = 'today' | 'tasks' | 'habits';
+export type HomeFilter = 'today' | 'tasks' | 'habits';
 
 interface HabitsViewProps {
   habits: Habit[];
@@ -69,6 +90,15 @@ interface HabitsViewProps {
   settings: AppSettings;
   selectedDateKey: string;
   todayKey: string;
+  homeFilter: HomeFilter;
+  onChangeHomeFilter: (next: HomeFilter) => void;
+  delayedDoneById: ReadonlyMap<string, boolean>;
+  collapseRecords: Partial<Record<HabitGroupKey, GroupCollapseRecord>>;
+  onToggleGroupCollapsed: (
+    key: Exclude<HabitGroupKey, 'other'>,
+    isRestrictOnly: boolean,
+    delayedGroupDone: boolean,
+  ) => void;
   nowMs: number;
   activeTimer: ActiveTimerState | null;
   onOpenSidebar: () => void;
@@ -106,6 +136,290 @@ function TargetTodayIcon({ className }: { className?: string }) {
 
 const PTR_THRESHOLD = 54;
 const PTR_MAX = 72;
+const FLIP_EASING = 'cubic-bezier(0.4, 0, 0.2, 1)';
+
+interface PeriodHabitGridItem {
+  habit: Habit;
+  totalsByDate: Map<string, number>;
+  skipToday: SkipMode | undefined;
+  quitResetDates: Set<string>;
+  measureByDate: Map<string, number>;
+  habitEntries: HabitEntry[];
+  isCompleted: boolean;
+  currentStreak: number;
+  quitLines: { line1: string; line2?: string; ariaLabel?: string } | null;
+}
+
+interface PeriodHabitGridProps {
+  items: PeriodHabitGridItem[];
+  animateContextKey: string;
+  viewMode: ViewMode;
+  weekDays: WeekDayInfo[];
+  selectedDateKey: string;
+  todayKey: string;
+  dayRolloverHour: number;
+  isFuture: boolean;
+  activeTimer: ActiveTimerState | null;
+  suppressFlip?: boolean;
+  groupCollapsed?: boolean;
+  groupMotion?: GroupCollapseMotionState;
+  groupTimings?: GroupCollapseTimings;
+  onSelectHabit: (habit: Habit) => void;
+  onSelectDateKey: (dateKey: string) => void;
+  onQuickAction: (habit: Habit) => void;
+}
+
+function PeriodHabitGrid({
+  items,
+  animateContextKey,
+  viewMode,
+  weekDays,
+  selectedDateKey,
+  todayKey,
+  dayRolloverHour,
+  isFuture,
+  activeTimer,
+  suppressFlip = false,
+  groupCollapsed = false,
+  groupMotion,
+  groupTimings,
+  onSelectHabit,
+  onSelectDateKey,
+  onQuickAction,
+}: PeriodHabitGridProps) {
+  recordLayoutRender('PeriodHabitGrid');
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+  const itemElsRef = useRef<Map<string, HTMLDivElement>>(new Map());
+  const prevRectsRef = useRef<Map<string, { left: number; top: number }>>(new Map());
+  const prevOrderRef = useRef<string>('');
+  const prevContextRef = useRef<string>(animateContextKey);
+  const cleanupFnsRef = useRef<Map<string, () => void>>(new Map());
+
+  const clearItemAnimation = (id: string) => {
+    const cleanup = cleanupFnsRef.current.get(id);
+    if (cleanup) {
+      cleanup();
+      cleanupFnsRef.current.delete(id);
+    }
+  };
+
+  const clearAllAnimations = () => {
+    for (const cleanup of cleanupFnsRef.current.values()) {
+      cleanup();
+    }
+    cleanupFnsRef.current.clear();
+  };
+
+  useEffect(() => {
+    const handleResize = () => {
+      clearAllAnimations();
+      prevOrderRef.current = '';
+      prevRectsRef.current = new Map();
+    };
+    window.addEventListener('resize', handleResize);
+    return () => {
+      window.removeEventListener('resize', handleResize);
+      clearAllAnimations();
+    };
+  }, []);
+
+  const orderedIds = items.map((item) => item.habit.id);
+  const orderSignature = orderedIds.join(',');
+
+  useStackSlotOffsets(itemElsRef, orderedIds, viewMode);
+
+  useLayoutEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    if (suppressFlip) {
+      const hadRunningFlip = cleanupFnsRef.current.size > 0;
+      const orderChangedWhileSuppressed =
+        prevOrderRef.current !== '' && prevOrderRef.current !== orderSignature;
+      if (hadRunningFlip || orderChangedWhileSuppressed) {
+        clearAllAnimations();
+        prevOrderRef.current = '';
+        prevRectsRef.current = new Map();
+      }
+      return;
+    }
+
+    const action = shouldRunFlipLayout({
+      prevContext: prevContextRef.current,
+      nextContext: animateContextKey,
+      prevOrderSignature: prevOrderRef.current,
+      nextOrderSignature: orderSignature,
+      reducedMotion: prefersReducedMotion(),
+    });
+
+    if (action === 'skip') {
+      return;
+    }
+
+    const currentItems = itemsRef.current;
+    const containerRect = container.getBoundingClientRect();
+    const nextRects = new Map<string, { left: number; top: number }>();
+
+    for (const item of currentItems) {
+      const el = itemElsRef.current.get(item.habit.id);
+      if (!el) continue;
+      const r = el.getBoundingClientRect();
+      nextRects.set(item.habit.id, {
+        left: r.left - containerRect.left,
+        top: r.top - containerRect.top,
+      });
+    }
+
+    if (action === 'reset') {
+      clearAllAnimations();
+      prevContextRef.current = animateContextKey;
+      prevOrderRef.current = orderSignature;
+      prevRectsRef.current = nextRects;
+      return;
+    }
+
+    const animatedNodes: { id: string; el: HTMLDivElement; dy: number }[] = [];
+
+    for (const item of currentItems) {
+      const id = item.habit.id;
+      const el = itemElsRef.current.get(id);
+      const prevPos = prevRectsRef.current.get(id);
+      const nextPos = nextRects.get(id);
+      if (!el || !prevPos || !nextPos) continue;
+
+      const dx = prevPos.left - nextPos.left;
+      const dy = prevPos.top - nextPos.top;
+      if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) continue;
+
+      clearItemAnimation(id);
+      el.style.transition = 'none';
+      el.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
+      el.style.willChange = 'transform';
+      el.style.zIndex = dy > 0 ? '1' : '2';
+      animatedNodes.push({ id, el, dy });
+    }
+
+    if (animatedNodes.length > 0) {
+      recordFlipExecution();
+      void container.offsetHeight;
+      const rafId = window.requestAnimationFrame(() => {
+        for (const { id, el } of animatedNodes) {
+          el.style.transition = `transform ${FLIP_SLIDE_DURATION_MS}ms ${FLIP_EASING}`;
+          el.style.transform = 'translate3d(0, 0, 0)';
+
+          const finish = () => {
+            el.style.transition = '';
+            el.style.transform = '';
+            el.style.willChange = '';
+            el.style.zIndex = '';
+            el.removeEventListener('transitionend', onTransitionEnd);
+            window.clearTimeout(fallbackTimer);
+            cleanupFnsRef.current.delete(id);
+          };
+          const onTransitionEnd = (ev: TransitionEvent) => {
+            if (ev.target === el && ev.propertyName === 'transform') {
+              finish();
+            }
+          };
+          el.addEventListener('transitionend', onTransitionEnd);
+          const fallbackTimer = window.setTimeout(finish, FLIP_SLIDE_DURATION_MS + 60);
+          cleanupFnsRef.current.set(id, () => {
+            el.removeEventListener('transitionend', onTransitionEnd);
+            window.clearTimeout(fallbackTimer);
+            el.style.transition = '';
+            el.style.transform = '';
+            el.style.willChange = '';
+            el.style.zIndex = '';
+          });
+        }
+      });
+
+      // If unmounted or interrupted before rAF fires
+      for (const { id, el } of animatedNodes) {
+        if (!cleanupFnsRef.current.has(id)) {
+          cleanupFnsRef.current.set(id, () => {
+            window.cancelAnimationFrame(rafId);
+            el.style.transition = '';
+            el.style.transform = '';
+            el.style.willChange = '';
+            el.style.zIndex = '';
+          });
+        }
+      }
+    }
+
+    prevContextRef.current = animateContextKey;
+    prevOrderRef.current = orderSignature;
+    prevRectsRef.current = nextRects;
+  }, [orderSignature, animateContextKey, suppressFlip]);
+
+  const shouldAnimateStack = Boolean(groupMotion?.shouldAnimate);
+  const isAnimatingStack = Boolean(groupMotion?.isAnimating);
+
+  return (
+    <div
+      ref={containerRef}
+      className={cn(
+        'relative',
+        viewMode === 'yearly'
+          ? 'space-y-3'
+          : 'grid grid-cols-1 xl:grid-cols-2 gap-3 items-start',
+      )}
+    >
+      {items.map((item, idx) => (
+        <div
+          key={item.habit.id}
+          ref={(node) => {
+            if (node) {
+              itemElsRef.current.set(item.habit.id, node);
+            } else {
+              itemElsRef.current.delete(item.habit.id);
+            }
+          }}
+          className="min-w-0 relative"
+        >
+          <div
+            className="group-collapse-card relative"
+            style={getGroupCardStackStyle(
+              idx,
+              items.length,
+              groupCollapsed,
+              shouldAnimateStack,
+              isAnimatingStack,
+              groupTimings,
+            )}
+          >
+            <HabitCard
+              habit={item.habit}
+              viewMode={viewMode}
+              weekDays={weekDays}
+              selectedDateKey={selectedDateKey}
+              todayKey={todayKey}
+              dayRolloverHour={dayRolloverHour}
+              isFuture={isFuture}
+              quitLines={item.quitLines}
+              totalsByDate={item.totalsByDate}
+              quitResetDates={item.quitResetDates}
+              measureByDate={item.measureByDate}
+              habitEntries={item.habitEntries}
+              streak={item.currentStreak}
+              skipMode={item.skipToday}
+              isTimerRunningHere={
+                Boolean(activeTimer?.startedAtMs) &&
+                activeTimer?.habitId === item.habit.id
+              }
+              onSelectHabit={onSelectHabit}
+              onSelectDateKey={onSelectDateKey}
+              onQuickAction={onQuickAction}
+            />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 export function HabitsView({
   habits,
@@ -113,6 +427,11 @@ export function HabitsView({
   settings,
   selectedDateKey,
   todayKey,
+  homeFilter,
+  onChangeHomeFilter,
+  delayedDoneById,
+  collapseRecords,
+  onToggleGroupCollapsed,
   nowMs,
   activeTimer,
   onOpenSidebar,
@@ -125,14 +444,22 @@ export function HabitsView({
   onQuickAction,
   onRefresh,
 }: HabitsViewProps) {
+  recordLayoutRender('HabitsView');
   const { lang, t } = useI18n();
-  const hasOpenSheet = useHasOpenSheet();
-  const [homeFilter, setHomeFilter] = useState<HomeFilter>('today');
+  const isPageCovered = useIsPageCovered();
   const [overdueCollapsed, setOverdueCollapsed] = useState(false);
-  const [collapsedGroups, setCollapsedGroups] = useState<Partial<Record<HabitGroupKey, boolean>>>({});
+  const [otherCollapsed, setOtherCollapsed] = useState(false);
 
-  const toggleGroupCollapsed = (key: HabitGroupKey) => {
-    setCollapsedGroups((prev) => ({ ...prev, [key]: !prev[key] }));
+  const toggleGroupCollapsed = (
+    key: HabitGroupKey,
+    isRestrictOnly: boolean,
+    delayedGroupDone: boolean,
+  ) => {
+    if (key === 'other') {
+      setOtherCollapsed((prev) => !prev);
+      return;
+    }
+    onToggleGroupCollapsed(key, isRestrictOnly, delayedGroupDone);
   };
 
   // Pull-to-refresh state (Home touch pull when at scroll top)
@@ -298,31 +625,72 @@ export function HabitsView({
   const completionSnapshotsById = new Map<string, HabitCompletionSnapshot>(
     enriched.map((item) => [
       item.habit.id,
-      { totalsByDate: item.totalsByDate, measureByDate: item.measureByDate },
+      {
+        totalsByDate: item.totalsByDate,
+        measureByDate: item.measureByDate,
+        dayRolloverHour: settings.dayRolloverHour,
+      },
     ]),
   );
 
+  const delayedContextKey = `${selectedDateKey}|${todayKey}|${homeFilter}`;
+
   const visibleHabitGroups = groupedRaw
     .map(({ key, habits: groupHabits }) => {
-      const progress =
-        key !== 'other'
-          ? getGroupProgress(groupHabits, entries, selectedDateKey, completionSnapshotsById)
-          : null;
-      let list = groupHabits
+      const baseOrdered = [...groupHabits].sort((a, b) => a.sortOrder - b.sortOrder);
+
+      if (key === 'other') {
+        const list = baseOrdered
+          .map((h) => enrichedById.get(h.id))
+          .filter((item): item is (typeof enriched)[number] => Boolean(item));
+        return {
+          key,
+          items: list,
+          progress: null,
+          restrictProgress: null,
+          isRestrictOnly: false,
+          hasNormalHabits: false,
+          delayedGroupDone: false,
+        };
+      }
+
+      const normalHabits = baseOrdered.filter(
+        (h) => normalizeHabitGoalType(h.goalType) !== 'negative',
+      );
+      const hasNormalHabits = normalHabits.length > 0;
+      const restrictOnly = isRestrictOnlyGroup(key, baseOrdered);
+      const delayedGroupDone =
+        hasNormalHabits && normalHabits.every((h) => Boolean(delayedDoneById.get(h.id)));
+
+      const progress = hasNormalHabits
+        ? getGroupProgress(baseOrdered, entries, selectedDateKey, completionSnapshotsById)
+        : null;
+      const restrictProgress = restrictOnly
+        ? getRestrictOnlyGroupProgress(
+            baseOrdered,
+            entries,
+            selectedDateKey,
+            completionSnapshotsById,
+          )
+        : null;
+
+      const sortedHabits = sortHabitsInGroup(baseOrdered, delayedDoneById);
+      let list = sortedHabits
         .map((h) => enrichedById.get(h.id))
         .filter((item): item is (typeof enriched)[number] => Boolean(item));
       if (settings.completedBehavior === 'hide') {
         list = list.filter((item) => !item.isCompleted && !item.skipToday);
       }
-      list.sort((a, b) => {
-        const aDone = a.isCompleted || Boolean(a.skipToday);
-        const bDone = b.isCompleted || Boolean(b.skipToday);
-        if (settings.completedBehavior === 'bottom' && aDone !== bDone) {
-          return aDone ? 1 : -1;
-        }
-        return a.habit.sortOrder - b.habit.sortOrder;
-      });
-      return { key, items: list, progress };
+
+      return {
+        key,
+        items: list,
+        progress,
+        restrictProgress,
+        isRestrictOnly: restrictOnly,
+        hasNormalHabits,
+        delayedGroupDone,
+      };
     })
     .filter((group) => group.items.length > 0);
 
@@ -360,7 +728,7 @@ export function HabitsView({
     <div
       className="relative pb-[calc(7.5rem+env(safe-area-inset-bottom))]"
       onTouchStart={(e) => {
-        if (!onRefresh || refreshing || hasOpenSheet || window.scrollY > 2) {
+        if (!onRefresh || refreshing || isPageCovered || window.scrollY > 2) {
           ptrStartRef.current = null;
           return;
         }
@@ -464,7 +832,7 @@ export function HabitsView({
               <Timer
                 strokeWidth={1.75}
                 className={cn(
-                  'w-[18px] h-[18px] absolute inset-0 transition-all duration-200 ease-out',
+                  'w-[18px] h-[18px] absolute inset-0 transition-[opacity,transform] duration-200 ease-out',
                   isTodaySelected
                     ? 'opacity-100 scale-100'
                     : 'opacity-0 scale-75 pointer-events-none',
@@ -472,7 +840,7 @@ export function HabitsView({
               />
               <TargetTodayIcon
                 className={cn(
-                  'w-[18px] h-[18px] absolute inset-0 transition-all duration-200 ease-out',
+                  'w-[18px] h-[18px] absolute inset-0 transition-[opacity,transform] duration-200 ease-out',
                   !isTodaySelected
                     ? 'opacity-100 scale-100'
                     : 'opacity-0 scale-75 pointer-events-none',
@@ -487,7 +855,7 @@ export function HabitsView({
               size="sm"
               fullWidth={false}
               value={homeFilter}
-              onValueChange={setHomeFilter}
+              onValueChange={onChangeHomeFilter}
               options={[
                 { value: 'today', label: t('filterTodayView') },
                 { value: 'tasks', label: t('filterAllTasks') },
@@ -729,7 +1097,7 @@ export function HabitsView({
       {/* Active Filter Chip Strip */}
       {hasActiveFilter ? (
         <div className="flex items-center gap-2 flex-wrap mb-3">
-          <Chip variant="selected" size="sm" onClick={() => setHomeFilter('today')}>
+          <Chip variant="selected" size="sm" onClick={() => onChangeHomeFilter('today')}>
             <span>{activeFilterLabel}</span>
             <X className="w-3.5 h-3.5" strokeWidth={1.75} />
           </Chip>
@@ -740,53 +1108,67 @@ export function HabitsView({
       <div className="space-y-5">
         {/* Overdue Tasks Section (topmost, hidden when empty) */}
         {overdueTasks.length > 0 ? (
-          <section>
-            <button
-              type="button"
-              onClick={() => setOverdueCollapsed((v) => !v)}
-              className="w-full flex items-center justify-between py-1.5 mb-2 cursor-pointer"
-            >
-              <div className="flex items-center gap-2.5">
-                <span
-                  className="w-2 h-2 rounded-full bg-[var(--dot-red)] shrink-0"
-                  aria-hidden="true"
-                />
-                <span className="text-[15px] font-medium text-[var(--text-primary)]">
-                  {t('overdueSection')}
-                </span>
-              </div>
-              <div className="flex items-center gap-2.5">
-                <span className="text-sm text-[var(--text-muted)] tabular-nums">
-                  {overdueTasks.length}
-                </span>
-                <span className="w-7 h-7 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-secondary)]">
-                  <ChevronDown
-                    className={cn(
-                      'w-4 h-4 transition-transform',
-                      overdueCollapsed && '-rotate-90',
-                    )}
-                    strokeWidth={1.75}
+          <AnimatedGroupSection
+            isCollapsed={overdueCollapsed}
+            contextKey={delayedContextKey}
+            cardCount={overdueTasks.length}
+            renderHeader={(chevronStyle) => (
+              <button
+                type="button"
+                onClick={() => setOverdueCollapsed((v) => !v)}
+                className="w-full flex items-center justify-between py-1.5 mb-2 cursor-pointer"
+              >
+                <div className="flex items-center gap-2.5">
+                  <span
+                    className="w-2 h-2 rounded-full bg-[var(--dot-red)] shrink-0"
+                    aria-hidden="true"
                   />
-                </span>
-              </div>
-            </button>
-
-            {!overdueCollapsed ? (
-              <div className="grid grid-cols-1 xl:grid-cols-2 gap-2.5">
-                {overdueTasks.map((task) => (
-                  <TaskCard
-                    key={task.id}
-                    task={task}
-                    done={false}
-                    todayKey={todayKey}
-                    overdueSectionStyle
-                    onEdit={onEditTask}
-                    onToggle={onToggleTask}
-                  />
-                ))}
-              </div>
-            ) : null}
-          </section>
+                  <span className="text-[15px] font-medium text-[var(--text-primary)]">
+                    {t('overdueSection')}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2.5">
+                  <span className="text-sm text-[var(--text-muted)] tabular-nums">
+                    {overdueTasks.length}
+                  </span>
+                  <span className="w-7 h-7 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-secondary)]">
+                    <ChevronDown
+                      style={chevronStyle}
+                      className={cn(
+                        'w-4 h-4 group-collapse-chevron',
+                        overdueCollapsed && '-rotate-90',
+                      )}
+                      strokeWidth={1.75}
+                    />
+                  </span>
+                </div>
+              </button>
+            )}
+          >
+            {({ motion, timings }) => (
+              <StaticAnimatedCardGrid
+                ids={overdueTasks.map((task) => task.id)}
+                layoutKey="overdue"
+                className="grid grid-cols-1 xl:grid-cols-2 gap-2.5"
+                isCollapsed={overdueCollapsed}
+                motion={motion}
+                timings={timings}
+                renderItem={(_id, idx) => {
+                  const task = overdueTasks[idx];
+                  return (
+                    <TaskCard
+                      task={task}
+                      done={false}
+                      todayKey={todayKey}
+                      overdueSectionStyle
+                      onEdit={onEditTask}
+                      onToggle={onToggleTask}
+                    />
+                  );
+                }}
+              />
+            )}
+          </AnimatedGroupSection>
         ) : null}
 
         {/* Overdue Tasks Only — non-overdue tasks live in Calendar tab (MonthlyView / TaskCalendar) */}
@@ -795,126 +1177,199 @@ export function HabitsView({
         ) : null}
 
         {/* Period-Grouped Habit Sections */}
-        {visibleHabitGroups.map(({ key, items, progress }) => {
-          const { icon: GroupIcon, label } = getGroupMeta(key);
-          const isCollapsed = Boolean(collapsedGroups[key]);
-          const showProgressRing =
-            key !== 'other' && progress !== null && progress.total > 0;
-          const groupProgressRatio = progress?.ratio ?? 0;
-          const groupProgressOffset =
-            100 - Math.min(100, Math.max(0, Math.round(groupProgressRatio * 1000) / 10));
+        {visibleHabitGroups.map(
+          ({
+            key,
+            items,
+            progress,
+            restrictProgress,
+            isRestrictOnly,
+            delayedGroupDone,
+          }) => {
+            const { icon: GroupIcon, label } = getGroupMeta(key);
+            const isCollapsed =
+              key === 'other'
+                ? otherCollapsed
+                : getEffectiveGroupCollapsed(collapseRecords[key], isRestrictOnly);
+            const showNormalProgressRing =
+              key !== 'other' && progress !== null && progress.total > 0;
+            const showRestrictProgressRing =
+              key !== 'other' && restrictProgress !== null;
+            const showProgressRing = showNormalProgressRing || showRestrictProgressRing;
+            const groupProgressRatio = progress?.ratio ?? 0;
+            const groupProgressOffset =
+              100 - Math.min(100, Math.max(0, Math.round(groupProgressRatio * 1000) / 10));
 
-          return (
-            <section key={key}>
-              <button
-                type="button"
-                onClick={() => toggleGroupCollapsed(key)}
-                className="w-full flex items-center justify-between py-1.5 mb-2 cursor-pointer group"
+            return (
+              <AnimatedGroupSection
+                key={key}
+                isCollapsed={isCollapsed}
+                contextKey={delayedContextKey}
+                cardCount={items.length}
+                renderHeader={(chevronStyle) => (
+                  <button
+                    type="button"
+                    onClick={() => toggleGroupCollapsed(key, isRestrictOnly, delayedGroupDone)}
+                    className="w-full flex items-center justify-between py-1.5 mb-2 cursor-pointer group"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <GroupIcon className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.75} />
+                      <span className="text-[15px] font-medium text-[var(--text-primary)]">
+                        {label}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2.5">
+                      <span className="text-sm text-[var(--text-muted)] tabular-nums">
+                        {items.length}
+                      </span>
+                      {showProgressRing ? (
+                        <span className="relative w-8 h-8 rounded-full bg-[var(--bg-surface-2)] flex items-center justify-center text-[var(--text-secondary)]">
+                          {showRestrictProgressRing ? (
+                            <SegmentedProgressBorder
+                              size={32}
+                              radius={16}
+                              strokeWidth={2.5}
+                              trackStrokeWidth={2.5}
+                              segments={1}
+                              layers={[
+                                {
+                                  from: 0,
+                                  to: restrictProgress.ratio,
+                                  color: 'primary',
+                                  direction: 'ccw',
+                                },
+                              ]}
+                              trackColor="var(--border-subtle)"
+                              progressColor="var(--text-primary)"
+                              trackOpacity={1}
+                              transitionDurationMs={480}
+                              transitionTimingFunction="cubic-bezier(0.22, 1, 0.36, 1)"
+                            />
+                          ) : (
+                            <svg
+                              viewBox="0 0 32 32"
+                              aria-hidden="true"
+                              className="pointer-events-none absolute inset-0 w-full h-full -rotate-90"
+                            >
+                              <circle
+                                cx="16"
+                                cy="16"
+                                r="14.5"
+                                fill="none"
+                                stroke="var(--border-subtle)"
+                                strokeWidth="2.5"
+                              />
+                              <circle
+                                cx="16"
+                                cy="16"
+                                r="14.5"
+                                fill="none"
+                                pathLength={100}
+                                stroke="var(--text-primary)"
+                                strokeWidth="2.5"
+                                strokeLinecap="round"
+                                strokeDasharray="100 100"
+                                data-active={groupProgressRatio > 0 ? 'true' : 'false'}
+                                style={{
+                                  strokeDashoffset: groupProgressOffset,
+                                  opacity: groupProgressRatio > 0 ? 1 : 0,
+                                }}
+                                className="group-progress-ring-arc"
+                              />
+                            </svg>
+                          )}
+                          <ChevronDown
+                            style={chevronStyle}
+                            className={cn(
+                              'w-4 h-4 relative z-10 group-collapse-chevron',
+                              isCollapsed && '-rotate-90',
+                            )}
+                            strokeWidth={1.75}
+                          />
+                        </span>
+                      ) : (
+                        <span className="w-7 h-7 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-secondary)]">
+                          <ChevronDown
+                            style={chevronStyle}
+                            className={cn(
+                              'w-4 h-4 group-collapse-chevron',
+                              isCollapsed && '-rotate-90',
+                            )}
+                            strokeWidth={1.75}
+                          />
+                        </span>
+                      )}
+                    </div>
+                  </button>
+                )}
               >
-                <div className="flex items-center gap-2.5">
-                  <GroupIcon className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.75} />
-                  <span className="text-[15px] font-medium text-[var(--text-primary)]">
-                    {label}
-                  </span>
-                </div>
-                <div className="flex items-center gap-2.5">
-                  <span className="text-sm text-[var(--text-muted)] tabular-nums">
-                    {items.length}
-                  </span>
-                  {showProgressRing ? (
-                    <span className="relative w-8 h-8 rounded-full bg-[var(--bg-surface-2)] flex items-center justify-center text-[var(--text-secondary)]">
-                      <svg
-                        viewBox="0 0 32 32"
-                        aria-hidden="true"
-                        className="pointer-events-none absolute inset-0 w-full h-full -rotate-90"
-                      >
-                        <circle
-                          cx="16"
-                          cy="16"
-                          r="14.5"
-                          fill="none"
-                          stroke="var(--border-subtle)"
-                          strokeWidth="2.5"
-                        />
-                        <circle
-                          cx="16"
-                          cy="16"
-                          r="14.5"
-                          fill="none"
-                          pathLength={100}
-                          stroke="var(--text-primary)"
-                          strokeWidth="2.5"
-                          strokeLinecap="round"
-                          strokeDasharray="100 100"
-                          data-active={groupProgressRatio > 0 ? 'true' : 'false'}
-                          style={{
-                            strokeDashoffset: groupProgressOffset,
-                            opacity: groupProgressRatio > 0 ? 1 : 0,
-                          }}
-                          className="group-progress-ring-arc"
-                        />
-                      </svg>
-                      <ChevronDown
-                        className={cn(
-                          'w-4 h-4 relative z-10 transition-transform',
-                          isCollapsed && '-rotate-90',
-                        )}
-                        strokeWidth={1.75}
-                      />
-                    </span>
+                {({ motion, timings }) =>
+                  key === 'other' ? (
+                    <StaticAnimatedCardGrid
+                      ids={items.map((item) => item.habit.id)}
+                      layoutKey={settings.viewMode}
+                      className={cn(
+                        settings.viewMode === 'yearly'
+                          ? 'space-y-3'
+                          : 'grid grid-cols-1 xl:grid-cols-2 gap-3 items-start',
+                      )}
+                      isCollapsed={isCollapsed}
+                      motion={motion}
+                      timings={timings}
+                      renderItem={(_id, idx) => {
+                        const item = items[idx];
+                        return (
+                          <HabitCard
+                            habit={item.habit}
+                            viewMode={settings.viewMode}
+                            weekDays={weekDays}
+                            selectedDateKey={selectedDateKey}
+                            todayKey={todayKey}
+                            dayRolloverHour={settings.dayRolloverHour}
+                            isFuture={isFutureSelected}
+                            quitLines={item.quitLines}
+                            totalsByDate={item.totalsByDate}
+                            quitResetDates={item.quitResetDates}
+                            measureByDate={item.measureByDate}
+                            habitEntries={item.habitEntries}
+                            streak={item.currentStreak}
+                            skipMode={item.skipToday}
+                            isTimerRunningHere={
+                              Boolean(activeTimer?.startedAtMs) &&
+                              activeTimer?.habitId === item.habit.id
+                            }
+                            onSelectHabit={onSelectHabit}
+                            onSelectDateKey={onSelectDateKey}
+                            onQuickAction={onQuickAction}
+                          />
+                        );
+                      }}
+                    />
                   ) : (
-                    <span className="w-7 h-7 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-secondary)]">
-                      <ChevronDown
-                        className={cn(
-                          'w-4 h-4 transition-transform',
-                          isCollapsed && '-rotate-90',
-                        )}
-                        strokeWidth={1.75}
-                      />
-                    </span>
-                  )}
-                </div>
-              </button>
-
-              {!isCollapsed ? (
-                <div
-                  className={cn(
-                    settings.viewMode === 'yearly'
-                      ? 'space-y-3'
-                      : 'grid grid-cols-1 xl:grid-cols-2 gap-3 items-start',
-                  )}
-                >
-                  {items.map((item) => (
-                    <HabitCard
-                      key={item.habit.id}
-                      habit={item.habit}
+                    <PeriodHabitGrid
+                      items={items}
+                      animateContextKey={`${delayedContextKey}|${settings.viewMode}`}
                       viewMode={settings.viewMode}
                       weekDays={weekDays}
                       selectedDateKey={selectedDateKey}
                       todayKey={todayKey}
                       dayRolloverHour={settings.dayRolloverHour}
                       isFuture={isFutureSelected}
-                      quitLines={item.quitLines}
-                      totalsByDate={item.totalsByDate}
-                      quitResetDates={item.quitResetDates}
-                      measureByDate={item.measureByDate}
-                      habitEntries={item.habitEntries}
-                      streak={item.currentStreak}
-                      skipMode={item.skipToday}
-                      isTimerRunningHere={
-                        Boolean(activeTimer?.startedAtMs) &&
-                        activeTimer?.habitId === item.habit.id
-                      }
+                      activeTimer={activeTimer}
+                      suppressFlip={isCollapsed || motion.isAnimating}
+                      groupCollapsed={isCollapsed}
+                      groupMotion={motion}
+                      groupTimings={timings}
                       onSelectHabit={onSelectHabit}
                       onSelectDateKey={onSelectDateKey}
                       onQuickAction={onQuickAction}
                     />
-                  ))}
-                </div>
-              ) : null}
-            </section>
-          );
-        })}
+                  )
+                }
+              </AnimatedGroupSection>
+            );
+          },
+        )}
 
         {homeFilter !== 'tasks' &&
         visibleHabitGroups.length === 0 &&

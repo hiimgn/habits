@@ -21,7 +21,7 @@ import {
 } from '@/components/app';
 import { Card } from '@/components/ui';
 import {
-  formatHoursCompact,
+  formatCardTimeProgressParts,
   getHabitPeriodTotal,
   getHabitStartDateKey,
   getIntensityLevel,
@@ -30,15 +30,13 @@ import {
   getMonthCalendarGrid,
   getQuitDayIntensity,
   getYearWeekColumns,
-  hasFractionalMinutes,
   isHabitGoalSatisfied,
-  isHoursUnit,
   isTargetHabit,
   parseDateKey,
   type SkipMode,
   type WeekDayInfo,
 } from '@/lib/date';
-import { isHabitCompletedInPeriod } from '@/lib/grouping';
+import { isHabitCompletedInPeriod, isHabitNamePillDimmed } from '@/lib/grouping';
 import { displayHabitUnit, useI18n } from '@/lib/i18n';
 import { getLatestMoodEntry, getLatestWeightEntry } from '@/lib/measureRecords';
 import { formatMoodScoreDisplay } from '@/lib/mood';
@@ -190,10 +188,7 @@ export function HabitCard({
         })
       : habit.type !== 'quit' && isHabitGoalSatisfied(habit, periodValue);
 
-  const isTargetCompleted =
-    (habit.type === 'count' || habit.type === 'timer' || habit.type === 'journal') &&
-    goalType === 'positive' &&
-    periodValue >= target;
+  const isPillDimmed = isHabitNamePillDimmed(habit, periodValue);
 
   const isQuitDimmed = habit.type === 'quit' && selectedDateKey !== todayKey;
   const actionDimmed = isFuture || isQuitDimmed;
@@ -254,7 +249,7 @@ export function HabitCard({
           <span
             className={cn(
               'inline-flex items-center rounded-full px-3.5 py-1.5 text-[13px] font-semibold leading-none tracking-[-0.01em] truncate max-w-[148px] sm:max-w-[230px] group-hover:opacity-90 transition-[background-color,color,opacity] duration-300 ease-out motion-reduce:transition-none',
-              isTargetCompleted
+              isPillDimmed
                 ? 'bg-[var(--bar-1)] text-[var(--text-primary)]'
                 : 'bg-[var(--pill-bg)] text-[var(--pill-fg)]',
             )}
@@ -411,26 +406,13 @@ export function HabitCard({
                           ? 'text-[var(--warning)] font-semibold'
                           : 'text-[var(--progress-over)] font-semibold'
                         : '';
-                  const useHoursDuration =
-                    isHoursUnit(habit.unit) &&
-                    (hasFractionalMinutes(habit.target) ||
-                      hasFractionalMinutes(periodValue) ||
-                      (habit.target > 0 && habit.target < 1));
-                  if (useHoursDuration) {
-                    return (
-                      <>
-                        <span
-                          className={cn(
-                            'transition-colors duration-300 ease-out motion-reduce:transition-none',
-                            valueColorClass,
-                          )}
-                        >
-                          {formatHoursCompact(periodValue, lang, habit.target)}
-                        </span>
-                        {` / ${formatHoursCompact(habit.target, lang)}`}
-                      </>
-                    );
-                  }
+                  const progressParts = formatCardTimeProgressParts(
+                    periodValue,
+                    habit.target,
+                    habit.unit,
+                    lang,
+                    unitLabel,
+                  );
                   return (
                     <>
                       <span
@@ -439,9 +421,9 @@ export function HabitCard({
                           valueColorClass,
                         )}
                       >
-                        {periodValue}
+                        {progressParts.valueText}
                       </span>
-                      {` / ${habit.target} ${unitLabel}`}
+                      {progressParts.targetSuffix}
                     </>
                   );
                 })()}

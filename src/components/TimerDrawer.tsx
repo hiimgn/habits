@@ -102,14 +102,14 @@ function formatCountdownClock(totalSeconds: number): string {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
-function formatTargetCompact(totalSeconds: number, lang: Lang): string {
+function formatTargetCompact(totalSeconds: number): string {
   const safe = Math.max(0, Math.floor(totalSeconds));
   const h = Math.floor(safe / 3600);
   const m = Math.floor((safe % 3600) / 60);
   const s = safe % 60;
   const parts: string[] = [];
   if (h > 0) parts.push(`${h}h`);
-  if (m > 0) parts.push(`${m}${lang === 'vi' ? 'ph' : 'm'}`);
+  if (m > 0) parts.push(`${m}m`);
   if (s > 0 || parts.length === 0) parts.push(`${s}s`);
   return parts.join(' ');
 }
@@ -768,7 +768,7 @@ export function TimerDrawer({
                       </div>
                       <div className="mt-2.5 inline-flex items-center gap-1.5 text-sm font-medium text-[var(--text-secondary)] tabular-nums">
                         <Timer className="w-4 h-4 text-[var(--text-primary)]" strokeWidth={1.75} />
-                        <span>{formatTargetCompact(targetSeconds, lang)}</span>
+                        <span>{formatTargetCompact(targetSeconds)}</span>
                       </div>
                     </div>
                   </div>

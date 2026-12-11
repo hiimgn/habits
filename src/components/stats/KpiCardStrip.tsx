@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Card } from '@/components/ui';
+import { recordResizeObserverCallback } from '@/lib/layoutDebug';
 import type { StatsKpiItem } from '@/lib/stats';
 import { cn } from '@/lib/utils';
 
@@ -21,7 +22,10 @@ export function KpiCardStrip({ kpis, className }: KpiCardStripProps) {
     const el = scrollerRef.current;
     if (!el) return;
 
-    const updateMetrics = () => {
+    const updateMetrics = (fromObserver = false) => {
+      if (fromObserver) {
+        recordResizeObserverCallback('KpiCardStrip');
+      }
       const overflow = el.scrollWidth - el.clientWidth > 6;
       setHasOverflow(overflow);
       if (!overflow) {
@@ -34,8 +38,8 @@ export function KpiCardStrip({ kpis, className }: KpiCardStripProps) {
       setActiveIndex(nextIdx);
     };
 
-    updateMetrics();
-    const ro = new ResizeObserver(updateMetrics);
+    updateMetrics(false);
+    const ro = new ResizeObserver(() => updateMetrics(true));
     ro.observe(el);
     return () => ro.disconnect();
   }, [kpis.length]);

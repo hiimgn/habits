@@ -5,6 +5,7 @@ import type {
 import type { Lang } from '@/lib/i18n';
 
 export type HabitType = 'count' | 'timer' | 'quit' | 'mood' | 'weight' | 'journal' | 'task';
+export type TaskPriority = 'none' | 'low' | 'medium' | 'high';
 export type HabitSection = 'daily' | 'other';
 export type ThemeMode = 'dark' | 'light';
 export type ViewMode = 'compact' | 'weekly' | 'monthly' | 'yearly';
@@ -119,6 +120,14 @@ export interface Habit {
   moodFactors?: MoodFactor[];
   /** Optional due date (YYYY-MM-DD) for task items only; null means no deadline. */
   dueDateKey?: string | null;
+  /** Optional priority level for task items only ('none' | 'low' | 'medium' | 'high'). */
+  priority?: TaskPriority;
+  /** Optional free-text note for task items only (max 500 chars). */
+  note?: string;
+  /** ISO timestamp when a task item was marked completed; null when incomplete. */
+  completedAt?: string | null;
+  /** Effective local YYYY-MM-DD date key when a task item was marked completed; null when incomplete. */
+  completedDateKey?: string | null;
   sortOrder: number;
   archived: boolean;
   createdAt: string;

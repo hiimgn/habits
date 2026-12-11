@@ -34,7 +34,7 @@ export function TimerQuickModal({
 
   const isHours = habit ? isHoursUnit(habit.unit) : false;
   const unit = habit ? displayUnit(habit.unit, lang) : '';
-  const shortMin = lang === 'vi' ? 'ph' : 'm';
+  const shortMin = 'm';
   const minuteUnit = lang === 'vi' ? 'phút' : 'min';
   const useDurationSub =
     habit &&

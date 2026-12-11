@@ -54,7 +54,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(
         ref={ref}
         type={type}
         className={cn(
-          'relative inline-flex items-center justify-center rounded-full shrink-0 transition-all active:scale-95 disabled:opacity-35 disabled:pointer-events-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--background)]',
+          'relative inline-flex items-center justify-center rounded-full shrink-0 transition-[background-color,border-color,color,opacity,transform] active:scale-95 disabled:opacity-35 disabled:pointer-events-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--background)]',
           'after:content-[""] after:absolute after:left-1/2 after:top-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:min-w-[44px] after:min-h-[44px] after:rounded-full',
           VARIANT_CLASSES[variant],
           active && variant !== 'primary' && 'bg-[var(--pill-bg)] text-[var(--pill-fg)] border-[var(--pill-bg)] hover:opacity-90',
