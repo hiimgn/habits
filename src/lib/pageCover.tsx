@@ -12,12 +12,14 @@ import { prefersReducedMotion } from '@/lib/motionTiming';
 
 interface PageCoverContextValue {
   isPageCovered: boolean;
+  isOverlayCovered: boolean;
   acquire: (id: symbol) => void;
   release: (id: symbol) => void;
 }
 
 const PageCoverContext = createContext<PageCoverContextValue>({
   isPageCovered: false,
+  isOverlayCovered: false,
   acquire: () => {},
   release: () => {},
 });
@@ -51,11 +53,12 @@ export function PageCoverProvider({
     }
   }, []);
 
-  const isPageCovered = isTabCovered || layerCount > 0;
+  const isOverlayCovered = layerCount > 0;
+  const isPageCovered = isTabCovered || isOverlayCovered;
 
   const value = useMemo<PageCoverContextValue>(
-    () => ({ isPageCovered, acquire, release }),
-    [isPageCovered, acquire, release],
+    () => ({ isPageCovered, isOverlayCovered, acquire, release }),
+    [isPageCovered, isOverlayCovered, acquire, release],
   );
 
   return <PageCoverContext.Provider value={value}>{children}</PageCoverContext.Provider>;
@@ -67,6 +70,14 @@ export function PageCoverProvider({
  */
 export function useIsPageCovered(): boolean {
   return useContext(PageCoverContext).isPageCovered;
+}
+
+/**
+ * Overlay-only cover signal: true when any sheet, subsheet, confirm dialog, or timer drawer is open
+ * (or settling closed), regardless of which top-level tab is active.
+ */
+export function useIsOverlayCovered(): boolean {
+  return useContext(PageCoverContext).isOverlayCovered;
 }
 
 /**

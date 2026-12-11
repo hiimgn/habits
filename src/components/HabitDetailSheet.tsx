@@ -1634,7 +1634,7 @@ export function HabitDetailSheet({
                               heroRingState.badgeTone === 'destructive'
                                 ? 'text-[var(--destructive)]'
                                 : heroRingState.badgeTone === 'warning'
-                                  ? 'text-[var(--warning)]'
+                                  ? 'text-[var(--warning-text)]'
                                   : 'text-[var(--progress-over)]',
                             )}
                           >

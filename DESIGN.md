@@ -20,7 +20,7 @@
 - **Số liệu & Biểu đồ Canvas:** Mọi số đếm, phần trăm, đồng hồ dùng `tabular-nums`. Khi vẽ Canvas (xuất ảnh thống kê), đọc màu thực từ `getComputedStyle(document.documentElement)` — không hard-code hex theo theme.
 - **Icon:** Dùng thống nhất `lucide-react` với **`strokeWidth={1.75}`**.
 - **Không chọn màu cho thói quen:** Không có màu tùy chỉnh cho `Habit` (`color`), không có bảng chọn màu, không dùng `src/lib/colors.ts`. Phần chọn icon giữ nguyên (ngoại lệ popover chọn icon trong form thói quen).
-- **Mức ưu tiên (`priority`):** Không dùng cho `Habit` (ẩn khỏi form, thẻ, menu và xóa khỏi kiểu `Habit`). Đối với `Task` (công việc — sẽ triển khai ở bước sau, chưa thêm vào giao diện): hiển thị **chấm màu nhỏ** với 3 cấp: **Cao = đỏ**, **Trung bình = cam**, **Thấp = xanh dương**; chưa đặt ưu tiên thì không hiện chấm. Trong form và chi tiết **luôn kèm nhãn chữ** (`"Cao"` / `"Trung bình"` / `"Thấp"`).
+- **Mức ưu tiên (`priority`):** Không dùng cho `Habit` (ẩn khỏi form, thẻ, menu và xóa khỏi kiểu `Habit`). Đối với `Task` (công việc ở trang `Lịch` và nhóm `Quá hạn` trang `Thói quen`): hiển thị **chấm màu nhỏ** với 3 cấp: **Cao = đỏ (`--dot-red`)**, **Vừa = vàng (`--dot-yellow`)**, **Thấp = xanh dương (`--dot-blue`)**; `Không` thì không hiện chấm trên thẻ (chấm lưới tháng dùng `--dot-gray` độ mờ 60%). Trong form luôn chọn qua `SegmentedControl` 4 mức kèm nhãn chữ (`"Không" | "Thấp" | "Vừa" | "Cao"`).
 
 ---
 
@@ -43,12 +43,13 @@
 | Viền nhấn / Focus ring | `--ring` | `--border-strong` | `#52525b` | `#71717a` |
 | Destructive (đỏ — kém hơn kỳ trước, cảnh báo, quá hạn, xóa, vượt giới hạn Hạn chế) | `--destructive` | — | `#e56458` | `#e56458` |
 | Success (xanh lá — tốt hơn kỳ trước, đã hoàn thành, đã kết nối) | `--success` | — | `#4ade80` | `#15803d` |
-| Warning (cam — mức trung bình, nhắc nhở, vòng vượt 201%+) | `--warning` | — | `#fb923c` | `#c2410c` |
+| Warning (vàng — nét vòng, chấm, viền, nền pha) | `--warning` | — | `#d8a32f` | `#d8a32f` |
+| Chữ vàng (vượt 201%+ / Hạn chế còn 1 lượt) | `--warning-text` | — | `#d8a32f` | `#635020` |
 | Info (xanh dương — thông tin, đang chạy) | `--info` | — | `#2783de` | `#2783de` |
 | Vòng vượt mục tiêu (101–200%, không phụ thuộc theme) | `--progress-over` | — | `#2783de` | `#2783de` |
 | Đường / cột chính biểu đồ | `--chart-line` | — | `#60a5fa` | `var(--foreground)` (`#09090b`) |
 | Dữ liệu kỳ trước trên biểu đồ | `--chart-previous` | — | `#8a8a8a` | `#8a8a8a` |
-| Chấm tròn nhỏ (đỏ / xanh dương / xám, dùng chung 2 theme) | `--dot-red` / `--dot-blue` / `--dot-gray` | — | `#e56458` / `#2783de` / `#8e8b86` | `#e56458` / `#2783de` / `#8e8b86` |
+| Chấm tròn nhỏ (đỏ / vàng / xanh dương / xám, dùng chung 2 theme) | `--dot-red` / `--dot-yellow` / `--dot-blue` / `--dot-gray` | — | `#e56458` / `#d8a32f` / `#2783de` / `#8e8b86` | `#e56458` / `#d8a32f` / `#2783de` / `#8e8b86` |
 
 ### Bảng token Tag Notion (`--tag-<màu>-bg` / `--tag-<màu>-fg`)
 Dùng cho huy hiệu / nhãn nhỏ (class Tailwind: `bg-tag-<màu>`, `text-tag-<màu>-fg`):
@@ -71,7 +72,7 @@ Dùng cho huy hiệu / nhãn nhỏ (class Tailwind: `bg-tag-<màu>`, `text-tag-<
 - **Quy tắc tăng/giảm (delta):** Màu đi theo **TỐT / XẤU**, không đi theo chiều tăng hay giảm:
   - Tốt hơn kỳ trước = `--success`, kém hơn kỳ trước = `--destructive`, không đổi = `muted` (`--text-muted`).
   - Mũi tên luôn chỉ đúng chiều thực tế (ví dụ: với thói quen cần giảm như *"Từ bỏ"*, giảm là tốt nên **mũi tên chỉ xuống nhưng màu `--success`**).
-- **Mức ưu tiên công việc (triển khai ở bước sau):** Chấm màu nhỏ: **Cao = đỏ**, **Trung bình = cam**, **Thấp = xanh dương**; chưa đặt ưu tiên thì không hiện chấm; trong form và chi tiết **luôn kèm nhãn chữ** (`"Cao"` / `"Trung bình"` / `"Thấp"`).
+- **Mức ưu tiên công việc (`TaskPriority`):** Chấm màu nhỏ: **Cao = đỏ (`--dot-red`)**, **Vừa = vàng (`--dot-yellow`)**, **Thấp = xanh dương (`--dot-blue`)**; chưa đặt ưu tiên (`none`) thì không hiện chấm trên thẻ. Trong form luôn kèm nhãn chữ (`"Không" | "Thấp" | "Vừa" | "Cao"`).
 - **Vòng tiến độ & vượt mục tiêu (`getProgressRingState` — áp dụng thống nhất cho 4 nơi: nút `+` trên thẻ, lịch chi tiết, viền ô vuông lớn, nền ô vuông lớn cho Số lượng / Bấm giờ / Nhật ký):**
   - **Chế độ vẽ:** `Số lượng` với `target` nguyên từ `1..12` dùng chế độ gạch (`segments = target`, 1 gạch = 1 lượt, bỏ quy tắc gộp lượt cũ); mọi trường hợp còn lại (`target > 12`, số thực, `Bấm giờ`, `Nhật ký`) dùng vòng liền (`segments = 1`). Mọi vòng bắt đầu tại vị trí 12 giờ.
   - **Thói quen thường (`positive`):** Vòng 1 (`0–100%`) chạy theo chiều kim đồng hồ bằng màu gốc; vòng 2 (`101–200%`) giữ vòng 1 đầy và phủ lớp `--progress-over` (`#2783de`) kèm nhãn `×2` ở ô vuông lớn; vòng 3 trở đi (`201%+`) phủ lớp `--warning` kèm nhãn `×3`, `×4`... Nền ô vuông lớn chỉ dùng xám trung tính, đầy ở vòng 1 và giữ nguyên ở vòng 2+.
@@ -182,6 +183,18 @@ Dùng cho huy hiệu / nhãn nhỏ (class Tailwind: `bg-tag-<màu>`, `text-tag-<
     - **Thứ tự & giới hạn stagger (`getGroupCardDelays`):** Gập đi **từ dưới lên** (`35ms` mỗi bước); mở đi **từ trên xuống** (`45ms` mỗi bước). Chỉ tối đa `GROUP_STAGGER_MAX_CARDS = 4` thẻ gần hướng chuyển động nhất lệch nhịp; các thẻ còn lại dùng chung độ trễ của thẻ thứ 4 (`105ms` khi gập / `135ms` khi mở).
     - **Đảo chiều giữa chừng & Ưu tiên:** Dùng CSS `transition` gắn trạng thái + bộ đếm `settle` có thể hủy để chạm tiêu đề lúc đang gập/mở đảo chiều mượt ngay từ vị trí hiện tại; chạm thẻ lúc đang gập bị chặn tức thời (`inert` + `pointer-events-none` + `aria-hidden`); khi trùng thời điểm với FLIP của `PeriodHabitGrid`, hoạt ảnh gập/mở hủy FLIP của nhóm đó ngay lập tức.
     - **5 trường hợp KHÔNG chạy hoạt ảnh (nhảy thẳng trạng thái cuối):** (1) lần mở app đầu tiên, (2) đổi ngày trên dải ngày / đổi bộ lọc, (3) chuyển tab rồi quay lại `Thói quen`, (4) nhóm chỉ có Hạn chế mặc định gập lúc mở app, và (5) bật `prefers-reduced-motion: reduce`.
+- **Công việc ở trang `Lịch` (`src/lib/tasks.ts`, `MonthlyView`, `TaskCalendar`, `TaskCard`, `TaskFormModal`):**
+  - **Dữ liệu (`habits-db` v4 giữ nguyên, không nâng phiên bản):** Công việc (`type: 'task'`) lưu thêm `priority` (`'none' | 'low' | 'medium' | 'high'`, mặc định `'none'`), `note` (tối đa `500` ký tự), `completedAt` (ISO) và `completedDateKey` (theo `getEffectiveDateKey` + `dayRolloverHour`). Bản ghi cũ chuẩn hóa bất biến qua `normalizeTasksWithEntries` khi đọc, nhập JSON và đồng bộ OMV.
+  - **Lưới tháng & Chấm ưu tiên (`getDayDot`):** Số ngày trên lưới giữ đơn sắc (`ChipBadge` cho hôm nay, `--text-primary` trong tháng, `--text-muted`/45 ở ngày tháng kề). Mỗi ô có ít nhất 1 việc có hạn chưa xong (kể cả tháng kề) hiện **1 chấm `~6px`** bên dưới số ngày với chiều cao slot cố định (`Cao = --dot-red`, `Vừa = --dot-yellow`, `Thấp = --dot-blue`, `Không = --dot-gray` độ mờ `60%`); việc không có hạn không tạo chấm; chấm cập nhật ngay khi đánh dấu xong/hoàn tác.
+  - **2 chế độ `"Theo ngày" | "Tất cả"` (`SegmentedControl`) & Thanh thêm nhanh:**
+    - `Theo ngày`: `Quá hạn` (đỏ ở header, hạn cũ nhất trước) → `Việc cần làm` (hạn đúng ngày đang chọn hoặc không có hạn, loại trùng với `Quá hạn`) → `Đã hoàn thành` (gập mặc định, tải `50` mục/lần, menu `⋯` → `"Xóa tất cả"` có `ConfirmActionDialog` chỉ xóa mềm các việc đang liệt kê).
+    - `Tất cả`: `Quá hạn` → `Hôm nay` → `Sắp tới` (nhóm tăng dần theo ngày) → `Không có hạn` → `Đã hoàn thành`. Ở `Tất cả` và `Tìm kiếm`, thẻ hiện dòng ngày hạn (`--destructive` nếu chưa xong & quá hạn).
+    - **Thanh thêm nhanh:** Ô nhập trải rộng hết chiều ngang khung; nhập tên + `Enter` hoặc nút gửi bên trong tạo ngay `priority: 'none'`, hạn theo `getQuickAddDefaultDueDateKey` (`todayKey` nếu ngày đang chọn ở quá khứ, `null` ở `Tất cả`), xóa ô và giữ tiêu điểm. Nút `＋` trên `BottomNav` ở tab `Lịch` mở thẳng `TaskFormModal` dùng chung quy tắc ngày hạn `getQuickAddDefaultDueDateKey`.
+  - **Header Lịch (`PageHeader` `flexCenter` `auto / 1fr / auto`), Pill đôi `Định vị | Tìm kiếm` & Hoãn sắp xếp:**
+    - Tiêu đề tháng + hai mũi tên `‹ ›` căn giữa cân đối trong khoảng còn lại giữa nút `PanelLeft` và pill đôi (cỡ chữ `15px` trên mobile `< sm` để `"Tháng 12, 2026"` hiện đủ một dòng ở `360px` không chạm vùng `44px`).
+    - Cột phải luôn hiện **pill đôi** cùng chiều cao/nền/viền/bo tròn với `PanelLeft`, chia đôi bằng vạch đứng `1px` cao `~55%` màu `--border-subtle`, mỗi nửa vùng chạm `>= 44px`: nửa trái **Định vị** (làm mờ `40%` và `aria-disabled="true"` khi `isOnToday` — đúng ngày hôm nay và đúng tháng hôm nay; ngược lại bấm để nhảy về cả ngày và tháng hôm nay theo `dayRolloverHour` mà không đóng thanh tìm kiếm), nửa phải **Tìm kiếm** (mở/đóng thanh tìm dùng `matchesJournalSearch`; khi mở có `aria-pressed="true"` và nền `--seg-active-bg`).
+    - Đánh dấu xong trên `TaskCard` đổi ô tích và gạch tên ngay, sau `SORT_DELAY_MS` (`1500ms`, tạm dừng khi mở sheet / hộp thoại / rời tab qua `useIsOverlayCovered`) mới trượt sang `Đã hoàn thành` bằng `FlipAnimatedCardGrid`.
+  - **Form công việc (`TaskFormModal`):** Thứ tự `Tên → Ngày hạn → Ưu tiên (SegmentedControl 4 mức) → Ghi chú (1–3 dòng, tối đa 500 ký tự)`. Chạm pill ngày (dạng `"T6, 11 Thg 12 2026"`) mở sheet tầng 2 (`←`) chứa `DateTimeWheelPicker` chế độ chỉ ngày 3 cột `Ngày | Tháng | Năm` (`[năm hiện tại − 5 .. năm hiện tại + 20]`). Bấm thùng rác luôn qua `ConfirmActionDialog`.
 
 ---
 

@@ -403,7 +403,7 @@ export function HabitCard({
                         : ''
                       : ringState && ringState.cycle >= 2
                         ? ringState.badgeTone === 'warning'
-                          ? 'text-[var(--warning)] font-semibold'
+                          ? 'text-[var(--warning-text)] font-semibold'
                           : 'text-[var(--progress-over)] font-semibold'
                         : '';
                   const progressParts = formatCardTimeProgressParts(
@@ -477,7 +477,7 @@ export function HabitCard({
                       : isNegativeOver
                         ? 'bg-[var(--destructive)]/12 text-[var(--destructive)] hover:bg-[var(--destructive)]/20'
                         : isNegativeAtLimit
-                          ? 'bg-[var(--warning)]/12 text-[var(--warning)] hover:bg-[var(--warning)]/20'
+                          ? 'bg-[var(--warning)]/12 text-[var(--warning-text)] hover:bg-[var(--warning)]/20'
                           : 'bg-transparent text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)]'),
                   (habit.type === 'count' ||
                     habit.type === 'journal' ||
@@ -488,7 +488,7 @@ export function HabitCard({
                       : isNegativeOver
                         ? 'bg-[var(--destructive)]/12 text-[var(--destructive)] hover:bg-[var(--destructive)]/20'
                         : isNegativeAtLimit
-                          ? 'bg-[var(--warning)]/12 text-[var(--warning)] hover:bg-[var(--warning)]/20'
+                          ? 'bg-[var(--warning)]/12 text-[var(--warning-text)] hover:bg-[var(--warning)]/20'
                           : 'bg-[var(--bg-surface-2)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-elevated)]'),
                   habit.type === 'quit' &&
                     'bg-[var(--bg-surface-2)] text-[var(--text-primary)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)]',

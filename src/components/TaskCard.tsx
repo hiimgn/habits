@@ -1,10 +1,9 @@
 import { Check } from 'lucide-react';
-import { ChipBadge, IconButton } from '@/components/app';
 import { Card } from '@/components/ui';
-import { formatDayMonth } from '@/lib/date';
 import { useI18n } from '@/lib/i18n';
+import { formatTaskDueLine, normalizeTaskPriority } from '@/lib/tasks';
 import { cn } from '@/lib/utils';
-import type { Habit } from '@/types/habit';
+import type { Habit, TaskPriority } from '@/types/habit';
 
 interface TaskCardProps {
   task: Habit;
@@ -12,8 +11,15 @@ interface TaskCardProps {
   todayKey: string;
   onEdit: (task: Habit) => void;
   onToggle: (task: Habit) => void;
+  showDueDate?: boolean;
   overdueSectionStyle?: boolean;
 }
+
+const PRIORITY_DOT_CLASS: Record<Exclude<TaskPriority, 'none'>, string> = {
+  high: 'bg-[var(--dot-red)]',
+  medium: 'bg-[var(--dot-yellow)]',
+  low: 'bg-[var(--dot-blue)]',
+};
 
 export function TaskCard({
   task,
@@ -21,76 +27,78 @@ export function TaskCard({
   todayKey,
   onEdit,
   onToggle,
+  showDueDate = false,
   overdueSectionStyle = false,
 }: TaskCardProps) {
-  const { t } = useI18n();
-  let dueLabel = '';
-  let isOverdue = false;
+  const { lang, t } = useI18n();
+  const priority = normalizeTaskPriority(task.priority);
+  const dotClass = priority !== 'none' ? PRIORITY_DOT_CLASS[priority] : null;
 
-  if (task.dueDateKey) {
-    if (overdueSectionStyle) {
-      dueLabel = t('dueShort', { date: formatDayMonth(task.dueDateKey) });
-      isOverdue = true;
-    } else if (task.dueDateKey === todayKey) {
-      dueLabel = t('today');
-    } else if (task.dueDateKey < todayKey && !done) {
-      dueLabel = t('dueOverdue', { date: formatDayMonth(task.dueDateKey) });
-      isOverdue = true;
-    } else {
-      dueLabel = formatDayMonth(task.dueDateKey);
-    }
-  }
+  const shouldShowDue = (showDueDate || overdueSectionStyle) && Boolean(task.dueDateKey);
+  const dueText = shouldShowDue && task.dueDateKey
+    ? formatTaskDueLine(task.dueDateKey, todayKey, lang)
+    : null;
+  const isOverdue = Boolean(!done && task.dueDateKey && task.dueDateKey < todayKey);
 
   return (
-    <Card className="hover:border-[var(--border-strong)]/80 transition-colors px-3.5 py-2.5 flex items-center justify-between gap-2">
+    <Card className="hover:border-[var(--border-strong)]/80 transition-colors pl-1.5 pr-3.5 py-1.5 flex items-center gap-1 min-h-[54px]">
+      <button
+        type="button"
+        onClick={() => onToggle(task)}
+        aria-label={t('markTaskDoneAria', { name: task.name })}
+        aria-pressed={done}
+        className="w-11 h-11 shrink-0 rounded-full flex items-center justify-center cursor-pointer group/check focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+      >
+        <span
+          className={cn(
+            'w-[22px] h-[22px] rounded-full border-[1.75px] flex items-center justify-center transition-[background-color,border-color,color,transform] duration-150 group-active/check:scale-90',
+            done
+              ? 'bg-[var(--pill-bg)] border-[var(--pill-bg)] text-[var(--pill-fg)]'
+              : 'bg-transparent border-[var(--border-strong)] text-transparent group-hover/check:border-[var(--text-primary)]',
+          )}
+        >
+          {done ? <Check className="w-3.5 h-3.5" strokeWidth={2.25} /> : null}
+        </span>
+      </button>
+
       <button
         type="button"
         onClick={() => onEdit(task)}
-        className={cn(
-          'flex items-center gap-2 min-w-0 text-left cursor-pointer group',
-          overdueSectionStyle && 'flex-1 justify-between',
-        )}
+        className="flex-1 min-w-0 min-h-[44px] py-1.5 text-left cursor-pointer flex flex-col justify-center"
       >
-        <ChipBadge
-          variant={done ? 'muted' : 'selected'}
-          size="md"
-          className={cn(
-            'text-[13px] tracking-[-0.01em] max-w-[190px] sm:max-w-[260px] truncate transition-opacity group-hover:opacity-90',
-            done && 'line-through',
-          )}
-        >
-          {task.name}
-        </ChipBadge>
+        <div className="flex items-start gap-2 min-w-0">
+          {dotClass ? (
+            <span
+              className={cn('w-2 h-2 rounded-full shrink-0 mt-[6px]', dotClass)}
+              aria-hidden="true"
+            />
+          ) : null}
+          <span
+            className={cn(
+              'text-[14px] font-medium leading-snug line-clamp-2 break-words transition-colors',
+              done
+                ? 'line-through text-[var(--text-muted)]'
+                : 'text-[var(--text-primary)]',
+            )}
+          >
+            {task.name}
+          </span>
+        </div>
 
-        {overdueSectionStyle && dueLabel ? (
-          <span className="text-xs tabular-nums font-medium text-[var(--destructive)] shrink-0">
-            {dueLabel}
+        {dueText ? (
+          <span
+            className={cn(
+              'text-xs tabular-nums leading-tight mt-0.5 truncate',
+              dotClass && 'pl-4',
+              isOverdue
+                ? 'text-[var(--destructive)] font-medium'
+                : 'text-[var(--text-muted)]',
+            )}
+          >
+            {dueText}
           </span>
         ) : null}
       </button>
-
-      <div className="flex items-center gap-2.5 shrink-0">
-        {!overdueSectionStyle && dueLabel ? (
-          <span
-            className={cn(
-              'text-xs tabular-nums',
-              isOverdue ? 'text-[var(--text-primary)] font-semibold' : 'text-[var(--text-secondary)]',
-            )}
-          >
-            {dueLabel}
-          </span>
-        ) : null}
-
-        <IconButton
-          variant={done ? 'primary' : 'surface-elevated'}
-          size="lg"
-          className="w-11 h-11"
-          onClick={() => onToggle(task)}
-          aria-label={t('markTaskDoneAria', { name: task.name })}
-        >
-          <Check className="w-5 h-5" strokeWidth={done ? 2.25 : 1.75} />
-        </IconButton>
-      </div>
     </Card>
   );
 }

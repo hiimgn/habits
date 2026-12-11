@@ -429,3 +429,84 @@ test('OMV sync persists and exports free-note entries (journal-free-note) withou
   }
 });
 
+test('OMV sync preserves Task priority, note, completedAt, completedDateKey, and legacy tasks', async () => {
+  const { dir, dbPath } = makeTempDbPath('task-sync');
+  const srv = createHabitsServer({ port: 0, host: '127.0.0.1', dbPath, syncPin: '' });
+  const { port } = await srv.start();
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  try {
+    const richTask = {
+      id: 'task-rich-1',
+      name: 'Nộp báo cáo cuối kỳ',
+      type: 'task',
+      section: 'other',
+      target: 1,
+      unit: 'task',
+      weeklyDays: [0, 1, 2, 3, 4, 5, 6],
+      quitStartedAt: null,
+      dueDateKey: '2026-12-12',
+      priority: 'high',
+      note: 'Kiểm tra phụ lục và chữ ký',
+      completedAt: '2026-12-11T14:20:00.000Z',
+      completedDateKey: '2026-12-11',
+      sortOrder: 0,
+      archived: false,
+      createdAt: '2026-12-10T08:00:00.000Z',
+      updatedAt: '2026-12-11T14:20:00.000Z',
+      deletedAt: null,
+    };
+
+    const legacyTask = {
+      id: 'task-legacy-1',
+      name: 'Việc cũ chưa có trường mới',
+      type: 'task',
+      section: 'other',
+      target: 1,
+      unit: 'task',
+      weeklyDays: [0, 1, 2, 3, 4, 5, 6],
+      quitStartedAt: null,
+      dueDateKey: '2026-12-11',
+      sortOrder: 1,
+      archived: false,
+      createdAt: '2026-12-09T08:00:00.000Z',
+      updatedAt: '2026-12-09T08:00:00.000Z',
+      deletedAt: null,
+    };
+
+    const pushA = await fetch(`${baseUrl}/api/sync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sinceSeq: 0, habits: [richTask, legacyTask], entries: [] }),
+    });
+    assert.equal(pushA.status, 200);
+    const dA = await pushA.json();
+    assert.equal(dA.habits.length, 2);
+
+    const pullB = await fetch(`${baseUrl}/api/sync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sinceSeq: 0, habits: [], entries: [] }),
+    });
+    assert.equal(pullB.status, 200);
+    const dB = await pullB.json();
+    const pulledRich = dB.habits.find((h) => h.id === 'task-rich-1');
+    const pulledLegacy = dB.habits.find((h) => h.id === 'task-legacy-1');
+
+    assert.equal(pulledRich.priority, 'high');
+    assert.equal(pulledRich.note, 'Kiểm tra phụ lục và chữ ký');
+    assert.equal(pulledRich.completedAt, '2026-12-11T14:20:00.000Z');
+    assert.equal(pulledRich.completedDateKey, '2026-12-11');
+    assert.equal(pulledLegacy.dueDateKey, '2026-12-11');
+
+    const expRes = await fetch(`${baseUrl}/api/export`);
+    assert.equal(expRes.status, 200);
+    const expJson = await expRes.json();
+    assert.equal(expJson.habits.length, 2);
+  } finally {
+    await srv.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+

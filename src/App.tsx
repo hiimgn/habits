@@ -19,7 +19,7 @@ import { MonthlyView } from '@/components/MonthlyView';
 import { QuitResetModal } from '@/components/QuitResetModal';
 import { SettingsView } from '@/components/SettingsView';
 import { StatsView } from '@/components/StatsView';
-import { TaskFormModal } from '@/components/TaskFormModal';
+import { TaskFormModal, type TaskSavePayload } from '@/components/TaskFormModal';
 import { TimerDrawer, formatClock, getTimerElapsedMs, getTimerElapsedSeconds } from '@/components/TimerDrawer';
 import { TimerQuickModal } from '@/components/TimerQuickModal';
 import { AppSheet, AppSidebar, BottomNav, HelpBubbleProvider } from '@/components/app';
@@ -66,6 +66,7 @@ import {
   getDefaultTaskDueDateKey,
   groupHabitsByPeriod,
   isHabitCompletedInPeriod,
+  isTaskCompleted,
   sortHabitsInGroup,
 } from '@/lib/grouping';
 import { findExistingJournalHabit, resolveQuitHabitSaveFields } from '@/lib/habitForm';
@@ -73,7 +74,7 @@ import { I18nContext, displayUnit, translate, type TKey } from '@/lib/i18n';
 import { JOURNAL_FREE_NOTE_HABIT_ID, buildHabitTotalsByDateForHabit, createFreeNote, softDeleteFreeNote, updateFreeNote } from '@/lib/journalNotes';
 import { initLayoutDebugMonitor, recordLayoutRender } from '@/lib/layoutDebug';
 import { SORT_DELAY_MS, prefersReducedMotion } from '@/lib/motionTiming';
-import { PageCoverProvider, useIsPageCovered } from '@/lib/pageCover';
+import { PageCoverProvider, useIsOverlayCovered, useIsPageCovered } from '@/lib/pageCover';
 import {
   useDelayedCompletionMap,
   useGroupAutoCollapse,
@@ -99,6 +100,13 @@ import {
   importBackupJsonText,
   syncWithServer,
 } from '@/lib/sync';
+import {
+  getQuickAddDefaultDueDateKey,
+  normalizeTaskNote,
+  normalizeTaskPriority,
+  normalizeTasksWithEntries,
+  type TaskCalendarMode,
+} from '@/lib/tasks';
 import { cn, createId, findDuplicateHabit, getActiveHabits } from '@/lib/utils';
 import type {
   ActiveTimerState,
@@ -131,7 +139,7 @@ export function App() {
   const [formInitial, setFormInitial] = useState<HabitDraft | null>(null);
   const [taskFormOpen, setTaskFormOpen] = useState(false);
   const [editingTask, setEditingTask] = useState<Habit | null>(null);
-  const [taskDefaultDueKey, setTaskDefaultDueKey] = useState(() =>
+  const [taskDefaultDueKey, setTaskDefaultDueKey] = useState<string | null>(() =>
     getEffectiveDateKey(new Date(), DEFAULT_SETTINGS.dayRolloverHour),
   );
   const [detailHabitId, setDetailHabitId] = useState<string | null>(null);
@@ -139,6 +147,7 @@ export function App() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [archivedOpen, setArchivedOpen] = useState(false);
   const [navCreateMenuOpen, setNavCreateMenuOpen] = useState(false);
+  const [calendarMode, setCalendarMode] = useState<TaskCalendarMode>('byDay');
   const [calendarSelectedDateKey, setCalendarSelectedDateKey] = useState(() =>
     getEffectiveDateKey(new Date(), DEFAULT_SETTINGS.dayRolloverHour),
   );
@@ -199,7 +208,11 @@ export function App() {
       loadSettings(),
       getLastSyncedAt(),
     ]);
-    const normalizedHabits = allHabits.map(normalizeHabitRecord);
+    const normalizedHabits = normalizeTasksWithEntries(
+      allHabits.map(normalizeHabitRecord),
+      allEntries,
+      loadedSettings.dayRolloverHour,
+    );
     setHabits(normalizedHabits);
     setEntries(normalizeMeasureEntriesWithHabits(allEntries, normalizedHabits));
     setSettings(loadedSettings);
@@ -274,7 +287,11 @@ export function App() {
         ]);
         if (cancelled) return;
         loadedSettings = nextSettings;
-        const normalizedHabits = allHabits.map(normalizeHabitRecord);
+        const normalizedHabits = normalizeTasksWithEntries(
+          allHabits.map(normalizeHabitRecord),
+          allEntries,
+          nextSettings.dayRolloverHour,
+        );
         setHabits(normalizedHabits);
         setEntries(normalizeMeasureEntriesWithHabits(allEntries, normalizedHabits));
         setSettings(nextSettings);
@@ -729,50 +746,135 @@ export function App() {
     return true;
   };
 
-  const handleSaveTask = async (name: string, dueDateKey: string | null, existingId?: string) => {
+  const handleSaveTask = async (payload: TaskSavePayload, existingId?: string) => {
     const nowIso = new Date().toISOString();
+    const cleanName = payload.name.trim();
+    if (!cleanName) return;
+    const cleanPriority = normalizeTaskPriority(payload.priority);
+    const cleanNote = normalizeTaskNote(payload.note).trim();
+
     if (existingId) {
       const existing = habits.find((h) => h.id === existingId);
       if (!existing) return;
-      await db.habits.put({ ...existing, name, dueDateKey, updatedAt: nowIso });
-      showToast(t('toastUpdated', { name }));
+      await db.habits.put({
+        ...existing,
+        name: cleanName,
+        dueDateKey: payload.dueDateKey,
+        priority: cleanPriority,
+        note: cleanNote,
+        updatedAt: nowIso,
+      });
+      showToast(t('toastUpdated', { name: cleanName }));
     } else {
       const maxOrder = habits.reduce((m, h) => Math.max(m, h.sortOrder), -1);
       await db.habits.put({
         id: createId(),
-        name,
+        name: cleanName,
         type: 'task',
         section: 'other',
         target: 1,
         unit: 'task',
         weeklyDays: [0, 1, 2, 3, 4, 5, 6],
         quitStartedAt: null,
-        dueDateKey,
+        dueDateKey: payload.dueDateKey,
+        priority: cleanPriority,
+        note: cleanNote,
+        completedAt: null,
+        completedDateKey: null,
         sortOrder: maxOrder + 1,
         archived: false,
         createdAt: nowIso,
         updatedAt: nowIso,
         deletedAt: null,
       });
-      showToast(t('toastAdded', { name }));
+      showToast(t('toastAdded', { name: cleanName }));
     }
     await reloadFromDb();
   };
 
-  const handleToggleTask = async (task: Habit, dateKey = selectedDateKey) => {
+  const handleQuickAddTask = async (rawName: string, dueDateKey: string | null) => {
+    const cleanName = rawName.trim();
+    if (!cleanName) return;
     const nowIso = new Date().toISOString();
+    const maxOrder = habits.reduce((m, h) => Math.max(m, h.sortOrder), -1);
+    await db.habits.put({
+      id: createId(),
+      name: cleanName,
+      type: 'task',
+      section: 'other',
+      target: 1,
+      unit: 'task',
+      weeklyDays: [0, 1, 2, 3, 4, 5, 6],
+      quitStartedAt: null,
+      dueDateKey,
+      priority: 'none',
+      note: '',
+      completedAt: null,
+      completedDateKey: null,
+      sortOrder: maxOrder + 1,
+      archived: false,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      deletedAt: null,
+    });
+    await reloadFromDb();
+  };
+
+  const handleToggleTask = async (task: Habit, dateKey = selectedDateKey) => {
+    const now = new Date();
+    const nowIso = now.toISOString();
+    const effectiveCompletedDateKey = getEffectiveDateKey(now, settings.dayRolloverHour);
     const progressEntries = entries.filter(
       (e) => !e.deletedAt && e.habitId === task.id && e.kind === 'progress',
     );
     const done = progressEntries.reduce((s, e) => s + e.value, 0) >= 1;
-    if (done) {
-      await db.entries.bulkPut(
-        progressEntries.map((e) => ({ ...e, deletedAt: nowIso, updatedAt: nowIso })),
-      );
-      await reloadFromDb();
-    } else {
-      await addProgressEntry(task, dateKey, 1);
-    }
+
+    await db.transaction('rw', db.habits, db.entries, async () => {
+      if (done) {
+        if (progressEntries.length > 0) {
+          await db.entries.bulkPut(
+            progressEntries.map((e) => ({ ...e, deletedAt: nowIso, updatedAt: nowIso })),
+          );
+        }
+        await db.habits.put({
+          ...task,
+          completedAt: null,
+          completedDateKey: null,
+          updatedAt: nowIso,
+        });
+      } else {
+        await db.entries.put({
+          id: createId(),
+          habitId: task.id,
+          dateKey: dateKey || effectiveCompletedDateKey,
+          kind: 'progress',
+          value: 1,
+          note: '',
+          occurredAt: nowIso,
+          updatedAt: nowIso,
+          deletedAt: null,
+        });
+        await db.habits.put({
+          ...task,
+          completedAt: nowIso,
+          completedDateKey: effectiveCompletedDateKey,
+          updatedAt: nowIso,
+        });
+      }
+    });
+    await reloadFromDb();
+  };
+
+  const handleDeleteCompletedTasks = async (taskIds: string[]) => {
+    if (taskIds.length === 0) return;
+    const idSet = new Set(taskIds);
+    const nowIso = new Date().toISOString();
+    const updates = habits
+      .filter((h) => idSet.has(h.id) && !h.deletedAt && h.type === 'task')
+      .map((h) => ({ ...h, deletedAt: nowIso, updatedAt: nowIso }));
+    if (updates.length === 0) return;
+    await db.habits.bulkPut(updates);
+    await reloadFromDb();
   };
 
   const handleArchiveHabit = async (habit: Habit) => {
@@ -1663,7 +1765,9 @@ export function App() {
       return;
     }
     if (activeTab === 'calendar') {
-      setTaskDefaultDueKey(calendarSelectedDateKey || todayKey);
+      setTaskDefaultDueKey(
+        getQuickAddDefaultDueDateKey(calendarMode, calendarSelectedDateKey, todayKey),
+      );
       setEditingTask(null);
       setTaskFormOpen(true);
       return;
@@ -1678,7 +1782,7 @@ export function App() {
 
   const bottomNavActionAria =
     activeTab === 'calendar'
-      ? t('addTaskPlain')
+      ? t('taskAddLabel')
       : activeTab === 'journal'
         ? t('journalWriteNoteBtn')
         : navCreateMenuOpen
@@ -1767,6 +1871,25 @@ export function App() {
                 }
               }}
             />
+            <CalendarTabStage
+              active={activeTab === 'calendar'}
+              habits={habits}
+              entries={entries}
+              todayKey={todayKey}
+              dayRolloverHour={settings.dayRolloverHour}
+              mode={calendarMode}
+              selectedDateKey={calendarSelectedDateKey}
+              onModeChange={setCalendarMode}
+              onOpenSidebar={() => setSidebarOpen(true)}
+              onSelectedDateChange={setCalendarSelectedDateKey}
+              onEditTask={(task) => {
+                setEditingTask(task);
+                setTaskFormOpen(true);
+              }}
+              onToggleTask={(task) => handleToggleTask(task, calendarSelectedDateKey)}
+              onQuickAddTask={handleQuickAddTask}
+              onDeleteCompletedTasks={handleDeleteCompletedTasks}
+            />
             {activeTab === 'journal' ? (
               <JournalView
                 habits={habits}
@@ -1789,24 +1912,6 @@ export function App() {
                   })
                 }
                 onOpenJournalHabit={(h) => setDetailHabitId(h.id)}
-              />
-            ) : activeTab === 'calendar' ? (
-              <MonthlyView
-                habits={habits}
-                entries={entries}
-                todayKey={todayKey}
-                onOpenSidebar={() => setSidebarOpen(true)}
-                onSelectedDateChange={setCalendarSelectedDateKey}
-                onEditTask={(task) => {
-                  setEditingTask(task);
-                  setTaskFormOpen(true);
-                }}
-                onToggleTask={(task, dk) => handleToggleTask(task, dk)}
-                onAddTask={(dk) => {
-                  setTaskDefaultDueKey(dk);
-                  setEditingTask(null);
-                  setTaskFormOpen(true);
-                }}
               />
             ) : null}
           </main>
@@ -2032,6 +2137,7 @@ export function App() {
             open={taskFormOpen}
             editingTask={editingTask}
             defaultDueDateKey={taskDefaultDueKey}
+            todayKey={todayKey}
             onClose={() => {
               setTaskFormOpen(false);
               setEditingTask(null);
@@ -2365,6 +2471,85 @@ function HabitsTabStage({
       onSelectHabit={onSelectHabit}
       onQuickAction={onQuickAction}
       onRefresh={onRefresh}
+    />
+  );
+}
+
+interface CalendarTabStageProps {
+  active: boolean;
+  habits: Habit[];
+  entries: HabitEntry[];
+  todayKey: string;
+  dayRolloverHour: number;
+  mode: TaskCalendarMode;
+  selectedDateKey: string;
+  onModeChange: (next: TaskCalendarMode) => void;
+  onOpenSidebar: () => void;
+  onSelectedDateChange: (dateKey: string) => void;
+  onEditTask: (task: Habit) => void;
+  onToggleTask: (task: Habit) => void;
+  onQuickAddTask: (name: string, dueDateKey: string | null) => Promise<void> | void;
+  onDeleteCompletedTasks: (taskIds: string[]) => Promise<void> | void;
+}
+
+/**
+ * Keeps Calendar task `DelayedCompletionController` alive across tab switches
+ * (`habits` / `journal` <-> `calendar`) and overlay sheets while rendering
+ * `<MonthlyView />` only when active.
+ */
+function CalendarTabStage({
+  active,
+  habits,
+  entries,
+  todayKey,
+  dayRolloverHour,
+  mode,
+  selectedDateKey,
+  onModeChange,
+  onOpenSidebar,
+  onSelectedDateChange,
+  onEditTask,
+  onToggleTask,
+  onQuickAddTask,
+  onDeleteCompletedTasks,
+}: CalendarTabStageProps) {
+  const isOverlayCovered = useIsOverlayCovered();
+  const isCalendarCovered = !active || isOverlayCovered;
+
+  const activeTasks = useMemo(() => getActiveHabits(habits, 'tasks'), [habits]);
+  const realDoneById = useMemo(() => {
+    const map = new Map<string, boolean>();
+    for (const task of activeTasks) {
+      map.set(task.id, isTaskCompleted(entries, task.id));
+    }
+    return map;
+  }, [activeTasks, entries]);
+
+  const delayedContextKey = `${mode}|${selectedDateKey}|${todayKey}`;
+  const delayedDoneById = useDelayedCompletionMap(
+    realDoneById,
+    delayedContextKey,
+    isCalendarCovered,
+    SORT_DELAY_MS,
+  );
+
+  if (!active) return null;
+
+  return (
+    <MonthlyView
+      habits={habits}
+      entries={entries}
+      todayKey={todayKey}
+      dayRolloverHour={dayRolloverHour}
+      mode={mode}
+      onModeChange={onModeChange}
+      delayedDoneById={delayedDoneById}
+      onOpenSidebar={onOpenSidebar}
+      onSelectedDateChange={onSelectedDateChange}
+      onEditTask={onEditTask}
+      onToggleTask={onToggleTask}
+      onQuickAddTask={onQuickAddTask}
+      onDeleteCompletedTasks={onDeleteCompletedTasks}
     />
   );
 }

@@ -263,6 +263,11 @@ function compareTodoTasks(a: Habit, b: Habit): number {
 function compareCompletedTasks(a: Habit, b: Habit): number {
   const stampA = getTaskCompletedSortStamp(a);
   const stampB = getTaskCompletedSortStamp(b);
+  const msA = stampA ? Date.parse(stampA) : NaN;
+  const msB = stampB ? Date.parse(stampB) : NaN;
+  if (Number.isFinite(msA) && Number.isFinite(msB) && msA !== msB) {
+    return msB - msA;
+  }
   if (stampA !== stampB) return stampB.localeCompare(stampA);
   const createdCmp = (b.createdAt || '').localeCompare(a.createdAt || '');
   if (createdCmp !== 0) return createdCmp;
@@ -529,6 +534,21 @@ export function formatTaskFullDateWithWeekday(
 }
 
 /**
+ * Format short day + month for quick-add placeholder:
+ * e.g. "11 Thg 12" (VI) / "Dec 11" (EN).
+ */
+export function formatTaskShortDayMonth(dateKey: string, lang: Lang = 'vi'): string {
+  const dt = parseDateKey(dateKey);
+  const m = dt.getMonth() + 1;
+  const d = dt.getDate();
+  if (lang === 'vi') {
+    return `${d} Thg ${m}`;
+  }
+  const em = EN_MONTHS_SHORT[m - 1] || 'Jan';
+  return `${em} ${d}`;
+}
+
+/**
  * Resolve quick-add default due date key based on active calendar mode and selected date:
  * - In `'all'` mode -> `null` (no due date).
  * - In `'byDay'` mode -> `todayKey` if `!selectedDateKey || selectedDateKey < todayKey`, else `selectedDateKey`.
@@ -551,3 +571,39 @@ export function buildDateKeyFromYMD(year: number, month1to12: number, day1to31: 
   const safeDay = Math.max(1, Math.min(maxDay, Math.floor(day1to31)));
   return formatDateKey(new Date(safeYear, safeMonth - 1, safeDay, 12, 0, 0, 0));
 }
+
+/**
+ * Determine whether Calendar view is currently focused on today:
+ * selectedDateKey equals todayKey AND viewed (year, month0) matches todayKey's month.
+ */
+export function isOnToday(
+  selectedDateKey: string,
+  viewedYear: number,
+  viewedMonth0: number,
+  todayKey: string,
+): boolean {
+  if (!selectedDateKey || !todayKey) return false;
+  const todayDt = parseDateKey(todayKey);
+  return (
+    selectedDateKey === todayKey &&
+    viewedYear === todayDt.getFullYear() &&
+    viewedMonth0 === todayDt.getMonth()
+  );
+}
+
+/**
+ * Target year, 0-indexed month, and selectedDateKey when jumping to today.
+ */
+export function getTodayNavigationTarget(todayKey: string): {
+  year: number;
+  month0: number;
+  selectedDateKey: string;
+} {
+  const todayDt = parseDateKey(todayKey);
+  return {
+    year: todayDt.getFullYear(),
+    month0: todayDt.getMonth(),
+    selectedDateKey: todayKey,
+  };
+}
+
