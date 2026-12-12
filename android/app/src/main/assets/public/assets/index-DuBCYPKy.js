@@ -27737,7 +27737,7 @@ const __vitePreload = function preload(baseModule, deps, importerUrl) {
   });
 };
 const App$1 = registerPlugin("App", {
-  web: () => __vitePreload(() => import("./web-Ciy5KvD6.js"), true ? [] : void 0).then((m) => new m.AppWeb())
+  web: () => __vitePreload(() => import("./web-DEc7kN1G.js"), true ? [] : void 0).then((m) => new m.AppWeb())
 });
 const KIND_PRIORITY = {
   popover: 40,
@@ -70690,18 +70690,6 @@ function computeLatestSyncedAt(omvLastSyncedAt, integrationStates) {
   }
   return latestIso;
 }
-function getProviderShortStatus(status, t) {
-  switch (status) {
-    case "connected":
-      return t("integrationStatusConnected");
-    case "error":
-      return t("integrationStatusError");
-    case "comingSoon":
-      return t("integrationStatusComingSoon");
-    default:
-      return t("integrationStatusDisconnected");
-  }
-}
 function AppSidebar({
   open,
   isDesktop = false,
@@ -70763,14 +70751,12 @@ function AppSidebar({
       /* @__PURE__ */ jsxRuntimeExports.jsxs(SidebarGroup, { children: [
         /* @__PURE__ */ jsxRuntimeExports.jsx(SidebarGroupLabel, { children: t("sidebarGroupConnections") }),
         /* @__PURE__ */ jsxRuntimeExports.jsx(SidebarGroupContent, { children: /* @__PURE__ */ jsxRuntimeExports.jsx(SidebarMenu, { children: providers.map((provider) => {
-          const status = getEffectiveProviderStatus(provider, integrationStates);
           const ProviderIcon = provider.icon;
           return /* @__PURE__ */ jsxRuntimeExports.jsx(SidebarMenuItem, { children: /* @__PURE__ */ jsxRuntimeExports.jsx(
             SidebarMenuButton,
             {
               tabIndex: itemTabIndex,
               icon: /* @__PURE__ */ jsxRuntimeExports.jsx(ProviderIcon, { className: "w-4 h-4", strokeWidth: 1.75 }),
-              trailing: /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "text-[11px] text-muted-foreground", children: getProviderShortStatus(status, t) }),
               onClick: () => handleToolAction(onOpenSettings),
               children: provider.name
             }
@@ -80264,7 +80250,7 @@ var Weekday;
   Weekday2[Weekday2["Saturday"] = 7] = "Saturday";
 })(Weekday || (Weekday = {}));
 const LocalNotifications = registerPlugin("LocalNotifications", {
-  web: () => __vitePreload(() => import("./web-DsSH_Tmj.js"), true ? [] : void 0).then((m) => new m.LocalNotificationsWeb())
+  web: () => __vitePreload(() => import("./web-BqifQoTT.js"), true ? [] : void 0).then((m) => new m.LocalNotificationsWeb())
 });
 const HABITS_REMINDER_CHANNEL_ID = "habits_reminders";
 const HABITS_TIMER_CHANNEL_ID = "habits_timers";

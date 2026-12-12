@@ -11,13 +11,12 @@ import {
 } from '@/components/ui';
 import {
   computeLatestSyncedAt,
-  getEffectiveProviderStatus,
   getIntegrationProviders,
 } from '@/integrations';
-import type { IntegrationStatus, ProviderSyncState } from '@/integrations/types';
+import type { ProviderSyncState } from '@/integrations/types';
 import { useBackStack } from '@/lib/backStack';
 import { formatTimeHHmm } from '@/lib/date';
-import { useI18n, type TKey } from '@/lib/i18n';
+import { useI18n } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import type { SyncStatusInfo } from '@/types/habit';
 
@@ -31,19 +30,6 @@ interface AppSidebarProps {
   onOpenArchived: () => void;
   onOpenSettings: () => void;
   onManualSync: () => void;
-}
-
-function getProviderShortStatus(status: IntegrationStatus, t: (k: TKey) => string): string {
-  switch (status) {
-    case 'connected':
-      return t('integrationStatusConnected');
-    case 'error':
-      return t('integrationStatusError');
-    case 'comingSoon':
-      return t('integrationStatusComingSoon');
-    default:
-      return t('integrationStatusDisconnected');
-  }
 }
 
 /**
@@ -126,18 +112,12 @@ export function AppSidebar({
           <SidebarGroupContent>
             <SidebarMenu>
               {providers.map((provider) => {
-                const status = getEffectiveProviderStatus(provider, integrationStates);
                 const ProviderIcon = provider.icon;
                 return (
                   <SidebarMenuItem key={provider.id}>
                     <SidebarMenuButton
                       tabIndex={itemTabIndex}
                       icon={<ProviderIcon className="w-4 h-4" strokeWidth={1.75} />}
-                      trailing={
-                        <span className="text-[11px] text-muted-foreground">
-                          {getProviderShortStatus(status, t)}
-                        </span>
-                      }
                       onClick={() => handleToolAction(onOpenSettings)}
                     >
                       {provider.name}
