@@ -3274,6 +3274,14 @@
     content: var(--tw-content);
   }
 
+  .first\:pt-0:first-child {
+    padding-top: 0;
+  }
+
+  .last\:pb-0:last-child {
+    padding-bottom: 0;
+  }
+
   .focus-within\:border-\[var\(--border-strong\)\]:focus-within {
     border-color: var(--border-strong);
   }

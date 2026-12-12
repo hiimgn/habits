@@ -1,5 +1,7 @@
+import { mergeHealthConnectCache } from '@/integrations/healthConnectEngine';
+import type { HealthConnectCache } from '@/integrations/types';
 import { normalizeHabitRecord } from '@/lib/date';
-import { db, loadSettings } from '@/lib/db';
+import { db, loadHealthConnectCache, loadSettings, saveHealthConnectCache } from '@/lib/db';
 import { collectJournalV4Upgrades } from '@/lib/journalNotes';
 import { normalizeLegacyMeasureRecord } from '@/lib/measureRecords';
 import { normalizeTasksWithEntries } from '@/lib/tasks';
@@ -21,6 +23,7 @@ export interface BackupPayload {
   exportedAt: string;
   habits: Habit[];
   entries: HabitEntry[];
+  healthConnectCache?: HealthConnectCache;
 }
 
 /**
@@ -211,12 +214,17 @@ export async function getLastSyncedAt(): Promise<string | null> {
 }
 
 export async function exportBackupPayload(): Promise<BackupPayload> {
-  const [habits, entries] = await Promise.all([db.habits.toArray(), db.entries.toArray()]);
+  const [habits, entries, healthConnectCache] = await Promise.all([
+    db.habits.toArray(),
+    db.entries.toArray(),
+    loadHealthConnectCache(),
+  ]);
   return {
     version: 1,
     exportedAt: new Date().toISOString(),
     habits,
     entries,
+    healthConnectCache,
   };
 }
 
@@ -228,6 +236,20 @@ export async function importBackupJsonText(
     throw new Error('File JSON không đúng định dạng sao lưu của Habits.');
   }
   const result = await mergeRecordsIntoLocal(parsed.habits, parsed.entries);
+  if (parsed.healthConnectCache) {
+    const existingCache = await loadHealthConnectCache();
+    const mergedCache = mergeHealthConnectCache(
+      existingCache,
+      {
+        workouts: parsed.healthConnectCache.workouts ?? [],
+        daily: parsed.healthConnectCache.daily ?? [],
+        sleep: parsed.healthConnectCache.sleep ?? [],
+        stress: [],
+      },
+      parsed.healthConnectCache.updatedAt ?? new Date().toISOString(),
+    );
+    await saveHealthConnectCache(mergedCache);
+  }
   // Reset push watermark so next LAN sync pushes newly imported USB records to NAS.
   await db.meta.delete(META_LAST_PUSH_AT);
   return result;

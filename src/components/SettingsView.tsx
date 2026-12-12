@@ -32,15 +32,15 @@ import {
   getIntegrationProviderById,
   getIntegrationProviders,
   resolvePreferredMetricSource,
-  syncIntegrationProvider,
 } from '@/integrations';
 import type {
+  HealthConnectAvailability,
   IntegrationMetricGroup,
   IntegrationProvider,
   IntegrationStatus,
 } from '@/integrations/types';
 import { useBackStack } from '@/lib/backStack';
-import { formatDateKey, formatTimeHHmm } from '@/lib/date';
+import { formatTimeHHmm } from '@/lib/date';
 import { useI18n, type Lang, type TKey } from '@/lib/i18n';
 import type {
   AppNotificationPermission,
@@ -61,11 +61,17 @@ interface SettingsViewProps {
   activeReminderCount: number;
   notificationPermission: AppNotificationPermission;
   exactAlarmStatus: ExactAlarmStatus;
+  healthConnectAvailability: HealthConnectAvailability;
+  healthConnectSyncing: boolean;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
   onToggleNotifications: (enabled: boolean) => void;
   onRequestNotificationPermission: () => void;
   onOpenExactAlarmSettings: () => void;
   onSendTestNotification: () => void;
+  onConnectHealthConnect: () => Promise<{ ok: boolean; message?: string }>;
+  onDisconnectHealthConnect: () => Promise<void>;
+  onSyncHealthConnect: () => Promise<{ ok: boolean; message?: string }>;
+  onOpenHealthConnectSettings: () => Promise<void>;
   onManualSync: (forceFull?: boolean) => void;
   onExportJson: () => void;
   onImportJsonFile: (file: File) => void;
@@ -343,11 +349,17 @@ export function SettingsView({
   activeReminderCount,
   notificationPermission,
   exactAlarmStatus,
+  healthConnectAvailability,
+  healthConnectSyncing,
   onUpdateSettings,
   onToggleNotifications,
   onRequestNotificationPermission,
   onOpenExactAlarmSettings,
   onSendTestNotification,
+  onConnectHealthConnect,
+  onDisconnectHealthConnect,
+  onSyncHealthConnect,
+  onOpenHealthConnectSettings,
   onManualSync,
   onExportJson,
   onImportJsonFile,
@@ -361,7 +373,7 @@ export function SettingsView({
   const [pingResult, setPingResult] = useState<string>('');
   const [pinging, setPinging] = useState(false);
   const [providerBusy, setProviderBusy] = useState(false);
-  const [providerMsg, setProviderMsg] = useState<string | null>(null);
+  const [providerMsg, setProviderMsg] = useState<{ text: string; isError: boolean } | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -396,58 +408,28 @@ export function SettingsView({
 
   const handleProviderConnectToggle = async (provider: IntegrationProvider) => {
     const currentStatus = getEffectiveProviderStatus(provider, settings.integrationStates);
-    if (currentStatus === 'comingSoon' || providerBusy) return;
+    if (currentStatus === 'comingSoon' || providerBusy || healthConnectSyncing) return;
 
     setProviderBusy(true);
     setProviderMsg(null);
     try {
-      const prevState = settings.integrationStates?.[provider.id];
-      if (currentStatus === 'connected') {
-        await provider.disconnect();
-        const nextStates = {
-          ...(settings.integrationStates ?? {}),
-          [provider.id]: {
-            status: 'disconnected' as const,
-            lastSyncedAt: prevState?.lastSyncedAt ?? null,
-          },
-        };
-        const nextPreferred = { ...(settings.preferredMetricSources ?? {}) };
-        for (const group of METRIC_GROUPS) {
-          if (nextPreferred[group] === provider.id) {
-            const replacement = getConnectedProvidersForMetric(group, {
-              integrationStates: nextStates,
-            })[0];
-            nextPreferred[group] = replacement ? replacement.id : null;
+      if (provider.id === 'healthConnect') {
+        if (currentStatus === 'connected') {
+          await onDisconnectHealthConnect();
+          setProviderMsg({ text: t('hcDisconnectedToast'), isError: false });
+        } else {
+          const res = await onConnectHealthConnect();
+          if (res.message) {
+            setProviderMsg({ text: res.message, isError: !res.ok });
           }
         }
-        onUpdateSettings({
-          integrationStates: nextStates,
-          preferredMetricSources: nextPreferred,
-        });
-      } else {
-        await provider.connect();
-        const nextStates = {
-          ...(settings.integrationStates ?? {}),
-          [provider.id]: {
-            status: 'connected' as const,
-            lastSyncedAt: prevState?.lastSyncedAt ?? null,
-          },
-        };
-        const nextPreferred = { ...(settings.preferredMetricSources ?? {}) };
-        for (const group of provider.supportedMetrics) {
-          const resolved = resolvePreferredMetricSource(group, {
-            preferredMetricSources: nextPreferred,
-            integrationStates: nextStates,
-          });
-          nextPreferred[group] = resolved;
-        }
-        onUpdateSettings({
-          integrationStates: nextStates,
-          preferredMetricSources: nextPreferred,
-        });
+        return;
       }
     } catch (err) {
-      setProviderMsg(err instanceof Error ? err.message : t('toastSyncFailed'));
+      setProviderMsg({
+        text: err instanceof Error ? err.message : t('toastSyncFailed'),
+        isError: true,
+      });
     } finally {
       setProviderBusy(false);
     }
@@ -455,28 +437,24 @@ export function SettingsView({
 
   const handleProviderSyncNow = async (provider: IntegrationProvider) => {
     const currentStatus = getEffectiveProviderStatus(provider, settings.integrationStates);
-    if (currentStatus === 'comingSoon' || currentStatus !== 'connected' || providerBusy) return;
+    if (currentStatus === 'comingSoon' || currentStatus !== 'connected' || providerBusy || healthConnectSyncing) {
+      return;
+    }
 
     setProviderBusy(true);
     setProviderMsg(null);
     try {
-      const todayKey = formatDateKey(new Date());
-      const res = await syncIntegrationProvider(
-        provider.id,
-        { startDateKey: todayKey, endDateKey: todayKey },
-        settings,
-      );
-      onUpdateSettings({
-        integrationStates: {
-          ...(settings.integrationStates ?? {}),
-          [provider.id]: {
-            status: 'connected',
-            lastSyncedAt: res.syncedAt,
-          },
-        },
-      });
+      if (provider.id === 'healthConnect') {
+        const res = await onSyncHealthConnect();
+        if (res.message) {
+          setProviderMsg({ text: res.message, isError: !res.ok });
+        }
+      }
     } catch (err) {
-      setProviderMsg(err instanceof Error ? err.message : t('toastSyncFailed'));
+      setProviderMsg({
+        text: err instanceof Error ? err.message : t('toastSyncFailed'),
+        isError: true,
+      });
     } finally {
       setProviderBusy(false);
     }
@@ -899,8 +877,23 @@ export function SettingsView({
           const status = getEffectiveProviderStatus(selectedProvider, settings.integrationStates);
           const providerState = settings.integrationStates?.[selectedProvider.id];
           const lastSyncClock = formatTimeHHmm(providerState?.lastSyncedAt ?? null);
+          const isHealthConnect = selectedProvider.id === 'healthConnect';
           const isComingSoon = status === 'comingSoon';
           const isConnected = status === 'connected';
+          const isBusy = providerBusy || (isHealthConnect && healthConnectSyncing);
+          const canConnectNow =
+            !isComingSoon &&
+            (!isHealthConnect || healthConnectAvailability === 'available' || isConnected);
+
+          const availabilityHint = isHealthConnect
+            ? healthConnectAvailability === 'web_unsupported'
+              ? t('hcWebUnsupportedHint')
+              : healthConnectAvailability === 'update_required'
+                ? t('hcUpdateRequiredHint')
+                : healthConnectAvailability === 'unavailable'
+                  ? t('hcUnavailableHint')
+                  : null
+            : null;
 
           return (
             <div className="space-y-6 pt-2">
@@ -920,6 +913,20 @@ export function SettingsView({
                     {lastSyncClock ?? t('providerNotSynced')}
                   </span>
                 </div>
+
+                {isHealthConnect ? (
+                  <div className="flex items-center justify-between gap-3 min-h-[44px]">
+                    <SettingsHelpLabel
+                      label={t('hcAutoSyncTitle')}
+                      helpText={t('hcAutoSyncDesc')}
+                    />
+                    <Switch
+                      checked={settings.healthConnectAutoSync !== false}
+                      onCheckedChange={(v) => onUpdateSettings({ healthConnectAutoSync: v })}
+                      label={t('hcAutoSyncTitle')}
+                    />
+                  </div>
+                ) : null}
 
                 <div className="space-y-2.5 pt-1">
                   <div className="text-sm font-medium text-[var(--text-secondary)]">
@@ -942,11 +949,20 @@ export function SettingsView({
                 <p className="text-[13px] text-[var(--text-muted)] leading-relaxed">
                   {t('providerComingSoonHint')}
                 </p>
+              ) : availabilityHint ? (
+                <p className="text-[13px] text-[var(--text-muted)] leading-relaxed">
+                  {availabilityHint}
+                </p>
               ) : null}
 
               {providerMsg ? (
-                <p className="text-[13px] text-[var(--destructive)] leading-relaxed">
-                  {providerMsg}
+                <p
+                  className={cn(
+                    'text-[13px] leading-relaxed',
+                    providerMsg.isError ? 'text-[var(--destructive)]' : 'text-[var(--text-secondary)]',
+                  )}
+                >
+                  {providerMsg.text}
                 </p>
               ) : null}
 
@@ -954,7 +970,7 @@ export function SettingsView({
                 <Button
                   variant={isConnected ? 'outline' : 'primary'}
                   size="lg"
-                  disabled={isComingSoon || providerBusy}
+                  disabled={!canConnectNow || isBusy}
                   onClick={() => handleProviderConnectToggle(selectedProvider)}
                   className="w-full"
                 >
@@ -964,17 +980,31 @@ export function SettingsView({
                 <Button
                   variant="secondary"
                   size="lg"
-                  disabled={isComingSoon || !isConnected || providerBusy}
+                  disabled={isComingSoon || !isConnected || isBusy}
                   onClick={() => handleProviderSyncNow(selectedProvider)}
                   className="w-full"
                 >
                   <RefreshCw
-                    className={cn('w-4 h-4', providerBusy && 'animate-spin')}
+                    className={cn('w-4 h-4', isBusy && 'animate-spin')}
                     strokeWidth={1.75}
                   />
                   {t('syncNowBtn')}
                 </Button>
               </div>
+
+              {isHealthConnect &&
+              (healthConnectAvailability === 'available' ||
+                healthConnectAvailability === 'update_required') ? (
+                <div className="pt-0.5">
+                  <button
+                    type="button"
+                    onClick={() => void onOpenHealthConnectSettings()}
+                    className="w-full min-h-[44px] px-4 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-[13px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+                  >
+                    {t('hcManagePermissionsBtn')}
+                  </button>
+                </div>
+              ) : null}
             </div>
           );
         })()

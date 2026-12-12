@@ -1,4 +1,5 @@
 import type {
+  HealthConnectAutoSource,
   IntegrationMetricGroup,
   ProviderSyncState,
 } from '@/integrations/types';
@@ -62,6 +63,8 @@ export interface HabitDraft {
   weightGoalEnabled?: boolean;
   weightGoalKg?: number | null;
   moodFactors?: MoodFactor[];
+  /** Optional automatic completion source from Android Health Connect. */
+  healthAutoSource?: HealthConnectAutoSource;
 }
 
 export interface Habit {
@@ -119,6 +122,8 @@ export interface Habit {
   weightGoalKg?: number | null;
   /** Custom user-created factors affecting mood (mood habits only, max 30). */
   moodFactors?: MoodFactor[];
+  /** Optional automatic completion source from Android Health Connect. */
+  healthAutoSource?: HealthConnectAutoSource;
   /** Optional due date (YYYY-MM-DD) for task items only; null means no deadline. */
   dueDateKey?: string | null;
   /** Optional priority level for task items only ('none' | 'low' | 'medium' | 'high'). */
@@ -181,6 +186,8 @@ export interface AppSettings {
   preferredMetricSources?: Partial<Record<IntegrationMetricGroup, string | null>>;
   /** Persisted connection status and last sync timestamp per provider ID. */
   integrationStates?: Record<string, ProviderSyncState>;
+  /** Automatically sync Health Connect data when opening or resuming the app. */
+  healthConnectAutoSync?: boolean;
 }
 
 export interface TimerLap {

@@ -1,35 +1,46 @@
 import { HeartPulse } from 'lucide-react';
+import {
+  getHealthConnectAvailability,
+  readHealthConnectRange,
+  requestHealthConnectPermissions,
+} from '@/integrations/healthConnectBridge';
 import type {
   IntegrationMetricGroup,
   IntegrationProvider,
   IntegrationStatus,
-  NormalizedData,
   ProviderSyncState,
 } from '@/integrations/types';
 import type { AppSettings } from '@/types/habit';
-
-function createEmptyNormalizedData(): NormalizedData {
-  return {
-    sleep: [],
-    daily: [],
-    workouts: [],
-    stress: [],
-  };
-}
 
 export const healthConnectProvider: IntegrationProvider = {
   id: 'healthConnect',
   name: 'Health Connect',
   icon: HeartPulse,
-  description: 'Đọc dữ liệu bước chân, giấc ngủ và tập luyện từ COROS và các ứng dụng qua Android Health Connect.',
-  isAvailable: () => false,
-  getStatus: () => 'comingSoon',
+  description: 'Đọc dữ liệu bước chân, giấc ngủ và tập luyện từ Hevy, COROS và các ứng dụng qua Android Health Connect.',
+  isAvailable: async () => {
+    const res = await getHealthConnectAvailability();
+    return res.status === 'available';
+  },
+  getStatus: () => 'disconnected',
   connect: async () => {
-    throw new Error('Health Connect integration is coming soon.');
+    const availability = await getHealthConnectAvailability();
+    if (availability.status === 'web_unsupported') {
+      throw new Error('Health Connect chỉ hoạt động trên ứng dụng Android.');
+    }
+    if (availability.status === 'update_required') {
+      throw new Error('Vui lòng cài hoặc cập nhật ứng dụng Health Connect từ Google Play.');
+    }
+    if (availability.status !== 'available') {
+      throw new Error('Thiết bị chưa hỗ trợ Health Connect.');
+    }
+    const perm = await requestHealthConnectPermissions();
+    if (!perm.hasCoreRead) {
+      throw new Error('Bạn chưa cấp quyền đọc dữ liệu cho Health Connect.');
+    }
   },
   disconnect: async () => {},
-  supportedMetrics: ['sleep', 'daily', 'workouts', 'stress'],
-  sync: async () => createEmptyNormalizedData(),
+  supportedMetrics: ['workouts', 'daily', 'sleep'],
+  sync: async (range) => readHealthConnectRange(range),
 };
 
 export const INTEGRATION_PROVIDERS: IntegrationProvider[] = [

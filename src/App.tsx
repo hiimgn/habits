@@ -25,6 +25,20 @@ import { TimerQuickModal } from '@/components/TimerQuickModal';
 import { AppSheet, AppSidebar, BottomNav, HelpBubbleProvider } from '@/components/app';
 import { Button } from '@/components/ui';
 import {
+  checkHealthConnectPermissions,
+  createEmptyHealthConnectCache,
+  deduplicateWorkouts,
+  getHealthConnectAvailability,
+  mergeHealthConnectCache,
+  openHealthConnectSettings,
+  readHealthConnectRange,
+  reconcileHealthConnectEntries,
+  requestHealthConnectPermissions,
+  type HealthConnectAvailability,
+  type HealthConnectCache,
+} from '@/integrations';
+import {
+  addDays,
   buildHabitSkipsByDate,
   buildMeasureByDate,
   formatDateKey,
@@ -50,11 +64,13 @@ import {
   ensureSeedData,
   loadActiveTimer,
   loadDesktopSidebarOpen,
+  loadHealthConnectCache,
   loadLastCountdownSeconds,
   loadSettings,
   restoreDemoData,
   saveActiveTimer,
   saveDesktopSidebarOpen,
+  saveHealthConnectCache,
   saveLastCountdownSeconds,
   saveSettings,
 } from '@/lib/db';
@@ -676,6 +692,256 @@ export function App() {
     });
   }, [showToast]);
 
+  const [healthConnectAvailability, setHealthConnectAvailability] =
+    useState<HealthConnectAvailability>('web_unsupported');
+  const [healthConnectCache, setHealthConnectCache] = useState<HealthConnectCache>(
+    createEmptyHealthConnectCache,
+  );
+  const [healthConnectSyncing, setHealthConnectSyncing] = useState(false);
+  const healthSyncRunningRef = useRef(false);
+  const lastHealthAutoSyncMsRef = useRef(0);
+  const settingsRef = useRef<AppSettings>(settings);
+  settingsRef.current = settings;
+
+  const refreshHealthConnectStatus = useCallback(async () => {
+    const avail = await getHealthConnectAvailability();
+    setHealthConnectAvailability(avail.status);
+    if (avail.status !== 'available') {
+      return { availability: avail.status, hasCoreRead: false };
+    }
+    const perm = await checkHealthConnectPermissions();
+    const curSettings = settingsRef.current;
+    const prevHcState = curSettings.integrationStates?.healthConnect;
+    if (!perm.hasCoreRead && prevHcState?.status === 'connected') {
+      const next: AppSettings = {
+        ...curSettings,
+        integrationStates: {
+          ...(curSettings.integrationStates ?? {}),
+          healthConnect: {
+            status: 'disconnected',
+            lastSyncedAt: prevHcState?.lastSyncedAt ?? null,
+          },
+        },
+      };
+      setSettings(next);
+      await saveSettings(next);
+    }
+    return {
+      availability: avail.status,
+      hasCoreRead: perm.hasCoreRead && prevHcState?.status === 'connected',
+    };
+  }, []);
+
+  const syncHealthConnectNow = useCallback(
+    async (options?: { days?: number; silent?: boolean }): Promise<{ ok: boolean; message?: string }> => {
+      if (healthSyncRunningRef.current) {
+        return { ok: true };
+      }
+      healthSyncRunningRef.current = true;
+      setHealthConnectSyncing(true);
+      try {
+        const days = options?.days ?? 14;
+        const curSettings = settingsRef.current;
+        const endDateKey = getEffectiveDateKey(new Date(), curSettings.dayRolloverHour);
+        const startDateKey = addDays(endDateKey, -Math.max(1, days - 1));
+        const data = await readHealthConnectRange({ startDateKey, endDateKey });
+        const nowIso = new Date().toISOString();
+
+        const currentCache = await loadHealthConnectCache();
+        const mergedCache = mergeHealthConnectCache(currentCache, data, nowIso);
+        await saveHealthConnectCache(mergedCache);
+        setHealthConnectCache(mergedCache);
+
+        const [latestHabits, latestEntries] = await Promise.all([
+          db.habits.toArray(),
+          db.entries.toArray(),
+        ]);
+        const normalizedHabits = latestHabits.map(normalizeHabitRecord);
+        const reconciled = reconcileHealthConnectEntries({
+          habits: normalizedHabits,
+          existingEntries: latestEntries,
+          data,
+          nowIso,
+          lang: curSettings.language,
+        });
+
+        if (reconciled.entriesToUpsert.length > 0) {
+          await db.entries.bulkPut(reconciled.entriesToUpsert);
+          await reloadFromDb();
+        }
+
+        const nextSettings: AppSettings = {
+          ...curSettings,
+          integrationStates: {
+            ...(curSettings.integrationStates ?? {}),
+            healthConnect: {
+              status: 'connected',
+              lastSyncedAt: nowIso,
+            },
+          },
+        };
+        setSettings(nextSettings);
+        await saveSettings(nextSettings);
+        lastHealthAutoSyncMsRef.current = Date.now();
+
+        const dedupedWorkouts = deduplicateWorkouts(data.workouts ?? []);
+        const daysWithActivity = new Set([
+          ...(data.daily ?? []).map((d) => d.dateKey),
+          ...(data.sleep ?? []).map((s) => s.dateKey),
+          ...dedupedWorkouts.map((w) => w.dateKey),
+        ]).size;
+
+        const msg =
+          reconciled.entriesToUpsert.length > 0
+            ? translate(curSettings.language, 'hcSyncUpdatedHabitsToast', {
+                count: reconciled.entriesToUpsert.length,
+              })
+            : dedupedWorkouts.length > 0 || daysWithActivity > 0
+              ? translate(curSettings.language, 'hcSyncSummaryToast', {
+                  workouts: dedupedWorkouts.length,
+                  days: daysWithActivity,
+                })
+              : translate(curSettings.language, 'hcSyncUpToDateToast');
+
+        if (!options?.silent) {
+          showToast(msg);
+        } else if (reconciled.entriesToUpsert.length > 0) {
+          showToast(msg);
+        }
+        return { ok: true, message: msg };
+      } catch (err) {
+        const message =
+          err instanceof Error
+            ? err.message
+            : translate(settingsRef.current.language, 'toastSyncFailed');
+        if (!options?.silent) {
+          showToast(message);
+        }
+        return { ok: false, message };
+      } finally {
+        healthSyncRunningRef.current = false;
+        setHealthConnectSyncing(false);
+      }
+    },
+    [reloadFromDb, showToast],
+  );
+
+  // Load cached Health Connect monthly stats + verify availability & run auto-sync on startup / foreground resume.
+  useEffect(() => {
+    if (!ready) return;
+    let cancelled = false;
+    void (async () => {
+      const cached = await loadHealthConnectCache();
+      if (!cancelled) {
+        setHealthConnectCache(cached);
+      }
+      const { availability, hasCoreRead } = await refreshHealthConnectStatus();
+      if (cancelled) return;
+      if (
+        availability === 'available' &&
+        hasCoreRead &&
+        settingsRef.current.healthConnectAutoSync !== false
+      ) {
+        void syncHealthConnectNow({ days: 14, silent: true });
+      }
+    })();
+
+    const handleVisibility = () => {
+      if (document.visibilityState !== 'visible') return;
+      void (async () => {
+        const { availability, hasCoreRead } = await refreshHealthConnectStatus();
+        if (
+          availability === 'available' &&
+          hasCoreRead &&
+          settingsRef.current.healthConnectAutoSync !== false &&
+          Date.now() - lastHealthAutoSyncMsRef.current >= 5 * 60 * 1000
+        ) {
+          void syncHealthConnectNow({ days: 14, silent: true });
+        }
+      })();
+    };
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      cancelled = true;
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [ready, refreshHealthConnectStatus, syncHealthConnectNow]);
+
+  useEffect(() => {
+    if (settingsOpen) {
+      void refreshHealthConnectStatus();
+    }
+  }, [settingsOpen, refreshHealthConnectStatus]);
+
+  const handleConnectHealthConnect = useCallback(async (): Promise<{ ok: boolean; message?: string }> => {
+    const avail = await getHealthConnectAvailability();
+    setHealthConnectAvailability(avail.status);
+    if (avail.status === 'web_unsupported') {
+      return { ok: false, message: t('hcWebUnsupportedHint') };
+    }
+    if (avail.status === 'update_required') {
+      return { ok: false, message: t('hcUpdateRequiredHint') };
+    }
+    if (avail.status !== 'available') {
+      return { ok: false, message: t('hcUnavailableHint') };
+    }
+    const perm = await requestHealthConnectPermissions();
+    if (!perm.hasCoreRead) {
+      return {
+        ok: false,
+        message:
+          settings.language === 'vi'
+            ? 'Bạn chưa cấp quyền đọc dữ liệu Health Connect.'
+            : 'Health Connect read permission was not granted.',
+      };
+    }
+    const nextSettings: AppSettings = {
+      ...settingsRef.current,
+      integrationStates: {
+        ...(settingsRef.current.integrationStates ?? {}),
+        healthConnect: {
+          status: 'connected',
+          lastSyncedAt: settingsRef.current.integrationStates?.healthConnect?.lastSyncedAt ?? null,
+        },
+      },
+    };
+    setSettings(nextSettings);
+    await saveSettings(nextSettings);
+    // Initial sync reads the past 30 days to populate both habits and Monthly Stats immediately.
+    const syncRes = await syncHealthConnectNow({ days: 30, silent: false });
+    return {
+      ok: true,
+      message: syncRes.message || t('hcConnectedToast'),
+    };
+  }, [settings.language, syncHealthConnectNow, t]);
+
+  const handleDisconnectHealthConnect = useCallback(async () => {
+    const cur = settingsRef.current;
+    const prev = cur.integrationStates?.healthConnect;
+    const nextSettings: AppSettings = {
+      ...cur,
+      integrationStates: {
+        ...(cur.integrationStates ?? {}),
+        healthConnect: {
+          status: 'disconnected',
+          lastSyncedAt: prev?.lastSyncedAt ?? null,
+        },
+      },
+    };
+    setSettings(nextSettings);
+    await saveSettings(nextSettings);
+    showToast(t('hcDisconnectedToast'));
+  }, [showToast, t]);
+
+  const handleOpenHealthConnectSettings = useCallback(async () => {
+    try {
+      await openHealthConnectSettings();
+    } catch {
+      // Ignore if unable to launch Android settings intent
+    }
+  }, []);
+
   const handleUpdateSettings = async (patch: Partial<AppSettings>) => {
     const next = { ...settings, ...patch };
     setSettings(next);
@@ -928,6 +1194,10 @@ export function App() {
               : null
             : undefined,
         moodFactors: values.type === 'mood' ? values.moodFactors : undefined,
+        healthAutoSource:
+          values.type === 'count' || values.type === 'timer'
+            ? values.healthAutoSource
+            : undefined,
         sortOrder: maxOrder + 1,
         archived: false,
         createdAt: nowIso,
@@ -938,6 +1208,14 @@ export function App() {
       showToast(t('toastAdded', { name: values.name }));
     }
     await reloadFromDb();
+    const linkedToHealth =
+      Boolean(values.healthAutoSource) && values.healthAutoSource !== 'none';
+    if (
+      linkedToHealth &&
+      settingsRef.current.integrationStates?.healthConnect?.status === 'connected'
+    ) {
+      void syncHealthConnectNow({ days: 14, silent: true });
+    }
     const hasEnabledReminder = Boolean(values.reminders?.some((r) => r.enabled));
     if (
       hasEnabledReminder &&
@@ -1914,6 +2192,7 @@ export function App() {
       const text = await file.text();
       const res = await importBackupJsonText(text);
       await reloadFromDb();
+      setHealthConnectCache(await loadHealthConnectCache());
       showToast(t('toastImported', { habits: res.mergedHabits, entries: res.mergedEntries }));
     } catch (err) {
       showToast(err instanceof Error ? err.message : t('toastImportErr'));
@@ -2209,6 +2488,8 @@ export function App() {
             todayKey={todayKey}
             dayRolloverHour={settings.dayRolloverHour}
             nowMs={nowMs}
+            healthCache={healthConnectCache}
+            healthConnected={settings.integrationStates?.healthConnect?.status === 'connected'}
             onClose={() => setStatsOpen(false)}
             onSelectHabit={(h) => {
               setStatsOpen(false);
@@ -2228,16 +2509,23 @@ export function App() {
             activeReminderCount={activeReminderCount}
             notificationPermission={notificationPermission}
             exactAlarmStatus={exactAlarmStatus}
+            healthConnectAvailability={healthConnectAvailability}
+            healthConnectSyncing={healthConnectSyncing}
             onUpdateSettings={handleUpdateSettings}
             onToggleNotifications={handleToggleNotifications}
             onRequestNotificationPermission={handleRequestNotificationPermission}
             onOpenExactAlarmSettings={handleOpenExactAlarmSettings}
             onSendTestNotification={handleSendTestNotification}
+            onConnectHealthConnect={handleConnectHealthConnect}
+            onDisconnectHealthConnect={handleDisconnectHealthConnect}
+            onSyncHealthConnect={() => syncHealthConnectNow({ days: 14, silent: false })}
+            onOpenHealthConnectSettings={handleOpenHealthConnectSettings}
             onManualSync={handleManualSync}
             onExportJson={handleExportJson}
             onImportJsonFile={handleImportJsonFile}
             onClearAllData={async () => {
               await clearAllLocalData(true);
+              setHealthConnectCache(createEmptyHealthConnectCache());
               await reloadFromDb();
               showToast(t('toastCleared'));
             }}

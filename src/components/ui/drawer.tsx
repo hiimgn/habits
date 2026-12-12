@@ -67,7 +67,7 @@ export function DrawerHandle({ className, ...props }: HTMLAttributes<HTMLDivElem
 export function DrawerHeader({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn('grid gap-1 px-4 sm:px-5 text-left', className)}
+      className={cn('flex flex-col gap-1 min-w-0 px-4 sm:px-5 text-left', className)}
       {...props}
     />
   );

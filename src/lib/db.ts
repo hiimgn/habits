@@ -1,4 +1,6 @@
 import Dexie, { type Table } from 'dexie';
+import { createEmptyHealthConnectCache } from '@/integrations/healthConnectEngine';
+import type { HealthConnectCache } from '@/integrations/types';
 import { addDays, getEffectiveDateKey, getMondayWeekDays } from '@/lib/date';
 import { collectJournalV4Upgrades } from '@/lib/journalNotes';
 import {
@@ -98,11 +100,13 @@ export const DEFAULT_SETTINGS: AppSettings = {
     stress: null,
   },
   integrationStates: {
-    healthConnect: { status: 'comingSoon', lastSyncedAt: null },
+    healthConnect: { status: 'disconnected', lastSyncedAt: null },
   },
+  healthConnectAutoSync: true,
 };
 
 const SETTINGS_META_KEY = 'app_settings_v1';
+const HEALTH_CONNECT_CACHE_META_KEY = 'health_connect_cache_v1';
 const SEEDED_META_KEY = 'seeded_demo_v1';
 const TIMER_STORAGE_KEY = 'habits_active_timer_v1';
 const SIDEBAR_COLLAPSIBLE_KEY = 'habits_sidebar_collapsible_v1';
@@ -114,6 +118,16 @@ export async function loadSettings(): Promise<AppSettings> {
   if (!row) return { ...DEFAULT_SETTINGS };
   try {
     const parsed = JSON.parse(row.value) as Partial<AppSettings>;
+    const mergedStates = {
+      ...DEFAULT_SETTINGS.integrationStates,
+      ...(parsed.integrationStates ?? {}),
+    };
+    if (mergedStates.healthConnect?.status === 'comingSoon') {
+      mergedStates.healthConnect = {
+        ...mergedStates.healthConnect,
+        status: 'disconnected',
+      };
+    }
     return {
       ...DEFAULT_SETTINGS,
       ...parsed,
@@ -122,10 +136,8 @@ export async function loadSettings(): Promise<AppSettings> {
         ...DEFAULT_SETTINGS.preferredMetricSources,
         ...(parsed.preferredMetricSources ?? {}),
       },
-      integrationStates: {
-        ...DEFAULT_SETTINGS.integrationStates,
-        ...(parsed.integrationStates ?? {}),
-      },
+      integrationStates: mergedStates,
+      healthConnectAutoSync: parsed.healthConnectAutoSync !== false,
     };
   } catch {
     return { ...DEFAULT_SETTINGS };
@@ -135,6 +147,29 @@ export async function loadSettings(): Promise<AppSettings> {
 export async function saveSettings(next: AppSettings): Promise<void> {
   saveCachedThemeMode(normalizeThemeMode(next.theme));
   await db.meta.put({ key: SETTINGS_META_KEY, value: JSON.stringify(next) });
+}
+
+export async function loadHealthConnectCache(): Promise<HealthConnectCache> {
+  const row = await db.meta.get(HEALTH_CONNECT_CACHE_META_KEY);
+  if (!row) return createEmptyHealthConnectCache();
+  try {
+    const parsed = JSON.parse(row.value) as Partial<HealthConnectCache>;
+    return {
+      workouts: Array.isArray(parsed.workouts) ? parsed.workouts : [],
+      daily: Array.isArray(parsed.daily) ? parsed.daily : [],
+      sleep: Array.isArray(parsed.sleep) ? parsed.sleep : [],
+      updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : null,
+    };
+  } catch {
+    return createEmptyHealthConnectCache();
+  }
+}
+
+export async function saveHealthConnectCache(cache: HealthConnectCache): Promise<void> {
+  await db.meta.put({
+    key: HEALTH_CONNECT_CACHE_META_KEY,
+    value: JSON.stringify(cache),
+  });
 }
 
 export function loadActiveTimer(): ActiveTimerState | null {
@@ -365,6 +400,7 @@ export async function clearAllLocalData(softDeleteForSync = true): Promise<void>
       await db.meta.delete('last_server_seq');
       await db.meta.delete('last_push_at');
     }
+    await db.meta.delete(HEALTH_CONNECT_CACHE_META_KEY);
     await db.meta.put({ key: SEEDED_META_KEY, value: '1' });
   });
 }

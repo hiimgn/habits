@@ -48,6 +48,12 @@ export interface Workout {
   endedAt: string;
   durationSeconds: number;
   sportType: string;
+  /** Optional custom workout title (e.g. Hevy routine name "Kéo", "Chân", "Đẩy"). */
+  title?: string;
+  /** Optional notes attached to the workout session. */
+  notes?: string;
+  /** Android package name that wrote the workout (e.g. com.hevy, com.yf.smart.coros). */
+  sourcePackage?: string;
   caloriesKcal?: number;
   distanceMeters?: number;
   avgHeartRateBpm?: number;
@@ -69,6 +75,42 @@ export interface NormalizedData {
   daily: DailyActivity[];
   workouts: Workout[];
   stress: StressDay[];
+}
+
+export type HealthConnectAutoSource =
+  | 'none'
+  | 'workout_any'
+  | 'workout_strength'
+  | 'workout_running'
+  | 'steps'
+  | 'sleep';
+
+export type HealthConnectAvailability =
+  | 'available'
+  | 'update_required'
+  | 'unavailable'
+  | 'web_unsupported';
+
+export interface HealthConnectCache {
+  workouts: Workout[];
+  daily: DailyActivity[];
+  sleep: SleepDay[];
+  updatedAt: string | null;
+}
+
+export interface HealthPeriodSummary {
+  hasAnyData: boolean;
+  workoutCount: number;
+  strengthCount: number;
+  runningCount: number;
+  otherWorkoutCount: number;
+  totalWorkoutMinutes: number;
+  totalRunningKm: number;
+  avgDailySteps: number | null;
+  stepsDays: number;
+  avgSleepMinutes: number | null;
+  sleepDays: number;
+  recentWorkouts: Workout[];
 }
 
 export interface ProviderSyncState {

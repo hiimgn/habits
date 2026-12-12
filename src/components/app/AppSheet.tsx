@@ -304,7 +304,7 @@ export function AppSheet({
                             {effectiveTitle}
                           </DrawerTitle>
                           {typeof effectiveSubtitle === 'string' && effectiveSubtitle ? (
-                            <DrawerDescription className="truncate mt-0.5">
+                            <DrawerDescription className="line-clamp-2 mt-0.5">
                               {effectiveSubtitle}
                             </DrawerDescription>
                           ) : (

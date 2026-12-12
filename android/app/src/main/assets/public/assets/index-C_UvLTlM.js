@@ -14458,34 +14458,12 @@ const createLucideIcon = (iconName, iconNode) => {
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
  */
-const __iconNode$12 = [
+const __iconNode$10 = [
   ["rect", { width: "20", height: "5", x: "2", y: "3", rx: "1", key: "1wp1u1" }],
   ["path", { d: "M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8", key: "1s80jp" }],
   ["path", { d: "M10 12h4", key: "a56b0p" }]
 ];
-const Archive = createLucideIcon("archive", __iconNode$12);
-/**
- * @license lucide-react v0.511.0 - ISC
- *
- * This source code is licensed under the ISC license.
- * See the LICENSE file in the root directory of this source tree.
- */
-const __iconNode$11 = [
-  ["path", { d: "m12 19-7-7 7-7", key: "1l729n" }],
-  ["path", { d: "M19 12H5", key: "x3x0zl" }]
-];
-const ArrowLeft = createLucideIcon("arrow-left", __iconNode$11);
-/**
- * @license lucide-react v0.511.0 - ISC
- *
- * This source code is licensed under the ISC license.
- * See the LICENSE file in the root directory of this source tree.
- */
-const __iconNode$10 = [
-  ["path", { d: "M5 12h14", key: "1ays0h" }],
-  ["path", { d: "m12 5 7 7-7 7", key: "xquz4c" }]
-];
-const ArrowRight = createLucideIcon("arrow-right", __iconNode$10);
+const Archive = createLucideIcon("archive", __iconNode$10);
 /**
  * @license lucide-react v0.511.0 - ISC
  *
@@ -14493,10 +14471,10 @@ const ArrowRight = createLucideIcon("arrow-right", __iconNode$10);
  * See the LICENSE file in the root directory of this source tree.
  */
 const __iconNode$$ = [
-  ["path", { d: "m5 12 7-7 7 7", key: "hav0vg" }],
-  ["path", { d: "M12 19V5", key: "x0mq9r" }]
+  ["path", { d: "m12 19-7-7 7-7", key: "1l729n" }],
+  ["path", { d: "M19 12H5", key: "x3x0zl" }]
 ];
-const ArrowUp = createLucideIcon("arrow-up", __iconNode$$);
+const ArrowLeft = createLucideIcon("arrow-left", __iconNode$$);
 /**
  * @license lucide-react v0.511.0 - ISC
  *
@@ -14504,6 +14482,28 @@ const ArrowUp = createLucideIcon("arrow-up", __iconNode$$);
  * See the LICENSE file in the root directory of this source tree.
  */
 const __iconNode$_ = [
+  ["path", { d: "M5 12h14", key: "1ays0h" }],
+  ["path", { d: "m12 5 7 7-7 7", key: "xquz4c" }]
+];
+const ArrowRight = createLucideIcon("arrow-right", __iconNode$_);
+/**
+ * @license lucide-react v0.511.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+const __iconNode$Z = [
+  ["path", { d: "m5 12 7-7 7 7", key: "hav0vg" }],
+  ["path", { d: "M12 19V5", key: "x0mq9r" }]
+];
+const ArrowUp = createLucideIcon("arrow-up", __iconNode$Z);
+/**
+ * @license lucide-react v0.511.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+const __iconNode$Y = [
   [
     "path",
     {
@@ -14513,25 +14513,25 @@ const __iconNode$_ = [
   ],
   ["circle", { cx: "12", cy: "8", r: "6", key: "1vp47v" }]
 ];
-const Award = createLucideIcon("award", __iconNode$_);
+const Award = createLucideIcon("award", __iconNode$Y);
 /**
  * @license lucide-react v0.511.0 - ISC
  *
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
  */
-const __iconNode$Z = [
+const __iconNode$X = [
   ["circle", { cx: "12", cy: "12", r: "10", key: "1mglay" }],
   ["path", { d: "m4.9 4.9 14.2 14.2", key: "1m5liu" }]
 ];
-const Ban = createLucideIcon("ban", __iconNode$Z);
+const Ban = createLucideIcon("ban", __iconNode$X);
 /**
  * @license lucide-react v0.511.0 - ISC
  *
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
  */
-const __iconNode$Y = [
+const __iconNode$W = [
   ["path", { d: "M10.268 21a2 2 0 0 0 3.464 0", key: "vwvbt9" }],
   [
     "path",
@@ -14541,14 +14541,14 @@ const __iconNode$Y = [
     }
   ]
 ];
-const Bell = createLucideIcon("bell", __iconNode$Y);
+const Bell = createLucideIcon("bell", __iconNode$W);
 /**
  * @license lucide-react v0.511.0 - ISC
  *
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
  */
-const __iconNode$X = [
+const __iconNode$V = [
   ["path", { d: "M12 7v14", key: "1akyts" }],
   [
     "path",
@@ -14558,14 +14558,14 @@ const __iconNode$X = [
     }
   ]
 ];
-const BookOpen = createLucideIcon("book-open", __iconNode$X);
+const BookOpen = createLucideIcon("book-open", __iconNode$V);
 /**
  * @license lucide-react v0.511.0 - ISC
  *
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
  */
-const __iconNode$W = [
+const __iconNode$U = [
   ["path", { d: "M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5", key: "1osxxc" }],
   ["path", { d: "M16 2v4", key: "4m81vk" }],
   ["path", { d: "M8 2v4", key: "1cmpym" }],
@@ -14573,14 +14573,14 @@ const __iconNode$W = [
   ["path", { d: "M17.5 17.5 16 16.3V14", key: "akvzfd" }],
   ["circle", { cx: "16", cy: "16", r: "6", key: "qoo3c4" }]
 ];
-const CalendarClock = createLucideIcon("calendar-clock", __iconNode$W);
+const CalendarClock = createLucideIcon("calendar-clock", __iconNode$U);
 /**
  * @license lucide-react v0.511.0 - ISC
  *
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
  */
-const __iconNode$V = [
+const __iconNode$T = [
   ["rect", { width: "18", height: "18", x: "3", y: "4", rx: "2", key: "1hopcy" }],
   ["path", { d: "M16 2v4", key: "4m81vk" }],
   ["path", { d: "M3 10h18", key: "8toen8" }],
@@ -14590,96 +14590,73 @@ const __iconNode$V = [
   ["path", { d: "M7 14h.01", key: "1qa3f1" }],
   ["path", { d: "M17 18h.01", key: "1bdyru" }]
 ];
-const CalendarRange = createLucideIcon("calendar-range", __iconNode$V);
+const CalendarRange = createLucideIcon("calendar-range", __iconNode$T);
 /**
  * @license lucide-react v0.511.0 - ISC
  *
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
  */
-const __iconNode$U = [
+const __iconNode$S = [
   ["path", { d: "M8 2v4", key: "1cmpym" }],
   ["path", { d: "M16 2v4", key: "4m81vk" }],
   ["rect", { width: "18", height: "18", x: "3", y: "4", rx: "2", key: "1hopcy" }],
   ["path", { d: "M3 10h18", key: "8toen8" }]
 ];
-const Calendar = createLucideIcon("calendar", __iconNode$U);
+const Calendar = createLucideIcon("calendar", __iconNode$S);
 /**
  * @license lucide-react v0.511.0 - ISC
  *
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
  */
-const __iconNode$T = [
+const __iconNode$R = [
   ["path", { d: "M3 3v16a2 2 0 0 0 2 2h16", key: "c24i48" }],
   ["path", { d: "M18 17V9", key: "2bz60n" }],
   ["path", { d: "M13 17V5", key: "1frdt8" }],
   ["path", { d: "M8 17v-3", key: "17ska0" }]
 ];
-const ChartColumn = createLucideIcon("chart-column", __iconNode$T);
+const ChartColumn = createLucideIcon("chart-column", __iconNode$R);
 /**
  * @license lucide-react v0.511.0 - ISC
  *
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
  */
-const __iconNode$S = [["path", { d: "M20 6 9 17l-5-5", key: "1gmf2c" }]];
-const Check = createLucideIcon("check", __iconNode$S);
+const __iconNode$Q = [["path", { d: "M20 6 9 17l-5-5", key: "1gmf2c" }]];
+const Check = createLucideIcon("check", __iconNode$Q);
 /**
  * @license lucide-react v0.511.0 - ISC
  *
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
  */
-const __iconNode$R = [["path", { d: "m6 9 6 6 6-6", key: "qrunsl" }]];
-const ChevronDown = createLucideIcon("chevron-down", __iconNode$R);
+const __iconNode$P = [["path", { d: "m6 9 6 6 6-6", key: "qrunsl" }]];
+const ChevronDown = createLucideIcon("chevron-down", __iconNode$P);
 /**
  * @license lucide-react v0.511.0 - ISC
  *
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
  */
-const __iconNode$Q = [["path", { d: "m15 18-6-6 6-6", key: "1wnfg3" }]];
-const ChevronLeft = createLucideIcon("chevron-left", __iconNode$Q);
+const __iconNode$O = [["path", { d: "m15 18-6-6 6-6", key: "1wnfg3" }]];
+const ChevronLeft = createLucideIcon("chevron-left", __iconNode$O);
 /**
  * @license lucide-react v0.511.0 - ISC
  *
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
  */
-const __iconNode$P = [["path", { d: "m9 18 6-6-6-6", key: "mthhwq" }]];
-const ChevronRight = createLucideIcon("chevron-right", __iconNode$P);
+const __iconNode$N = [["path", { d: "m9 18 6-6-6-6", key: "mthhwq" }]];
+const ChevronRight = createLucideIcon("chevron-right", __iconNode$N);
 /**
  * @license lucide-react v0.511.0 - ISC
  *
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
  */
-const __iconNode$O = [["path", { d: "m18 15-6-6-6 6", key: "153udz" }]];
-const ChevronUp = createLucideIcon("chevron-up", __iconNode$O);
-/**
- * @license lucide-react v0.511.0 - ISC
- *
- * This source code is licensed under the ISC license.
- * See the LICENSE file in the root directory of this source tree.
- */
-const __iconNode$N = [
-  ["circle", { cx: "12", cy: "12", r: "10", key: "1mglay" }],
-  ["line", { x1: "12", x2: "12", y1: "8", y2: "12", key: "1pkeuh" }],
-  ["line", { x1: "12", x2: "12.01", y1: "16", y2: "16", key: "4dfq90" }]
-];
-const CircleAlert = createLucideIcon("circle-alert", __iconNode$N);
-/**
- * @license lucide-react v0.511.0 - ISC
- *
- * This source code is licensed under the ISC license.
- * See the LICENSE file in the root directory of this source tree.
- */
-const __iconNode$M = [
-  ["circle", { cx: "12", cy: "12", r: "10", key: "1mglay" }],
-  ["path", { d: "m9 12 2 2 4-4", key: "dzmm74" }]
-];
-const CircleCheck = createLucideIcon("circle-check", __iconNode$M);
+const __iconNode$M = [["path", { d: "m18 15-6-6-6 6", key: "153udz" }]];
+const ChevronUp = createLucideIcon("chevron-up", __iconNode$M);
 /**
  * @license lucide-react v0.511.0 - ISC
  *
@@ -14687,6 +14664,29 @@ const CircleCheck = createLucideIcon("circle-check", __iconNode$M);
  * See the LICENSE file in the root directory of this source tree.
  */
 const __iconNode$L = [
+  ["circle", { cx: "12", cy: "12", r: "10", key: "1mglay" }],
+  ["line", { x1: "12", x2: "12", y1: "8", y2: "12", key: "1pkeuh" }],
+  ["line", { x1: "12", x2: "12.01", y1: "16", y2: "16", key: "4dfq90" }]
+];
+const CircleAlert = createLucideIcon("circle-alert", __iconNode$L);
+/**
+ * @license lucide-react v0.511.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+const __iconNode$K = [
+  ["circle", { cx: "12", cy: "12", r: "10", key: "1mglay" }],
+  ["path", { d: "m9 12 2 2 4-4", key: "dzmm74" }]
+];
+const CircleCheck = createLucideIcon("circle-check", __iconNode$K);
+/**
+ * @license lucide-react v0.511.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+const __iconNode$J = [
   ["path", { d: "M10.1 2.182a10 10 0 0 1 3.8 0", key: "5ilxe3" }],
   ["path", { d: "M13.9 21.818a10 10 0 0 1-3.8 0", key: "11zvb9" }],
   ["path", { d: "M17.609 3.721a10 10 0 0 1 2.69 2.7", key: "1iw5b2" }],
@@ -14696,30 +14696,7 @@ const __iconNode$L = [
   ["path", { d: "M3.721 6.391a10 10 0 0 1 2.7-2.69", key: "1mcia2" }],
   ["path", { d: "M6.391 20.279a10 10 0 0 1-2.69-2.7", key: "1fvljs" }]
 ];
-const CircleDashed = createLucideIcon("circle-dashed", __iconNode$L);
-/**
- * @license lucide-react v0.511.0 - ISC
- *
- * This source code is licensed under the ISC license.
- * See the LICENSE file in the root directory of this source tree.
- */
-const __iconNode$K = [
-  ["circle", { cx: "12", cy: "12", r: "10", key: "1mglay" }],
-  ["polyline", { points: "12 6 12 12 16 14", key: "68esgv" }]
-];
-const Clock = createLucideIcon("clock", __iconNode$K);
-/**
- * @license lucide-react v0.511.0 - ISC
- *
- * This source code is licensed under the ISC license.
- * See the LICENSE file in the root directory of this source tree.
- */
-const __iconNode$J = [
-  ["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2", key: "afitv7" }],
-  ["path", { d: "M9 3v18", key: "fh3hqa" }],
-  ["path", { d: "M15 3v18", key: "14nvp0" }]
-];
-const Columns3 = createLucideIcon("columns-3", __iconNode$J);
+const CircleDashed = createLucideIcon("circle-dashed", __iconNode$J);
 /**
  * @license lucide-react v0.511.0 - ISC
  *
@@ -14728,9 +14705,9 @@ const Columns3 = createLucideIcon("columns-3", __iconNode$J);
  */
 const __iconNode$I = [
   ["circle", { cx: "12", cy: "12", r: "10", key: "1mglay" }],
-  ["circle", { cx: "12", cy: "12", r: "2", key: "1c9p78" }]
+  ["polyline", { points: "12 6 12 12 16 14", key: "68esgv" }]
 ];
-const Disc = createLucideIcon("disc", __iconNode$I);
+const Clock = createLucideIcon("clock", __iconNode$I);
 /**
  * @license lucide-react v0.511.0 - ISC
  *
@@ -14738,11 +14715,11 @@ const Disc = createLucideIcon("disc", __iconNode$I);
  * See the LICENSE file in the root directory of this source tree.
  */
 const __iconNode$H = [
-  ["path", { d: "M12 15V3", key: "m9g1x1" }],
-  ["path", { d: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4", key: "ih7n3h" }],
-  ["path", { d: "m7 10 5 5 5-5", key: "brsn70" }]
+  ["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2", key: "afitv7" }],
+  ["path", { d: "M9 3v18", key: "fh3hqa" }],
+  ["path", { d: "M15 3v18", key: "14nvp0" }]
 ];
-const Download = createLucideIcon("download", __iconNode$H);
+const Columns3 = createLucideIcon("columns-3", __iconNode$H);
 /**
  * @license lucide-react v0.511.0 - ISC
  *
@@ -14750,11 +14727,10 @@ const Download = createLucideIcon("download", __iconNode$H);
  * See the LICENSE file in the root directory of this source tree.
  */
 const __iconNode$G = [
-  ["circle", { cx: "12", cy: "12", r: "1", key: "41hilf" }],
-  ["circle", { cx: "19", cy: "12", r: "1", key: "1wjl8i" }],
-  ["circle", { cx: "5", cy: "12", r: "1", key: "1pcz8c" }]
+  ["circle", { cx: "12", cy: "12", r: "10", key: "1mglay" }],
+  ["circle", { cx: "12", cy: "12", r: "2", key: "1c9p78" }]
 ];
-const Ellipsis = createLucideIcon("ellipsis", __iconNode$G);
+const Disc = createLucideIcon("disc", __iconNode$G);
 /**
  * @license lucide-react v0.511.0 - ISC
  *
@@ -14762,10 +14738,11 @@ const Ellipsis = createLucideIcon("ellipsis", __iconNode$G);
  * See the LICENSE file in the root directory of this source tree.
  */
 const __iconNode$F = [
-  ["polygon", { points: "13 19 22 12 13 5 13 19", key: "587y9g" }],
-  ["polygon", { points: "2 19 11 12 2 5 2 19", key: "3pweh0" }]
+  ["path", { d: "M12 15V3", key: "m9g1x1" }],
+  ["path", { d: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4", key: "ih7n3h" }],
+  ["path", { d: "m7 10 5 5 5-5", key: "brsn70" }]
 ];
-const FastForward = createLucideIcon("fast-forward", __iconNode$F);
+const Download = createLucideIcon("download", __iconNode$F);
 /**
  * @license lucide-react v0.511.0 - ISC
  *
@@ -14773,13 +14750,11 @@ const FastForward = createLucideIcon("fast-forward", __iconNode$F);
  * See the LICENSE file in the root directory of this source tree.
  */
 const __iconNode$E = [
-  ["path", { d: "M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z", key: "1rqfz7" }],
-  ["path", { d: "M14 2v4a2 2 0 0 0 2 2h4", key: "tnqrlb" }],
-  ["path", { d: "M10 9H8", key: "b1mrlr" }],
-  ["path", { d: "M16 13H8", key: "t4e002" }],
-  ["path", { d: "M16 17H8", key: "z1uh3a" }]
+  ["circle", { cx: "12", cy: "12", r: "1", key: "41hilf" }],
+  ["circle", { cx: "19", cy: "12", r: "1", key: "1wjl8i" }],
+  ["circle", { cx: "5", cy: "12", r: "1", key: "1pcz8c" }]
 ];
-const FileText = createLucideIcon("file-text", __iconNode$E);
+const Ellipsis = createLucideIcon("ellipsis", __iconNode$E);
 /**
  * @license lucide-react v0.511.0 - ISC
  *
@@ -14787,6 +14762,31 @@ const FileText = createLucideIcon("file-text", __iconNode$E);
  * See the LICENSE file in the root directory of this source tree.
  */
 const __iconNode$D = [
+  ["polygon", { points: "13 19 22 12 13 5 13 19", key: "587y9g" }],
+  ["polygon", { points: "2 19 11 12 2 5 2 19", key: "3pweh0" }]
+];
+const FastForward = createLucideIcon("fast-forward", __iconNode$D);
+/**
+ * @license lucide-react v0.511.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+const __iconNode$C = [
+  ["path", { d: "M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z", key: "1rqfz7" }],
+  ["path", { d: "M14 2v4a2 2 0 0 0 2 2h4", key: "tnqrlb" }],
+  ["path", { d: "M10 9H8", key: "b1mrlr" }],
+  ["path", { d: "M16 13H8", key: "t4e002" }],
+  ["path", { d: "M16 17H8", key: "z1uh3a" }]
+];
+const FileText = createLucideIcon("file-text", __iconNode$C);
+/**
+ * @license lucide-react v0.511.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+const __iconNode$B = [
   [
     "path",
     {
@@ -14795,34 +14795,7 @@ const __iconNode$D = [
     }
   ]
 ];
-const Flame = createLucideIcon("flame", __iconNode$D);
-/**
- * @license lucide-react v0.511.0 - ISC
- *
- * This source code is licensed under the ISC license.
- * See the LICENSE file in the root directory of this source tree.
- */
-const __iconNode$C = [
-  ["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2", key: "afitv7" }],
-  ["path", { d: "M3 9h18", key: "1pudct" }],
-  ["path", { d: "M3 15h18", key: "5xshup" }],
-  ["path", { d: "M9 3v18", key: "fh3hqa" }],
-  ["path", { d: "M15 3v18", key: "14nvp0" }]
-];
-const Grid3x3 = createLucideIcon("grid-3x3", __iconNode$C);
-/**
- * @license lucide-react v0.511.0 - ISC
- *
- * This source code is licensed under the ISC license.
- * See the LICENSE file in the root directory of this source tree.
- */
-const __iconNode$B = [
-  ["line", { x1: "4", x2: "20", y1: "9", y2: "9", key: "4lhtct" }],
-  ["line", { x1: "4", x2: "20", y1: "15", y2: "15", key: "vyu0kd" }],
-  ["line", { x1: "10", x2: "8", y1: "3", y2: "21", key: "1ggp8o" }],
-  ["line", { x1: "16", x2: "14", y1: "3", y2: "21", key: "weycgp" }]
-];
-const Hash = createLucideIcon("hash", __iconNode$B);
+const Flame = createLucideIcon("flame", __iconNode$B);
 /**
  * @license lucide-react v0.511.0 - ISC
  *
@@ -14830,6 +14803,33 @@ const Hash = createLucideIcon("hash", __iconNode$B);
  * See the LICENSE file in the root directory of this source tree.
  */
 const __iconNode$A = [
+  ["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2", key: "afitv7" }],
+  ["path", { d: "M3 9h18", key: "1pudct" }],
+  ["path", { d: "M3 15h18", key: "5xshup" }],
+  ["path", { d: "M9 3v18", key: "fh3hqa" }],
+  ["path", { d: "M15 3v18", key: "14nvp0" }]
+];
+const Grid3x3 = createLucideIcon("grid-3x3", __iconNode$A);
+/**
+ * @license lucide-react v0.511.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+const __iconNode$z = [
+  ["line", { x1: "4", x2: "20", y1: "9", y2: "9", key: "4lhtct" }],
+  ["line", { x1: "4", x2: "20", y1: "15", y2: "15", key: "vyu0kd" }],
+  ["line", { x1: "10", x2: "8", y1: "3", y2: "21", key: "1ggp8o" }],
+  ["line", { x1: "16", x2: "14", y1: "3", y2: "21", key: "weycgp" }]
+];
+const Hash = createLucideIcon("hash", __iconNode$z);
+/**
+ * @license lucide-react v0.511.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+const __iconNode$y = [
   [
     "path",
     {
@@ -14839,32 +14839,7 @@ const __iconNode$A = [
   ],
   ["path", { d: "M3.22 12H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27", key: "1uw2ng" }]
 ];
-const HeartPulse = createLucideIcon("heart-pulse", __iconNode$A);
-/**
- * @license lucide-react v0.511.0 - ISC
- *
- * This source code is licensed under the ISC license.
- * See the LICENSE file in the root directory of this source tree.
- */
-const __iconNode$z = [
-  ["circle", { cx: "12", cy: "12", r: "10", key: "1mglay" }],
-  ["path", { d: "M12 16v-4", key: "1dtifu" }],
-  ["path", { d: "M12 8h.01", key: "e9boi3" }]
-];
-const Info = createLucideIcon("info", __iconNode$z);
-/**
- * @license lucide-react v0.511.0 - ISC
- *
- * This source code is licensed under the ISC license.
- * See the LICENSE file in the root directory of this source tree.
- */
-const __iconNode$y = [
-  ["rect", { width: "7", height: "7", x: "3", y: "3", rx: "1", key: "1g98yp" }],
-  ["rect", { width: "7", height: "7", x: "14", y: "3", rx: "1", key: "6d4xhi" }],
-  ["rect", { width: "7", height: "7", x: "14", y: "14", rx: "1", key: "nxv5o0" }],
-  ["rect", { width: "7", height: "7", x: "3", y: "14", rx: "1", key: "1bb6yr" }]
-];
-const LayoutGrid = createLucideIcon("layout-grid", __iconNode$y);
+const HeartPulse = createLucideIcon("heart-pulse", __iconNode$y);
 /**
  * @license lucide-react v0.511.0 - ISC
  *
@@ -14872,13 +14847,11 @@ const LayoutGrid = createLucideIcon("layout-grid", __iconNode$y);
  * See the LICENSE file in the root directory of this source tree.
  */
 const __iconNode$x = [
-  ["path", { d: "m3 17 2 2 4-4", key: "1jhpwq" }],
-  ["path", { d: "m3 7 2 2 4-4", key: "1obspn" }],
-  ["path", { d: "M13 6h8", key: "15sg57" }],
-  ["path", { d: "M13 12h8", key: "h98zly" }],
-  ["path", { d: "M13 18h8", key: "oe0vm4" }]
+  ["circle", { cx: "12", cy: "12", r: "10", key: "1mglay" }],
+  ["path", { d: "M12 16v-4", key: "1dtifu" }],
+  ["path", { d: "M12 8h.01", key: "e9boi3" }]
 ];
-const ListChecks = createLucideIcon("list-checks", __iconNode$x);
+const Info = createLucideIcon("info", __iconNode$x);
 /**
  * @license lucide-react v0.511.0 - ISC
  *
@@ -14886,19 +14859,26 @@ const ListChecks = createLucideIcon("list-checks", __iconNode$x);
  * See the LICENSE file in the root directory of this source tree.
  */
 const __iconNode$w = [
-  ["path", { d: "M4 12h16", key: "1lakjw" }],
-  ["path", { d: "M4 18h16", key: "19g7jn" }],
-  ["path", { d: "M4 6h16", key: "1o0s65" }]
+  ["rect", { width: "7", height: "7", x: "3", y: "3", rx: "1", key: "1g98yp" }],
+  ["rect", { width: "7", height: "7", x: "14", y: "3", rx: "1", key: "6d4xhi" }],
+  ["rect", { width: "7", height: "7", x: "14", y: "14", rx: "1", key: "nxv5o0" }],
+  ["rect", { width: "7", height: "7", x: "3", y: "14", rx: "1", key: "1bb6yr" }]
 ];
-const Menu$1 = createLucideIcon("menu", __iconNode$w);
+const LayoutGrid = createLucideIcon("layout-grid", __iconNode$w);
 /**
  * @license lucide-react v0.511.0 - ISC
  *
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
  */
-const __iconNode$v = [["path", { d: "M5 12h14", key: "1ays0h" }]];
-const Minus = createLucideIcon("minus", __iconNode$v);
+const __iconNode$v = [
+  ["path", { d: "m3 17 2 2 4-4", key: "1jhpwq" }],
+  ["path", { d: "m3 7 2 2 4-4", key: "1obspn" }],
+  ["path", { d: "M13 6h8", key: "15sg57" }],
+  ["path", { d: "M13 12h8", key: "h98zly" }],
+  ["path", { d: "M13 18h8", key: "oe0vm4" }]
+];
+const ListChecks = createLucideIcon("list-checks", __iconNode$v);
 /**
  * @license lucide-react v0.511.0 - ISC
  *
@@ -14906,6 +14886,26 @@ const Minus = createLucideIcon("minus", __iconNode$v);
  * See the LICENSE file in the root directory of this source tree.
  */
 const __iconNode$u = [
+  ["path", { d: "M4 12h16", key: "1lakjw" }],
+  ["path", { d: "M4 18h16", key: "19g7jn" }],
+  ["path", { d: "M4 6h16", key: "1o0s65" }]
+];
+const Menu$1 = createLucideIcon("menu", __iconNode$u);
+/**
+ * @license lucide-react v0.511.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+const __iconNode$t = [["path", { d: "M5 12h14", key: "1ays0h" }]];
+const Minus = createLucideIcon("minus", __iconNode$t);
+/**
+ * @license lucide-react v0.511.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+const __iconNode$s = [
   ["path", { d: "M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4", key: "re6nr2" }],
   ["path", { d: "M2 6h4", key: "aawbzj" }],
   ["path", { d: "M2 10h4", key: "l0bgd4" }],
@@ -14919,29 +14919,7 @@ const __iconNode$u = [
     }
   ]
 ];
-const NotebookPen = createLucideIcon("notebook-pen", __iconNode$u);
-/**
- * @license lucide-react v0.511.0 - ISC
- *
- * This source code is licensed under the ISC license.
- * See the LICENSE file in the root directory of this source tree.
- */
-const __iconNode$t = [
-  ["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2", key: "afitv7" }],
-  ["path", { d: "M9 3v18", key: "fh3hqa" }]
-];
-const PanelLeft = createLucideIcon("panel-left", __iconNode$t);
-/**
- * @license lucide-react v0.511.0 - ISC
- *
- * This source code is licensed under the ISC license.
- * See the LICENSE file in the root directory of this source tree.
- */
-const __iconNode$s = [
-  ["rect", { x: "14", y: "4", width: "4", height: "16", rx: "1", key: "zuxfzm" }],
-  ["rect", { x: "6", y: "4", width: "4", height: "16", rx: "1", key: "1okwgv" }]
-];
-const Pause = createLucideIcon("pause", __iconNode$s);
+const NotebookPen = createLucideIcon("notebook-pen", __iconNode$s);
 /**
  * @license lucide-react v0.511.0 - ISC
  *
@@ -14949,6 +14927,28 @@ const Pause = createLucideIcon("pause", __iconNode$s);
  * See the LICENSE file in the root directory of this source tree.
  */
 const __iconNode$r = [
+  ["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2", key: "afitv7" }],
+  ["path", { d: "M9 3v18", key: "fh3hqa" }]
+];
+const PanelLeft = createLucideIcon("panel-left", __iconNode$r);
+/**
+ * @license lucide-react v0.511.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+const __iconNode$q = [
+  ["rect", { x: "14", y: "4", width: "4", height: "16", rx: "1", key: "zuxfzm" }],
+  ["rect", { x: "6", y: "4", width: "4", height: "16", rx: "1", key: "1okwgv" }]
+];
+const Pause = createLucideIcon("pause", __iconNode$q);
+/**
+ * @license lucide-react v0.511.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+const __iconNode$p = [
   [
     "path",
     {
@@ -14958,39 +14958,15 @@ const __iconNode$r = [
   ],
   ["path", { d: "m15 5 4 4", key: "1mk7zo" }]
 ];
-const Pencil = createLucideIcon("pencil", __iconNode$r);
+const Pencil = createLucideIcon("pencil", __iconNode$p);
 /**
  * @license lucide-react v0.511.0 - ISC
  *
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
  */
-const __iconNode$q = [["polygon", { points: "6 3 20 12 6 21 6 3", key: "1oa8hb" }]];
-const Play = createLucideIcon("play", __iconNode$q);
-/**
- * @license lucide-react v0.511.0 - ISC
- *
- * This source code is licensed under the ISC license.
- * See the LICENSE file in the root directory of this source tree.
- */
-const __iconNode$p = [
-  ["path", { d: "M12 22v-5", key: "1ega77" }],
-  ["path", { d: "M9 8V2", key: "14iosj" }],
-  ["path", { d: "M15 8V2", key: "18g5xt" }],
-  ["path", { d: "M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z", key: "osxo6l" }]
-];
-const Plug = createLucideIcon("plug", __iconNode$p);
-/**
- * @license lucide-react v0.511.0 - ISC
- *
- * This source code is licensed under the ISC license.
- * See the LICENSE file in the root directory of this source tree.
- */
-const __iconNode$o = [
-  ["path", { d: "M5 12h14", key: "1ays0h" }],
-  ["path", { d: "M12 5v14", key: "s699le" }]
-];
-const Plus = createLucideIcon("plus", __iconNode$o);
+const __iconNode$o = [["polygon", { points: "6 3 20 12 6 21 6 3", key: "1oa8hb" }]];
+const Play = createLucideIcon("play", __iconNode$o);
 /**
  * @license lucide-react v0.511.0 - ISC
  *
@@ -14998,12 +14974,10 @@ const Plus = createLucideIcon("plus", __iconNode$o);
  * See the LICENSE file in the root directory of this source tree.
  */
 const __iconNode$n = [
-  ["path", { d: "M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8", key: "v9h5vc" }],
-  ["path", { d: "M21 3v5h-5", key: "1q7to0" }],
-  ["path", { d: "M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16", key: "3uifl3" }],
-  ["path", { d: "M8 16H3v5", key: "1cv678" }]
+  ["path", { d: "M5 12h14", key: "1ays0h" }],
+  ["path", { d: "M12 5v14", key: "s699le" }]
 ];
-const RefreshCw = createLucideIcon("refresh-cw", __iconNode$n);
+const Plus = createLucideIcon("plus", __iconNode$n);
 /**
  * @license lucide-react v0.511.0 - ISC
  *
@@ -15011,12 +14985,12 @@ const RefreshCw = createLucideIcon("refresh-cw", __iconNode$n);
  * See the LICENSE file in the root directory of this source tree.
  */
 const __iconNode$m = [
-  ["path", { d: "m17 2 4 4-4 4", key: "nntrym" }],
-  ["path", { d: "M3 11v-1a4 4 0 0 1 4-4h14", key: "84bu3i" }],
-  ["path", { d: "m7 22-4-4 4-4", key: "1wqhfi" }],
-  ["path", { d: "M21 13v1a4 4 0 0 1-4 4H3", key: "1rx37r" }]
+  ["path", { d: "M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8", key: "v9h5vc" }],
+  ["path", { d: "M21 3v5h-5", key: "1q7to0" }],
+  ["path", { d: "M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16", key: "3uifl3" }],
+  ["path", { d: "M8 16H3v5", key: "1cv678" }]
 ];
-const Repeat = createLucideIcon("repeat", __iconNode$m);
+const RefreshCw = createLucideIcon("refresh-cw", __iconNode$m);
 /**
  * @license lucide-react v0.511.0 - ISC
  *
@@ -15024,10 +14998,12 @@ const Repeat = createLucideIcon("repeat", __iconNode$m);
  * See the LICENSE file in the root directory of this source tree.
  */
 const __iconNode$l = [
-  ["path", { d: "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8", key: "1357e3" }],
-  ["path", { d: "M3 3v5h5", key: "1xhq8a" }]
+  ["path", { d: "m17 2 4 4-4 4", key: "nntrym" }],
+  ["path", { d: "M3 11v-1a4 4 0 0 1 4-4h14", key: "84bu3i" }],
+  ["path", { d: "m7 22-4-4 4-4", key: "1wqhfi" }],
+  ["path", { d: "M21 13v1a4 4 0 0 1-4 4H3", key: "1rx37r" }]
 ];
-const RotateCcw = createLucideIcon("rotate-ccw", __iconNode$l);
+const Repeat = createLucideIcon("repeat", __iconNode$l);
 /**
  * @license lucide-react v0.511.0 - ISC
  *
@@ -15035,10 +15011,10 @@ const RotateCcw = createLucideIcon("rotate-ccw", __iconNode$l);
  * See the LICENSE file in the root directory of this source tree.
  */
 const __iconNode$k = [
-  ["path", { d: "M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8", key: "1p45f6" }],
-  ["path", { d: "M21 3v5h-5", key: "1q7to0" }]
+  ["path", { d: "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8", key: "1357e3" }],
+  ["path", { d: "M3 3v5h5", key: "1xhq8a" }]
 ];
-const RotateCw = createLucideIcon("rotate-cw", __iconNode$k);
+const RotateCcw = createLucideIcon("rotate-ccw", __iconNode$k);
 /**
  * @license lucide-react v0.511.0 - ISC
  *
@@ -15046,11 +15022,10 @@ const RotateCw = createLucideIcon("rotate-cw", __iconNode$k);
  * See the LICENSE file in the root directory of this source tree.
  */
 const __iconNode$j = [
-  ["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2", key: "afitv7" }],
-  ["path", { d: "M21 9H3", key: "1338ky" }],
-  ["path", { d: "M21 15H3", key: "9uk58r" }]
+  ["path", { d: "M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8", key: "1p45f6" }],
+  ["path", { d: "M21 3v5h-5", key: "1q7to0" }]
 ];
-const Rows3 = createLucideIcon("rows-3", __iconNode$j);
+const RotateCw = createLucideIcon("rotate-cw", __iconNode$j);
 /**
  * @license lucide-react v0.511.0 - ISC
  *
@@ -15058,13 +15033,11 @@ const Rows3 = createLucideIcon("rows-3", __iconNode$j);
  * See the LICENSE file in the root directory of this source tree.
  */
 const __iconNode$i = [
-  ["path", { d: "m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z", key: "7g6ntu" }],
-  ["path", { d: "m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z", key: "ijws7r" }],
-  ["path", { d: "M7 21h10", key: "1b0cd5" }],
-  ["path", { d: "M12 3v18", key: "108xh3" }],
-  ["path", { d: "M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2", key: "3gwbw2" }]
+  ["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2", key: "afitv7" }],
+  ["path", { d: "M21 9H3", key: "1338ky" }],
+  ["path", { d: "M21 15H3", key: "9uk58r" }]
 ];
-const Scale = createLucideIcon("scale", __iconNode$i);
+const Rows3 = createLucideIcon("rows-3", __iconNode$i);
 /**
  * @license lucide-react v0.511.0 - ISC
  *
@@ -15072,10 +15045,13 @@ const Scale = createLucideIcon("scale", __iconNode$i);
  * See the LICENSE file in the root directory of this source tree.
  */
 const __iconNode$h = [
-  ["path", { d: "m21 21-4.34-4.34", key: "14j7rj" }],
-  ["circle", { cx: "11", cy: "11", r: "8", key: "4ej97u" }]
+  ["path", { d: "m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z", key: "7g6ntu" }],
+  ["path", { d: "m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z", key: "ijws7r" }],
+  ["path", { d: "M7 21h10", key: "1b0cd5" }],
+  ["path", { d: "M12 3v18", key: "108xh3" }],
+  ["path", { d: "M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2", key: "3gwbw2" }]
 ];
-const Search = createLucideIcon("search", __iconNode$h);
+const Scale = createLucideIcon("scale", __iconNode$h);
 /**
  * @license lucide-react v0.511.0 - ISC
  *
@@ -15083,6 +15059,17 @@ const Search = createLucideIcon("search", __iconNode$h);
  * See the LICENSE file in the root directory of this source tree.
  */
 const __iconNode$g = [
+  ["path", { d: "m21 21-4.34-4.34", key: "14j7rj" }],
+  ["circle", { cx: "11", cy: "11", r: "8", key: "4ej97u" }]
+];
+const Search = createLucideIcon("search", __iconNode$g);
+/**
+ * @license lucide-react v0.511.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+const __iconNode$f = [
   [
     "path",
     {
@@ -15092,20 +15079,7 @@ const __iconNode$g = [
   ],
   ["path", { d: "m21.854 2.147-10.94 10.939", key: "12cjpa" }]
 ];
-const Send = createLucideIcon("send", __iconNode$g);
-/**
- * @license lucide-react v0.511.0 - ISC
- *
- * This source code is licensed under the ISC license.
- * See the LICENSE file in the root directory of this source tree.
- */
-const __iconNode$f = [
-  ["path", { d: "M20 7h-9", key: "3s1dr2" }],
-  ["path", { d: "M14 17H5", key: "gfn3mx" }],
-  ["circle", { cx: "17", cy: "17", r: "3", key: "18b49y" }],
-  ["circle", { cx: "7", cy: "7", r: "3", key: "dfmy0x" }]
-];
-const Settings2 = createLucideIcon("settings-2", __iconNode$f);
+const Send = createLucideIcon("send", __iconNode$f);
 /**
  * @license lucide-react v0.511.0 - ISC
  *
@@ -15113,11 +15087,12 @@ const Settings2 = createLucideIcon("settings-2", __iconNode$f);
  * See the LICENSE file in the root directory of this source tree.
  */
 const __iconNode$e = [
-  ["path", { d: "M12 2v13", key: "1km8f5" }],
-  ["path", { d: "m16 6-4-4-4 4", key: "13yo43" }],
-  ["path", { d: "M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8", key: "1b2hhj" }]
+  ["path", { d: "M20 7h-9", key: "3s1dr2" }],
+  ["path", { d: "M14 17H5", key: "gfn3mx" }],
+  ["circle", { cx: "17", cy: "17", r: "3", key: "18b49y" }],
+  ["circle", { cx: "7", cy: "7", r: "3", key: "dfmy0x" }]
 ];
-const Share = createLucideIcon("share", __iconNode$e);
+const Settings2 = createLucideIcon("settings-2", __iconNode$e);
 /**
  * @license lucide-react v0.511.0 - ISC
  *
@@ -15125,6 +15100,18 @@ const Share = createLucideIcon("share", __iconNode$e);
  * See the LICENSE file in the root directory of this source tree.
  */
 const __iconNode$d = [
+  ["path", { d: "M12 2v13", key: "1km8f5" }],
+  ["path", { d: "m16 6-4-4-4 4", key: "13yo43" }],
+  ["path", { d: "M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8", key: "1b2hhj" }]
+];
+const Share = createLucideIcon("share", __iconNode$d);
+/**
+ * @license lucide-react v0.511.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+const __iconNode$c = [
   ["line", { x1: "21", x2: "14", y1: "4", y2: "4", key: "obuewd" }],
   ["line", { x1: "10", x2: "3", y1: "4", y2: "4", key: "1q6298" }],
   ["line", { x1: "21", x2: "12", y1: "12", y2: "12", key: "1iu8h1" }],
@@ -15135,20 +15122,7 @@ const __iconNode$d = [
   ["line", { x1: "8", x2: "8", y1: "10", y2: "14", key: "1i6ji0" }],
   ["line", { x1: "16", x2: "16", y1: "18", y2: "22", key: "1lctlv" }]
 ];
-const SlidersHorizontal = createLucideIcon("sliders-horizontal", __iconNode$d);
-/**
- * @license lucide-react v0.511.0 - ISC
- *
- * This source code is licensed under the ISC license.
- * See the LICENSE file in the root directory of this source tree.
- */
-const __iconNode$c = [
-  ["circle", { cx: "12", cy: "12", r: "10", key: "1mglay" }],
-  ["path", { d: "M8 14s1.5 2 4 2 4-2 4-2", key: "1y1vjs" }],
-  ["line", { x1: "9", x2: "9.01", y1: "9", y2: "9", key: "yxxnd0" }],
-  ["line", { x1: "15", x2: "15.01", y1: "9", y2: "9", key: "1p4y9e" }]
-];
-const Smile = createLucideIcon("smile", __iconNode$c);
+const SlidersHorizontal = createLucideIcon("sliders-horizontal", __iconNode$c);
 /**
  * @license lucide-react v0.511.0 - ISC
  *
@@ -15156,10 +15130,12 @@ const Smile = createLucideIcon("smile", __iconNode$c);
  * See the LICENSE file in the root directory of this source tree.
  */
 const __iconNode$b = [
-  ["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2", key: "afitv7" }],
-  ["path", { d: "M17 12h-2l-2 5-2-10-2 5H7", key: "15hlnc" }]
+  ["circle", { cx: "12", cy: "12", r: "10", key: "1mglay" }],
+  ["path", { d: "M8 14s1.5 2 4 2 4-2 4-2", key: "1y1vjs" }],
+  ["line", { x1: "9", x2: "9.01", y1: "9", y2: "9", key: "yxxnd0" }],
+  ["line", { x1: "15", x2: "15.01", y1: "9", y2: "9", key: "1p4y9e" }]
 ];
-const SquareActivity = createLucideIcon("square-activity", __iconNode$b);
+const Smile = createLucideIcon("smile", __iconNode$b);
 /**
  * @license lucide-react v0.511.0 - ISC
  *
@@ -15167,10 +15143,10 @@ const SquareActivity = createLucideIcon("square-activity", __iconNode$b);
  * See the LICENSE file in the root directory of this source tree.
  */
 const __iconNode$a = [
-  ["path", { d: "M21 10.5V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h12.5", key: "1uzm8b" }],
-  ["path", { d: "m9 11 3 3L22 4", key: "1pflzl" }]
+  ["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2", key: "afitv7" }],
+  ["path", { d: "M17 12h-2l-2 5-2-10-2 5H7", key: "15hlnc" }]
 ];
-const SquareCheckBig = createLucideIcon("square-check-big", __iconNode$a);
+const SquareActivity = createLucideIcon("square-activity", __iconNode$a);
 /**
  * @license lucide-react v0.511.0 - ISC
  *
@@ -15178,10 +15154,10 @@ const SquareCheckBig = createLucideIcon("square-check-big", __iconNode$a);
  * See the LICENSE file in the root directory of this source tree.
  */
 const __iconNode$9 = [
-  ["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2", key: "afitv7" }],
-  ["path", { d: "m9 12 2 2 4-4", key: "dzmm74" }]
+  ["path", { d: "M21 10.5V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h12.5", key: "1uzm8b" }],
+  ["path", { d: "m9 11 3 3L22 4", key: "1pflzl" }]
 ];
-const SquareCheck = createLucideIcon("square-check", __iconNode$9);
+const SquareCheckBig = createLucideIcon("square-check-big", __iconNode$9);
 /**
  * @license lucide-react v0.511.0 - ISC
  *
@@ -15189,6 +15165,17 @@ const SquareCheck = createLucideIcon("square-check", __iconNode$9);
  * See the LICENSE file in the root directory of this source tree.
  */
 const __iconNode$8 = [
+  ["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2", key: "afitv7" }],
+  ["path", { d: "m9 12 2 2 4-4", key: "dzmm74" }]
+];
+const SquareCheck = createLucideIcon("square-check", __iconNode$8);
+/**
+ * @license lucide-react v0.511.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+const __iconNode$7 = [
   ["path", { d: "M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7", key: "1m0v6g" }],
   [
     "path",
@@ -15198,17 +15185,7 @@ const __iconNode$8 = [
     }
   ]
 ];
-const SquarePen = createLucideIcon("square-pen", __iconNode$8);
-/**
- * @license lucide-react v0.511.0 - ISC
- *
- * This source code is licensed under the ISC license.
- * See the LICENSE file in the root directory of this source tree.
- */
-const __iconNode$7 = [
-  ["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2", key: "afitv7" }]
-];
-const Square = createLucideIcon("square", __iconNode$7);
+const SquarePen = createLucideIcon("square-pen", __iconNode$7);
 /**
  * @license lucide-react v0.511.0 - ISC
  *
@@ -15216,11 +15193,9 @@ const Square = createLucideIcon("square", __iconNode$7);
  * See the LICENSE file in the root directory of this source tree.
  */
 const __iconNode$6 = [
-  ["line", { x1: "10", x2: "14", y1: "2", y2: "2", key: "14vaq8" }],
-  ["line", { x1: "12", x2: "15", y1: "14", y2: "11", key: "17fdiu" }],
-  ["circle", { cx: "12", cy: "14", r: "8", key: "1e1u0o" }]
+  ["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2", key: "afitv7" }]
 ];
-const Timer = createLucideIcon("timer", __iconNode$6);
+const Square = createLucideIcon("square", __iconNode$6);
 /**
  * @license lucide-react v0.511.0 - ISC
  *
@@ -15228,13 +15203,11 @@ const Timer = createLucideIcon("timer", __iconNode$6);
  * See the LICENSE file in the root directory of this source tree.
  */
 const __iconNode$5 = [
-  ["path", { d: "M3 6h18", key: "d0wm0j" }],
-  ["path", { d: "M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6", key: "4alrt4" }],
-  ["path", { d: "M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2", key: "v07s0e" }],
-  ["line", { x1: "10", x2: "10", y1: "11", y2: "17", key: "1uufr5" }],
-  ["line", { x1: "14", x2: "14", y1: "11", y2: "17", key: "xtxkd" }]
+  ["line", { x1: "10", x2: "14", y1: "2", y2: "2", key: "14vaq8" }],
+  ["line", { x1: "12", x2: "15", y1: "14", y2: "11", key: "17fdiu" }],
+  ["circle", { cx: "12", cy: "14", r: "8", key: "1e1u0o" }]
 ];
-const Trash2 = createLucideIcon("trash-2", __iconNode$5);
+const Timer = createLucideIcon("timer", __iconNode$5);
 /**
  * @license lucide-react v0.511.0 - ISC
  *
@@ -15242,6 +15215,20 @@ const Trash2 = createLucideIcon("trash-2", __iconNode$5);
  * See the LICENSE file in the root directory of this source tree.
  */
 const __iconNode$4 = [
+  ["path", { d: "M3 6h18", key: "d0wm0j" }],
+  ["path", { d: "M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6", key: "4alrt4" }],
+  ["path", { d: "M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2", key: "v07s0e" }],
+  ["line", { x1: "10", x2: "10", y1: "11", y2: "17", key: "1uufr5" }],
+  ["line", { x1: "14", x2: "14", y1: "11", y2: "17", key: "xtxkd" }]
+];
+const Trash2 = createLucideIcon("trash-2", __iconNode$4);
+/**
+ * @license lucide-react v0.511.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+const __iconNode$3 = [
   [
     "path",
     {
@@ -15252,19 +15239,7 @@ const __iconNode$4 = [
   ["path", { d: "M12 9v4", key: "juzpu7" }],
   ["path", { d: "M12 17h.01", key: "p32p05" }]
 ];
-const TriangleAlert = createLucideIcon("triangle-alert", __iconNode$4);
-/**
- * @license lucide-react v0.511.0 - ISC
- *
- * This source code is licensed under the ISC license.
- * See the LICENSE file in the root directory of this source tree.
- */
-const __iconNode$3 = [
-  ["path", { d: "M12 3v12", key: "1x0j5s" }],
-  ["path", { d: "m17 8-5-5-5 5", key: "7q97r8" }],
-  ["path", { d: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4", key: "ih7n3h" }]
-];
-const Upload = createLucideIcon("upload", __iconNode$3);
+const TriangleAlert = createLucideIcon("triangle-alert", __iconNode$3);
 /**
  * @license lucide-react v0.511.0 - ISC
  *
@@ -15272,15 +15247,11 @@ const Upload = createLucideIcon("upload", __iconNode$3);
  * See the LICENSE file in the root directory of this source tree.
  */
 const __iconNode$2 = [
-  ["circle", { cx: "12", cy: "12", r: "6", key: "1vlfrh" }],
-  ["polyline", { points: "12 10 12 12 13 13", key: "19dquz" }],
-  [
-    "path",
-    { d: "m16.13 7.66-.81-4.05a2 2 0 0 0-2-1.61h-2.68a2 2 0 0 0-2 1.61l-.78 4.05", key: "18k57s" }
-  ],
-  ["path", { d: "m7.88 16.36.8 4a2 2 0 0 0 2 1.61h2.72a2 2 0 0 0 2-1.61l.81-4.05", key: "16ny36" }]
+  ["path", { d: "M12 3v12", key: "1x0j5s" }],
+  ["path", { d: "m17 8-5-5-5 5", key: "7q97r8" }],
+  ["path", { d: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4", key: "ih7n3h" }]
 ];
-const Watch = createLucideIcon("watch", __iconNode$2);
+const Upload = createLucideIcon("upload", __iconNode$2);
 /**
  * @license lucide-react v0.511.0 - ISC
  *
@@ -20703,7 +20674,7 @@ const vi = {
   integrationStatusError: "Lỗi",
   integrationStatusDisconnected: "Chưa kết nối",
   integrationCorosDesc: "Đồng bộ giấc ngủ, nhịp tim và buổi chạy bộ từ đồng hồ COROS.",
-  integrationHealthConnectDesc: "Đọc dữ liệu bước chân, giấc ngủ và tập luyện trên Android Health Connect.",
+  integrationHealthConnectDesc: "Đọc buổi tập, bước chân và giấc ngủ từ Hevy, COROS qua Android Health Connect.",
   preferredSourcesTitle: "Nguồn ưu tiên",
   preferredSourceNoSource: "Chưa có nguồn",
   metricGroupSleep: "Giấc ngủ",
@@ -20717,6 +20688,38 @@ const vi = {
   providerConnectBtn: "Kết nối",
   providerDisconnectBtn: "Ngắt kết nối",
   providerComingSoonHint: "Tích hợp này đang được hoàn thiện và sẽ sớm khả dụng.",
+  hcAutoSyncTitle: "Tự đồng bộ khi mở app",
+  hcAutoSyncDesc: "Tự động đọc buổi tập mới từ Hevy, COROS và tự đánh dấu các thói quen đã liên kết mỗi khi bạn mở app.",
+  hcManagePermissionsBtn: "Quản lý quyền trong Health Connect",
+  hcWebUnsupportedHint: "Health Connect hoạt động trực tiếp trên ứng dụng Android. Mở bản cài trên điện thoại để kết nối với Hevy & COROS.",
+  hcUpdateRequiredHint: "Thiết bị cần cài hoặc cập nhật ứng dụng Health Connect từ Google Play để sử dụng.",
+  hcUnavailableHint: "Thiết bị hiện không hỗ trợ Android Health Connect.",
+  hcConnectedToast: "Đã kết nối Health Connect",
+  hcDisconnectedToast: "Đã ngắt kết nối Health Connect",
+  hcSyncSummaryToast: "Đã đồng bộ {workouts} buổi tập · {days} ngày dữ liệu",
+  hcSyncUpdatedHabitsToast: "Đã cập nhật {count} bản ghi thói quen từ Health Connect",
+  hcSyncUpToDateToast: "Health Connect đã được cập nhật mới nhất",
+  hcHabitAutoTitle: "Tự động (Health Connect)",
+  hcHabitAutoHelp: "Tự động ghi nhận hoàn thành từ Hevy, COROS qua Android Health Connect. Không ghi đè các ngày bạn tự tích tay.",
+  hcSourceNone: "Tắt",
+  hcSourceWorkoutAny: "Mọi buổi tập",
+  hcSourceWorkoutStrength: "Tập gym / tạ",
+  hcSourceWorkoutRunning: "Chạy bộ",
+  hcSourceSteps: "Bước chân",
+  hcSourceSleep: "Giấc ngủ",
+  hcStatsTitle: "Tổng kết Health Connect",
+  hcStatsWorkouts: "Buổi tập",
+  hcStatsDuration: "Thời gian tập",
+  hcStatsAvgSteps: "Bước chân / ngày",
+  hcStatsAvgSleep: "Giấc ngủ / đêm",
+  hcStatsGymShort: "{count} Gym",
+  hcStatsRunShort: "{count} Chạy",
+  hcStatsOtherShort: "{count} Khác",
+  hcStatsRunKm: "{km} km chạy",
+  hcStatsDaysAvg: "TB {days} ngày",
+  hcStatsNightsAvg: "TB {days} đêm",
+  hcStatsEmptyPeriod: "Chưa có dữ liệu Health Connect trong khoảng thời gian này.",
+  hcStatsRecentTitle: "Buổi tập gần đây",
   dangerZoneTitle: "Xóa toàn bộ dữ liệu",
   dangerZoneDesc: "Xóa vĩnh viễn tất cả thói quen (kể cả đã lưu trữ) và lịch sử ghi nhận",
   dangerZoneConfirmTitle: "Xóa toàn bộ dữ liệu?",
@@ -21481,7 +21484,7 @@ const en = {
   integrationStatusError: "Error",
   integrationStatusDisconnected: "Disconnected",
   integrationCorosDesc: "Sync sleep, heart rate, and workouts from your COROS watch.",
-  integrationHealthConnectDesc: "Read steps, sleep, and workouts from Android Health Connect.",
+  integrationHealthConnectDesc: "Read workouts, steps, and sleep from Hevy, COROS via Android Health Connect.",
   preferredSourcesTitle: "Preferred sources",
   preferredSourceNoSource: "No source",
   metricGroupSleep: "Sleep",
@@ -21495,6 +21498,38 @@ const en = {
   providerConnectBtn: "Connect",
   providerDisconnectBtn: "Disconnect",
   providerComingSoonHint: "This integration is under development and will be available in an upcoming update.",
+  hcAutoSyncTitle: "Auto-sync on app open",
+  hcAutoSyncDesc: "Automatically read new workouts from Hevy & COROS and check off linked habits whenever you open the app.",
+  hcManagePermissionsBtn: "Manage Health Connect permissions",
+  hcWebUnsupportedHint: "Health Connect works natively in the Android app. Open the Android build on your phone to link Hevy & COROS.",
+  hcUpdateRequiredHint: "Install or update the Health Connect app from Google Play to enable syncing.",
+  hcUnavailableHint: "Android Health Connect is not available on this device.",
+  hcConnectedToast: "Connected to Health Connect",
+  hcDisconnectedToast: "Disconnected from Health Connect",
+  hcSyncSummaryToast: "Synced {workouts} workouts · {days} days of data",
+  hcSyncUpdatedHabitsToast: "Updated {count} habit entries from Health Connect",
+  hcSyncUpToDateToast: "Health Connect is up to date",
+  hcHabitAutoTitle: "Auto (Health Connect)",
+  hcHabitAutoHelp: "Automatically log progress from Hevy & COROS via Android Health Connect without overwriting manual check-ins.",
+  hcSourceNone: "Off",
+  hcSourceWorkoutAny: "Any workout",
+  hcSourceWorkoutStrength: "Gym / Strength",
+  hcSourceWorkoutRunning: "Running",
+  hcSourceSteps: "Steps",
+  hcSourceSleep: "Sleep",
+  hcStatsTitle: "Health Connect Summary",
+  hcStatsWorkouts: "Workouts",
+  hcStatsDuration: "Active time",
+  hcStatsAvgSteps: "Steps / day",
+  hcStatsAvgSleep: "Sleep / night",
+  hcStatsGymShort: "{count} Gym",
+  hcStatsRunShort: "{count} Run",
+  hcStatsOtherShort: "{count} Other",
+  hcStatsRunKm: "{km} km run",
+  hcStatsDaysAvg: "Avg {days}d",
+  hcStatsNightsAvg: "Avg {days} nights",
+  hcStatsEmptyPeriod: "No Health Connect data recorded in this period yet.",
+  hcStatsRecentTitle: "Recent workouts",
   dangerZoneTitle: "Erase all data",
   dangerZoneDesc: "Permanently delete all habits (including archived) and history",
   dangerZoneConfirmTitle: "Erase all data?",
@@ -27062,7 +27097,7 @@ function DrawerHeader({ className, ...props }) {
   return /* @__PURE__ */ jsxRuntimeExports.jsx(
     "div",
     {
-      className: cn("grid gap-1 px-4 sm:px-5 text-left", className),
+      className: cn("flex flex-col gap-1 min-w-0 px-4 sm:px-5 text-left", className),
       ...props
     }
   );
@@ -27702,7 +27737,7 @@ const __vitePreload = function preload(baseModule, deps, importerUrl) {
   });
 };
 const App$1 = registerPlugin("App", {
-  web: () => __vitePreload(() => import("./web-C8YJjKll.js"), true ? [] : void 0).then((m) => new m.AppWeb())
+  web: () => __vitePreload(() => import("./web-Ciy5KvD6.js"), true ? [] : void 0).then((m) => new m.AppWeb())
 });
 const KIND_PRIORITY = {
   popover: 40,
@@ -28108,7 +28143,7 @@ function AppSheet({
                         /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-start justify-between gap-2", children: [
                           /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "min-w-0 flex-1 text-left", children: [
                             /* @__PURE__ */ jsxRuntimeExports.jsx(DrawerTitle, { className: cn("truncate", titleClassName), children: effectiveTitle }),
-                            typeof effectiveSubtitle === "string" && effectiveSubtitle ? /* @__PURE__ */ jsxRuntimeExports.jsx(DrawerDescription, { className: "truncate mt-0.5", children: effectiveSubtitle }) : /* @__PURE__ */ jsxRuntimeExports.jsx(DrawerDescription, { className: "sr-only", children: (activeStep == null ? void 0 : activeStep.subtitleDescription) ?? effectiveTitle })
+                            typeof effectiveSubtitle === "string" && effectiveSubtitle ? /* @__PURE__ */ jsxRuntimeExports.jsx(DrawerDescription, { className: "line-clamp-2 mt-0.5", children: effectiveSubtitle }) : /* @__PURE__ */ jsxRuntimeExports.jsx(DrawerDescription, { className: "sr-only", children: (activeStep == null ? void 0 : activeStep.subtitleDescription) ?? effectiveTitle })
                           ] }),
                           /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-1 shrink-0 -mt-1 -mr-1.5", children: [
                             effectiveHeaderActions,
@@ -56120,65 +56155,6 @@ var __name$c = (target, value2) => __defProp$c(target, "name", { value: value2, 
 var COLLAPSIBLE_NAME = "Collapsible";
 var [createCollapsibleContext, createCollapsibleScope] = /* @__PURE__ */ createContextScope(COLLAPSIBLE_NAME);
 var [CollapsibleProvider, useCollapsibleContext] = createCollapsibleContext(COLLAPSIBLE_NAME);
-var Collapsible$1 = /* @__PURE__ */ reactExports.forwardRef(
-  /* @__PURE__ */ __name$c(function Collapsible2(props, forwardedRef) {
-    const {
-      __scopeCollapsible,
-      open: openProp,
-      defaultOpen,
-      disabled,
-      onOpenChange,
-      ...collapsibleProps
-    } = props;
-    const [open, setOpen] = useControllableState$1({
-      prop: openProp,
-      defaultProp: defaultOpen ?? false,
-      onChange: onOpenChange,
-      caller: COLLAPSIBLE_NAME
-    });
-    return /* @__PURE__ */ jsxRuntimeExports.jsx(
-      CollapsibleProvider,
-      {
-        scope: __scopeCollapsible,
-        disabled,
-        contentId: useId$1(),
-        open,
-        onOpenToggle: reactExports.useCallback(() => setOpen((prevOpen) => !prevOpen), [setOpen]),
-        children: /* @__PURE__ */ jsxRuntimeExports.jsx(
-          Primitive.div,
-          {
-            "data-state": getState$1(open),
-            "data-disabled": disabled ? "" : void 0,
-            ...collapsibleProps,
-            ref: forwardedRef
-          }
-        )
-      }
-    );
-  }, "Collapsible")
-);
-var TRIGGER_NAME$3 = "CollapsibleTrigger";
-var CollapsibleTrigger$1 = /* @__PURE__ */ reactExports.forwardRef(
-  // blank line to reduce diff noise
-  /* @__PURE__ */ __name$c(function CollapsibleTrigger2(props, forwardedRef) {
-    const { __scopeCollapsible, ...triggerProps } = props;
-    const context = useCollapsibleContext(TRIGGER_NAME$3, __scopeCollapsible);
-    return /* @__PURE__ */ jsxRuntimeExports.jsx(
-      Primitive.button,
-      {
-        type: "button",
-        "aria-controls": context.open ? context.contentId : void 0,
-        "aria-expanded": context.open || false,
-        "data-state": getState$1(context.open),
-        "data-disabled": context.disabled ? "" : void 0,
-        disabled: context.disabled,
-        ...triggerProps,
-        ref: forwardedRef,
-        onClick: composeEventHandlers(props.onClick, context.onOpenToggle)
-      }
-    );
-  }, "CollapsibleTrigger")
-);
 var CONTENT_NAME$5 = "CollapsibleContent";
 var CollapsibleContent$1 = /* @__PURE__ */ reactExports.forwardRef(
   // blank line to reduce diff noise
@@ -56246,8 +56222,6 @@ function getState$1(open) {
   return open ? "open" : "closed";
 }
 __name$c(getState$1, "getState");
-const Collapsible = Collapsible$1;
-const CollapsibleTrigger = CollapsibleTrigger$1;
 const CollapsibleContent = reactExports.forwardRef(({ className, ...props }, ref) => /* @__PURE__ */ jsxRuntimeExports.jsx(
   CollapsibleContent$1,
   {
@@ -61996,21 +61970,6 @@ const SidebarMenuButton = reactExports.forwardRef(
   )
 );
 SidebarMenuButton.displayName = "SidebarMenuButton";
-function SidebarMenuSub({ className, ...props }) {
-  return /* @__PURE__ */ jsxRuntimeExports.jsx(
-    "ul",
-    {
-      className: cn(
-        "ml-3 pl-2.5 mt-0.5 py-0.5 space-y-0.5 border-l border-[var(--border-subtle)]",
-        className
-      ),
-      ...props
-    }
-  );
-}
-function SidebarMenuSubItem({ className, ...props }) {
-  return /* @__PURE__ */ jsxRuntimeExports.jsx("li", { className: cn("list-none", className), ...props });
-}
 const SidebarMenuSubButton = reactExports.forwardRef(
   ({ isActive = false, note, className, children, type = "button", ...props }, ref) => /* @__PURE__ */ jsxRuntimeExports.jsxs(
     "button",
@@ -62085,46 +62044,136 @@ function Switch({
     }
   );
 }
-function createEmptyNormalizedData() {
+const INTEGRATION_TIMEZONE = "Asia/Ho_Chi_Minh";
+const NativeHealthConnect = registerPlugin("HealthConnect");
+function getMockBridge() {
+  if (typeof window === "undefined") return null;
+  const candidate = window.__HABITS_MOCK_HEALTH_CONNECT__;
+  return candidate ?? null;
+}
+function isAndroidNativeHealthConnectPlatform() {
+  if (getMockBridge()) return true;
+  return Capacitor.isNativePlatform() && Capacitor.getPlatform() === "android";
+}
+async function getHealthConnectAvailability() {
+  const mock = getMockBridge();
+  if (mock) {
+    return { status: mock.availability ?? "available" };
+  }
+  if (!isAndroidNativeHealthConnectPlatform()) {
+    return { status: "web_unsupported" };
+  }
+  try {
+    return await NativeHealthConnect.getAvailability();
+  } catch {
+    return { status: "unavailable" };
+  }
+}
+async function checkHealthConnectPermissions() {
+  const mock = getMockBridge();
+  if (mock) {
+    const ok = mock.hasCoreRead !== false;
+    return {
+      granted: ok ? ["READ_EXERCISE", "READ_STEPS", "READ_SLEEP"] : [],
+      allGranted: ok,
+      hasCoreRead: ok
+    };
+  }
+  if (!isAndroidNativeHealthConnectPlatform()) {
+    return { granted: [], allGranted: false, hasCoreRead: false };
+  }
+  try {
+    return await NativeHealthConnect.checkPermissions();
+  } catch {
+    return { granted: [], allGranted: false, hasCoreRead: false };
+  }
+}
+async function requestHealthConnectPermissions() {
+  const mock = getMockBridge();
+  if (mock) {
+    mock.hasCoreRead = true;
+    return {
+      granted: ["READ_EXERCISE", "READ_STEPS", "READ_SLEEP"],
+      allGranted: true,
+      hasCoreRead: true
+    };
+  }
+  if (!isAndroidNativeHealthConnectPlatform()) {
+    throw new Error("Health Connect chỉ khả dụng trên ứng dụng Android.");
+  }
+  return await NativeHealthConnect.requestPermissions();
+}
+async function openHealthConnectSettings() {
+  const mock = getMockBridge();
+  if (mock) return;
+  if (!isAndroidNativeHealthConnectPlatform()) return;
+  await NativeHealthConnect.openHealthConnectSettings();
+}
+async function readHealthConnectRange(range2) {
+  const mock = getMockBridge();
+  if (mock) {
+    const data = mock.data ?? { workouts: [], daily: [], sleep: [] };
+    return {
+      workouts: (data.workouts ?? []).filter(
+        (w) => w.dateKey >= range2.startDateKey && w.dateKey <= range2.endDateKey
+      ),
+      daily: (data.daily ?? []).filter(
+        (d) => d.dateKey >= range2.startDateKey && d.dateKey <= range2.endDateKey
+      ),
+      sleep: (data.sleep ?? []).filter(
+        (s2) => s2.dateKey >= range2.startDateKey && s2.dateKey <= range2.endDateKey
+      ),
+      stress: []
+    };
+  }
+  if (!isAndroidNativeHealthConnectPlatform()) {
+    return { workouts: [], daily: [], sleep: [], stress: [] };
+  }
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || INTEGRATION_TIMEZONE;
+  const result = await NativeHealthConnect.readRange({
+    startDateKey: range2.startDateKey,
+    endDateKey: range2.endDateKey,
+    timeZone: tz
+  });
   return {
-    sleep: [],
-    daily: [],
-    workouts: [],
-    stress: []
+    workouts: Array.isArray(result == null ? void 0 : result.workouts) ? result.workouts : [],
+    daily: Array.isArray(result == null ? void 0 : result.daily) ? result.daily : [],
+    sleep: Array.isArray(result == null ? void 0 : result.sleep) ? result.sleep : [],
+    stress: Array.isArray(result == null ? void 0 : result.stress) ? result.stress : []
   };
 }
-const corosProvider = {
-  id: "coros",
-  name: "COROS",
-  icon: Watch,
-  description: "Đồng bộ giấc ngủ, nhịp tim và buổi chạy bộ từ đồng hồ COROS.",
-  isAvailable: () => false,
-  getStatus: () => "comingSoon",
-  connect: async () => {
-    throw new Error("COROS integration is coming soon.");
-  },
-  disconnect: async () => {
-  },
-  supportedMetrics: ["sleep", "daily", "workouts", "stress"],
-  sync: async () => createEmptyNormalizedData()
-};
 const healthConnectProvider = {
   id: "healthConnect",
   name: "Health Connect",
   icon: HeartPulse,
-  description: "Đọc dữ liệu bước chân, giấc ngủ và tập luyện trên Android Health Connect.",
-  isAvailable: () => false,
-  getStatus: () => "comingSoon",
+  description: "Đọc dữ liệu bước chân, giấc ngủ và tập luyện từ Hevy, COROS và các ứng dụng qua Android Health Connect.",
+  isAvailable: async () => {
+    const res = await getHealthConnectAvailability();
+    return res.status === "available";
+  },
+  getStatus: () => "disconnected",
   connect: async () => {
-    throw new Error("Health Connect integration is coming soon.");
+    const availability = await getHealthConnectAvailability();
+    if (availability.status === "web_unsupported") {
+      throw new Error("Health Connect chỉ hoạt động trên ứng dụng Android.");
+    }
+    if (availability.status === "update_required") {
+      throw new Error("Vui lòng cài hoặc cập nhật ứng dụng Health Connect từ Google Play.");
+    }
+    if (availability.status !== "available") {
+      throw new Error("Thiết bị chưa hỗ trợ Health Connect.");
+    }
+    const perm = await requestHealthConnectPermissions();
+    if (!perm.hasCoreRead) {
+      throw new Error("Bạn chưa cấp quyền đọc dữ liệu cho Health Connect.");
+    }
   },
   disconnect: async () => {
   },
-  supportedMetrics: ["sleep", "daily", "workouts", "stress"],
-  sync: async () => createEmptyNormalizedData()
+  supportedMetrics: ["workouts", "daily", "sleep"],
+  sync: async (range2) => readHealthConnectRange(range2)
 };
 const INTEGRATION_PROVIDERS = [
-  corosProvider,
   healthConnectProvider
 ];
 const METRIC_GROUPS = ["sleep", "daily", "workouts", "stress"];
@@ -62158,6 +62207,433 @@ function resolvePreferredMetricSource(metricGroup, settings) {
     return preferredId;
   }
   return connected[0].id;
+}
+const HEALTH_CONNECT_ENTRY_PREFIX = "hc:";
+function isHealthConnectEntryId(id) {
+  return id.startsWith(HEALTH_CONNECT_ENTRY_PREFIX);
+}
+function createEmptyHealthConnectCache() {
+  return {
+    workouts: [],
+    daily: [],
+    sleep: [],
+    updatedAt: null
+  };
+}
+function getWorkoutSourceLabel(sourcePackage) {
+  const pkg = (sourcePackage ?? "").trim().toLowerCase();
+  if (!pkg) return "Health Connect";
+  if (pkg.includes("hevy")) return "Hevy";
+  if (pkg.includes("coros")) return "COROS";
+  if (pkg.includes("strava")) return "Strava";
+  if (pkg.includes("garmin")) return "Garmin";
+  if (pkg.includes("shealth") || pkg.includes("samsung")) return "Samsung Health";
+  if (pkg.includes("fitbit")) return "Fitbit";
+  if (pkg.includes("google.android.apps.fitness")) return "Google Fit";
+  if (pkg.includes("strong")) return "Strong";
+  return "Health Connect";
+}
+function isHevyPackage(sourcePackage) {
+  return (sourcePackage ?? "").trim().toLowerCase().includes("hevy");
+}
+function classifyWorkoutCategory(workout) {
+  const sport = (workout.sportType ?? "").trim().toLowerCase();
+  if (sport === "running" || sport === "run" || sport === "trail_running") {
+    return "running";
+  }
+  if (sport === "strength" || sport === "weightlifting" || sport === "strength_training" || sport === "gym" || sport === "calisthenics") {
+    return "strength";
+  }
+  if (isHevyPackage(workout.sourcePackage)) {
+    return "strength";
+  }
+  const title = (workout.title ?? "").toLowerCase();
+  if (title.includes("chạy") || title.includes("run")) {
+    return "running";
+  }
+  return "other";
+}
+function parseMs(iso) {
+  const ms = Date.parse(iso);
+  return Number.isFinite(ms) ? ms : NaN;
+}
+function workoutsOverlapSignificantly(a2, b) {
+  var _a2, _b;
+  if (a2.dateKey !== b.dateKey) return false;
+  const aStart = parseMs(a2.startedAt);
+  const aEnd = parseMs(a2.endedAt);
+  const bStart = parseMs(b.startedAt);
+  const bEnd = parseMs(b.endedAt);
+  if ([aStart, aEnd, bStart, bEnd].some((v) => Number.isNaN(v))) {
+    return a2.id === b.id;
+  }
+  const aDur = Math.max(6e4, aEnd - aStart);
+  const bDur = Math.max(6e4, bEnd - bStart);
+  const overlapMs = Math.min(aEnd, bEnd) - Math.max(aStart, bStart);
+  const minDur = Math.min(aDur, bDur);
+  if (overlapMs > 0 && overlapMs / minDur >= 0.45) {
+    return true;
+  }
+  const sameApp = Boolean(a2.sourcePackage) && Boolean(b.sourcePackage) && ((_a2 = a2.sourcePackage) == null ? void 0 : _a2.toLowerCase()) === ((_b = b.sourcePackage) == null ? void 0 : _b.toLowerCase());
+  if (!sameApp && Math.abs(aStart - bStart) <= 12 * 6e4) {
+    return true;
+  }
+  return false;
+}
+function pickPrimaryAndMergeWorkouts(existing, candidate) {
+  var _a2, _b, _c;
+  const existingIsHevy = isHevyPackage(existing.sourcePackage);
+  const candidateIsHevy = isHevyPackage(candidate.sourcePackage);
+  const existingCat = classifyWorkoutCategory(existing);
+  const candidateCat = classifyWorkoutCategory(candidate);
+  let primary = existing;
+  let secondary = candidate;
+  if (existingIsHevy !== candidateIsHevy) {
+    if (existingCat === "running" && !existingIsHevy) {
+      primary = existing;
+      secondary = candidate;
+    } else if (candidateCat === "running" && !candidateIsHevy) {
+      primary = candidate;
+      secondary = existing;
+    } else if (candidateIsHevy) {
+      primary = candidate;
+      secondary = existing;
+    } else {
+      primary = existing;
+      secondary = candidate;
+    }
+  } else {
+    const existingHasTitle = Boolean((_a2 = existing.title) == null ? void 0 : _a2.trim());
+    const candidateHasTitle = Boolean((_b = candidate.title) == null ? void 0 : _b.trim());
+    if (!existingHasTitle && candidateHasTitle) {
+      primary = candidate;
+      secondary = existing;
+    } else if (existingHasTitle === candidateHasTitle && candidate.durationSeconds > existing.durationSeconds) {
+      primary = candidate;
+      secondary = existing;
+    }
+  }
+  return {
+    ...primary,
+    title: ((_c = primary.title) == null ? void 0 : _c.trim()) ? primary.title : secondary.title,
+    caloriesKcal: primary.caloriesKcal ?? secondary.caloriesKcal,
+    distanceMeters: primary.distanceMeters ?? secondary.distanceMeters,
+    avgHeartRateBpm: primary.avgHeartRateBpm ?? secondary.avgHeartRateBpm,
+    durationSeconds: Math.max(primary.durationSeconds, secondary.durationSeconds)
+  };
+}
+function deduplicateWorkouts(workouts) {
+  if (workouts.length <= 1) return [...workouts];
+  const sorted = [...workouts].sort((a2, b) => {
+    const dateCmp = (a2.dateKey ?? "").localeCompare(b.dateKey ?? "");
+    if (dateCmp !== 0) return dateCmp;
+    return (a2.startedAt ?? "").localeCompare(b.startedAt ?? "");
+  });
+  const merged = [];
+  for (const workout of sorted) {
+    const matchIdx = merged.findIndex(
+      (item) => item.id === workout.id || workoutsOverlapSignificantly(item, workout)
+    );
+    if (matchIdx === -1) {
+      merged.push(workout);
+    } else {
+      merged[matchIdx] = pickPrimaryAndMergeWorkouts(merged[matchIdx], workout);
+    }
+  }
+  return merged;
+}
+function getSportFallbackLabel(workout, lang) {
+  const category = classifyWorkoutCategory(workout);
+  if (category === "strength") return lang === "vi" ? "Tập gym" : "Strength";
+  if (category === "running") return lang === "vi" ? "Chạy bộ" : "Running";
+  switch (workout.sportType) {
+    case "walking":
+      return lang === "vi" ? "Đi bộ" : "Walking";
+    case "cycling":
+      return lang === "vi" ? "Đạp xe" : "Cycling";
+    case "swimming":
+      return lang === "vi" ? "Bơi lội" : "Swimming";
+    case "mobility":
+      return lang === "vi" ? "Giãn cơ" : "Mobility";
+    case "hiit":
+      return "HIIT";
+    default:
+      return lang === "vi" ? "Tập luyện" : "Workout";
+  }
+}
+function formatSingleWorkoutSummary(workout, lang) {
+  var _a2;
+  const parts = [];
+  const source = getWorkoutSourceLabel(workout.sourcePackage);
+  if (source !== "Health Connect") {
+    parts.push(source);
+  }
+  const label = ((_a2 = workout.title) == null ? void 0 : _a2.trim()) || getSportFallbackLabel(workout, lang);
+  parts.push(label);
+  if (workout.distanceMeters && workout.distanceMeters >= 100) {
+    const km = Math.round(workout.distanceMeters / 1e3 * 10) / 10;
+    parts.push(`${km} km`);
+  }
+  const minutes = Math.round(workout.durationSeconds / 60);
+  if (minutes > 0) {
+    parts.push(lang === "vi" ? `${minutes} phút` : `${minutes} min`);
+  }
+  return parts.join(" · ");
+}
+function formatWorkoutsNote(workouts, lang) {
+  return workouts.map((w) => formatSingleWorkoutSummary(w, lang)).join(" / ");
+}
+function matchesWorkoutSource(workout, source) {
+  const category = classifyWorkoutCategory(workout);
+  switch (source) {
+    case "workout_any":
+      return true;
+    case "workout_strength":
+      return category === "strength";
+    case "workout_running":
+      return category === "running";
+    default:
+      return false;
+  }
+}
+function roundToOneDecimal(value2) {
+  return Math.round(value2 * 10) / 10;
+}
+function reconcileHealthConnectEntries({
+  habits,
+  existingEntries,
+  data,
+  nowIso,
+  lang
+}) {
+  const activeLinkedHabits = habits.filter(
+    (h) => !h.deletedAt && !h.archived && (h.type === "count" || h.type === "timer") && Boolean(h.healthAutoSource) && h.healthAutoSource !== "none"
+  );
+  const dedupedWorkouts = deduplicateWorkouts(data.workouts ?? []);
+  if (activeLinkedHabits.length === 0) {
+    return {
+      entriesToUpsert: [],
+      affectedHabitsCount: 0,
+      dedupedWorkoutsCount: dedupedWorkouts.length
+    };
+  }
+  const existingById = /* @__PURE__ */ new Map();
+  const manualProgressByHabitDay = /* @__PURE__ */ new Map();
+  for (const entry of existingEntries) {
+    existingById.set(entry.id, entry);
+    if (!entry.deletedAt && entry.kind === "progress" && !isHealthConnectEntryId(entry.id)) {
+      const key = `${entry.habitId}|${entry.dateKey}`;
+      manualProgressByHabitDay.set(key, (manualProgressByHabitDay.get(key) ?? 0) + entry.value);
+    }
+  }
+  const workoutsByDate = /* @__PURE__ */ new Map();
+  for (const w of dedupedWorkouts) {
+    const list = workoutsByDate.get(w.dateKey) ?? [];
+    list.push(w);
+    workoutsByDate.set(w.dateKey, list);
+  }
+  const entriesToUpsert = [];
+  const affectedHabitIds = /* @__PURE__ */ new Set();
+  const queueIfChanged = (candidate) => {
+    const prev = existingById.get(candidate.id);
+    if (prev && !prev.deletedAt && prev.value === candidate.value && prev.note === candidate.note && prev.dateKey === candidate.dateKey && prev.kind === candidate.kind) {
+      return;
+    }
+    entriesToUpsert.push(candidate);
+    affectedHabitIds.add(candidate.habitId);
+  };
+  for (const habit of activeLinkedHabits) {
+    const source = habit.healthAutoSource;
+    if (source === "workout_any" || source === "workout_strength" || source === "workout_running") {
+      for (const [dateKey, dayWorkouts] of workoutsByDate.entries()) {
+        const matching = dayWorkouts.filter((w) => matchesWorkoutSource(w, source));
+        if (matching.length === 0) continue;
+        const manualTotal = manualProgressByHabitDay.get(`${habit.id}|${dateKey}`) ?? 0;
+        const isBinaryYesNoHabit = habit.type === "count" && habit.target <= 1;
+        if (isBinaryYesNoHabit && manualTotal >= habit.target) {
+          continue;
+        }
+        let value2;
+        if (habit.type === "timer" || isMinutesUnit(habit.unit) || isHoursUnit(habit.unit)) {
+          const totalMin = Math.max(
+            1,
+            Math.round(matching.reduce((sum, w) => sum + w.durationSeconds, 0) / 60)
+          );
+          value2 = isHoursUnit(habit.unit) ? roundToOneDecimal(totalMin / 60) : totalMin;
+        } else if (isBinaryYesNoHabit) {
+          value2 = 1;
+        } else {
+          value2 = matching.length;
+        }
+        const latestWorkout = matching[matching.length - 1];
+        const entryId = `${HEALTH_CONNECT_ENTRY_PREFIX}${habit.id}:${dateKey}:workout`;
+        queueIfChanged({
+          id: entryId,
+          habitId: habit.id,
+          dateKey,
+          kind: "progress",
+          value: value2,
+          note: formatWorkoutsNote(matching, lang),
+          hasTime: true,
+          occurredAt: latestWorkout.endedAt || latestWorkout.startedAt || nowIso,
+          updatedAt: nowIso,
+          deletedAt: null
+        });
+      }
+      continue;
+    }
+    if (source === "steps") {
+      for (const day of data.daily ?? []) {
+        if (!day.steps || day.steps <= 0) continue;
+        const entryId = `${HEALTH_CONNECT_ENTRY_PREFIX}${habit.id}:${day.dateKey}:steps`;
+        queueIfChanged({
+          id: entryId,
+          habitId: habit.id,
+          dateKey: day.dateKey,
+          kind: "progress",
+          value: Math.round(day.steps),
+          note: lang === "vi" ? `Health Connect · ${Math.round(day.steps).toLocaleString("vi-VN")} bước` : `Health Connect · ${Math.round(day.steps).toLocaleString("en-US")} steps`,
+          hasTime: false,
+          occurredAt: `${day.dateKey}T23:59:00.000Z`,
+          updatedAt: nowIso,
+          deletedAt: null
+        });
+      }
+      continue;
+    }
+    if (source === "sleep") {
+      for (const night of data.sleep ?? []) {
+        if (!night.durationMinutes || night.durationMinutes <= 0) continue;
+        const useHours = isHoursUnit(habit.unit);
+        const value2 = useHours ? roundToOneDecimal(night.durationMinutes / 60) : Math.round(night.durationMinutes);
+        const h = Math.floor(night.durationMinutes / 60);
+        const m = Math.round(night.durationMinutes % 60);
+        const durLabel = lang === "vi" ? m > 0 ? `${h}g ${m}p` : `${h} giờ` : m > 0 ? `${h}h ${m}m` : `${h}h`;
+        const entryId = `${HEALTH_CONNECT_ENTRY_PREFIX}${habit.id}:${night.dateKey}:sleep`;
+        queueIfChanged({
+          id: entryId,
+          habitId: habit.id,
+          dateKey: night.dateKey,
+          kind: "progress",
+          value: value2,
+          note: `Health Connect · ${durLabel}`,
+          hasTime: true,
+          occurredAt: night.wakeAt || `${night.dateKey}T07:00:00.000Z`,
+          updatedAt: nowIso,
+          deletedAt: null
+        });
+      }
+    }
+  }
+  return {
+    entriesToUpsert,
+    affectedHabitsCount: affectedHabitIds.size,
+    dedupedWorkoutsCount: dedupedWorkouts.length
+  };
+}
+function mergeHealthConnectCache(prev, incoming, syncedAt) {
+  const base = prev ?? createEmptyHealthConnectCache();
+  const workoutsById = /* @__PURE__ */ new Map();
+  for (const w of base.workouts) {
+    workoutsById.set(w.id, w);
+  }
+  for (const w of incoming.workouts ?? []) {
+    workoutsById.set(w.id, w);
+  }
+  const dailyByDate = /* @__PURE__ */ new Map();
+  for (const d of base.daily) {
+    dailyByDate.set(d.dateKey, d);
+  }
+  for (const d of incoming.daily ?? []) {
+    dailyByDate.set(d.dateKey, d);
+  }
+  const sleepByDate = /* @__PURE__ */ new Map();
+  for (const s2 of base.sleep) {
+    sleepByDate.set(s2.dateKey, s2);
+  }
+  for (const s2 of incoming.sleep ?? []) {
+    sleepByDate.set(s2.dateKey, s2);
+  }
+  return {
+    workouts: Array.from(workoutsById.values()).sort(
+      (a2, b) => (b.startedAt ?? "").localeCompare(a2.startedAt ?? "")
+    ),
+    daily: Array.from(dailyByDate.values()).sort(
+      (a2, b) => (a2.dateKey ?? "").localeCompare(b.dateKey ?? "")
+    ),
+    sleep: Array.from(sleepByDate.values()).sort(
+      (a2, b) => (a2.dateKey ?? "").localeCompare(b.dateKey ?? "")
+    ),
+    updatedAt: syncedAt
+  };
+}
+function computeHealthPeriodSummary(cache2, startDateKey, endDateKey) {
+  if (!cache2) {
+    return {
+      hasAnyData: false,
+      workoutCount: 0,
+      strengthCount: 0,
+      runningCount: 0,
+      otherWorkoutCount: 0,
+      totalWorkoutMinutes: 0,
+      totalRunningKm: 0,
+      avgDailySteps: null,
+      stepsDays: 0,
+      avgSleepMinutes: null,
+      sleepDays: 0,
+      recentWorkouts: []
+    };
+  }
+  const rawPeriodWorkouts = cache2.workouts.filter(
+    (w) => w.dateKey >= startDateKey && w.dateKey <= endDateKey
+  );
+  const periodWorkouts = deduplicateWorkouts(rawPeriodWorkouts).sort(
+    (a2, b) => (b.startedAt ?? "").localeCompare(a2.startedAt ?? "")
+  );
+  let strengthCount = 0;
+  let runningCount = 0;
+  let otherWorkoutCount = 0;
+  let totalWorkoutSeconds = 0;
+  let totalRunningMeters = 0;
+  for (const w of periodWorkouts) {
+    const category = classifyWorkoutCategory(w);
+    if (category === "strength") {
+      strengthCount += 1;
+    } else if (category === "running") {
+      runningCount += 1;
+      totalRunningMeters += w.distanceMeters ?? 0;
+    } else {
+      otherWorkoutCount += 1;
+    }
+    totalWorkoutSeconds += Math.max(0, w.durationSeconds || 0);
+  }
+  const stepDaysList = cache2.daily.filter(
+    (d) => d.dateKey >= startDateKey && d.dateKey <= endDateKey && d.steps > 0
+  );
+  const avgDailySteps = stepDaysList.length > 0 ? Math.round(
+    stepDaysList.reduce((sum, d) => sum + d.steps, 0) / stepDaysList.length
+  ) : null;
+  const sleepDaysList = cache2.sleep.filter(
+    (s2) => s2.dateKey >= startDateKey && s2.dateKey <= endDateKey && s2.durationMinutes > 0
+  );
+  const avgSleepMinutes = sleepDaysList.length > 0 ? Math.round(
+    sleepDaysList.reduce((sum, s2) => sum + s2.durationMinutes, 0) / sleepDaysList.length
+  ) : null;
+  const hasAnyData = periodWorkouts.length > 0 || stepDaysList.length > 0 || sleepDaysList.length > 0;
+  return {
+    hasAnyData,
+    workoutCount: periodWorkouts.length,
+    strengthCount,
+    runningCount,
+    otherWorkoutCount,
+    totalWorkoutMinutes: Math.round(totalWorkoutSeconds / 60),
+    totalRunningKm: roundToOneDecimal(totalRunningMeters / 1e3),
+    avgDailySteps,
+    stepsDays: stepDaysList.length,
+    avgSleepMinutes,
+    sleepDays: sleepDaysList.length,
+    recentWorkouts: periodWorkouts.slice(0, 5)
+  };
 }
 var dexie$1 = { exports: {} };
 var dexie = dexie$1.exports;
@@ -69374,21 +69850,32 @@ const DEFAULT_SETTINGS = {
     stress: null
   },
   integrationStates: {
-    coros: { status: "comingSoon", lastSyncedAt: null },
-    healthConnect: { status: "comingSoon", lastSyncedAt: null }
-  }
+    healthConnect: { status: "disconnected", lastSyncedAt: null }
+  },
+  healthConnectAutoSync: true
 };
 const SETTINGS_META_KEY = "app_settings_v1";
+const HEALTH_CONNECT_CACHE_META_KEY = "health_connect_cache_v1";
 const SEEDED_META_KEY = "seeded_demo_v1";
 const TIMER_STORAGE_KEY = "habits_active_timer_v1";
-const SIDEBAR_COLLAPSIBLE_KEY = "habits_sidebar_collapsible_v1";
 const DESKTOP_SIDEBAR_OPEN_KEY = "habits_desktop_sidebar_open_v1";
 const LAST_COUNTDOWN_SECONDS_KEY = "habits_last_countdown_sec_v1";
 async function loadSettings() {
+  var _a2;
   const row = await db.meta.get(SETTINGS_META_KEY);
   if (!row) return { ...DEFAULT_SETTINGS };
   try {
     const parsed = JSON.parse(row.value);
+    const mergedStates = {
+      ...DEFAULT_SETTINGS.integrationStates,
+      ...parsed.integrationStates ?? {}
+    };
+    if (((_a2 = mergedStates.healthConnect) == null ? void 0 : _a2.status) === "comingSoon") {
+      mergedStates.healthConnect = {
+        ...mergedStates.healthConnect,
+        status: "disconnected"
+      };
+    }
     return {
       ...DEFAULT_SETTINGS,
       ...parsed,
@@ -69397,10 +69884,8 @@ async function loadSettings() {
         ...DEFAULT_SETTINGS.preferredMetricSources,
         ...parsed.preferredMetricSources ?? {}
       },
-      integrationStates: {
-        ...DEFAULT_SETTINGS.integrationStates,
-        ...parsed.integrationStates ?? {}
-      }
+      integrationStates: mergedStates,
+      healthConnectAutoSync: parsed.healthConnectAutoSync !== false
     };
   } catch {
     return { ...DEFAULT_SETTINGS };
@@ -69409,6 +69894,27 @@ async function loadSettings() {
 async function saveSettings(next) {
   saveCachedThemeMode(normalizeThemeMode(next.theme));
   await db.meta.put({ key: SETTINGS_META_KEY, value: JSON.stringify(next) });
+}
+async function loadHealthConnectCache() {
+  const row = await db.meta.get(HEALTH_CONNECT_CACHE_META_KEY);
+  if (!row) return createEmptyHealthConnectCache();
+  try {
+    const parsed = JSON.parse(row.value);
+    return {
+      workouts: Array.isArray(parsed.workouts) ? parsed.workouts : [],
+      daily: Array.isArray(parsed.daily) ? parsed.daily : [],
+      sleep: Array.isArray(parsed.sleep) ? parsed.sleep : [],
+      updatedAt: typeof parsed.updatedAt === "string" ? parsed.updatedAt : null
+    };
+  } catch {
+    return createEmptyHealthConnectCache();
+  }
+}
+async function saveHealthConnectCache(cache2) {
+  await db.meta.put({
+    key: HEALTH_CONNECT_CACHE_META_KEY,
+    value: JSON.stringify(cache2)
+  });
 }
 function loadActiveTimer() {
   try {
@@ -69425,26 +69931,6 @@ function saveActiveTimer(state) {
     return;
   }
   localStorage.setItem(TIMER_STORAGE_KEY, JSON.stringify(state));
-}
-function loadSidebarCollapsibleState() {
-  try {
-    const raw = localStorage.getItem(SIDEBAR_COLLAPSIBLE_KEY);
-    if (!raw) return { connections: true };
-    const parsed = JSON.parse(raw);
-    const result = {};
-    for (const [k2, v] of Object.entries(parsed)) {
-      if (typeof v === "boolean") result[k2] = v;
-    }
-    return result;
-  } catch {
-    return { connections: true };
-  }
-}
-function saveSidebarCollapsibleState(state) {
-  try {
-    localStorage.setItem(SIDEBAR_COLLAPSIBLE_KEY, JSON.stringify(state));
-  } catch {
-  }
 }
 function loadDesktopSidebarOpen(fallback = true) {
   try {
@@ -69611,6 +70097,7 @@ async function clearAllLocalData(softDeleteForSync = true) {
       await db.meta.delete("last_server_seq");
       await db.meta.delete("last_push_at");
     }
+    await db.meta.delete(HEALTH_CONNECT_CACHE_META_KEY);
     await db.meta.put({ key: SEEDED_META_KEY, value: "1" });
   });
 }
@@ -70145,12 +70632,17 @@ async function getLastSyncedAt() {
   return (rec == null ? void 0 : rec.value) || null;
 }
 async function exportBackupPayload() {
-  const [habits, entries] = await Promise.all([db.habits.toArray(), db.entries.toArray()]);
+  const [habits, entries, healthConnectCache] = await Promise.all([
+    db.habits.toArray(),
+    db.entries.toArray(),
+    loadHealthConnectCache()
+  ]);
   return {
     version: 1,
     exportedAt: (/* @__PURE__ */ new Date()).toISOString(),
     habits,
-    entries
+    entries,
+    healthConnectCache
   };
 }
 async function importBackupJsonText(rawJson) {
@@ -70159,6 +70651,19 @@ async function importBackupJsonText(rawJson) {
     throw new Error("File JSON không đúng định dạng sao lưu của Habits.");
   }
   const result = await mergeRecordsIntoLocal(parsed.habits, parsed.entries);
+  if (parsed.healthConnectCache) {
+    const existingCache = await loadHealthConnectCache();
+    const mergedCache = mergeHealthConnectCache(
+      existingCache,
+      {
+        workouts: parsed.healthConnectCache.workouts ?? [],
+        daily: parsed.healthConnectCache.daily ?? [],
+        sleep: parsed.healthConnectCache.sleep ?? []
+      },
+      parsed.healthConnectCache.updatedAt ?? (/* @__PURE__ */ new Date()).toISOString()
+    );
+    await saveHealthConnectCache(mergedCache);
+  }
   await db.meta.delete(META_LAST_PUSH_AT);
   return result;
 }
@@ -70185,24 +70690,6 @@ function computeLatestSyncedAt(omvLastSyncedAt, integrationStates) {
   }
   return latestIso;
 }
-async function syncIntegrationProvider(providerId, range2, settings) {
-  const provider = getIntegrationProviderById(providerId);
-  if (!provider) {
-    throw new Error(`Unknown integration provider: ${providerId}`);
-  }
-  const status = getEffectiveProviderStatus(provider, settings.integrationStates);
-  if (status === "comingSoon") {
-    throw new Error(`${provider.name} integration is coming soon.`);
-  }
-  if (status !== "connected") {
-    throw new Error(`${provider.name} is not connected.`);
-  }
-  const data = await provider.sync(range2);
-  return {
-    data,
-    syncedAt: (/* @__PURE__ */ new Date()).toISOString()
-  };
-}
 function getProviderShortStatus(status, t) {
   switch (status) {
     case "connected":
@@ -70227,9 +70714,6 @@ function AppSidebar({
   onManualSync
 }) {
   const { t } = useI18n();
-  const [collapsibleState, setCollapsibleState] = reactExports.useState(
-    () => loadSidebarCollapsibleState()
-  );
   useBackStack({
     enabled: open && !isDesktop,
     kind: "sidebar",
@@ -70243,14 +70727,6 @@ function AppSidebar({
       document.body.style.overflow = prevOverflow;
     };
   }, [open, isDesktop]);
-  const connectionsOpen = collapsibleState.connections ?? true;
-  const handleToggleCollapsible = (key, nextOpen) => {
-    setCollapsibleState((prev) => {
-      const updated = { ...prev, [key]: nextOpen };
-      saveSidebarCollapsibleState(updated);
-      return updated;
-    });
-  };
   const providers = getIntegrationProviders();
   const latestSyncedAt = computeLatestSyncedAt(syncStatus.lastSyncedAt, integrationStates);
   const formattedSyncTime = formatTimeHHmm(latestSyncedAt);
@@ -70286,38 +70762,20 @@ function AppSidebar({
       ] }),
       /* @__PURE__ */ jsxRuntimeExports.jsxs(SidebarGroup, { children: [
         /* @__PURE__ */ jsxRuntimeExports.jsx(SidebarGroupLabel, { children: t("sidebarGroupConnections") }),
-        /* @__PURE__ */ jsxRuntimeExports.jsx(SidebarGroupContent, { children: /* @__PURE__ */ jsxRuntimeExports.jsx(SidebarMenu, { children: /* @__PURE__ */ jsxRuntimeExports.jsx(SidebarMenuItem, { children: /* @__PURE__ */ jsxRuntimeExports.jsxs(
-          Collapsible,
-          {
-            open: connectionsOpen,
-            onOpenChange: (next) => handleToggleCollapsible("connections", next),
-            children: [
-              /* @__PURE__ */ jsxRuntimeExports.jsx(CollapsibleTrigger, { asChild: true, children: /* @__PURE__ */ jsxRuntimeExports.jsx(
-                SidebarMenuButton,
-                {
-                  tabIndex: itemTabIndex,
-                  icon: /* @__PURE__ */ jsxRuntimeExports.jsx(Plug, { className: "w-4 h-4", strokeWidth: 1.75 }),
-                  showChevron: true,
-                  chevronRotated: connectionsOpen,
-                  "aria-expanded": connectionsOpen,
-                  children: t("sidebarConnectionsItem")
-                }
-              ) }),
-              /* @__PURE__ */ jsxRuntimeExports.jsx(CollapsibleContent, { children: /* @__PURE__ */ jsxRuntimeExports.jsx(SidebarMenuSub, { children: providers.map((provider) => {
-                const status = getEffectiveProviderStatus(provider, integrationStates);
-                return /* @__PURE__ */ jsxRuntimeExports.jsx(SidebarMenuSubItem, { children: /* @__PURE__ */ jsxRuntimeExports.jsx(
-                  SidebarMenuSubButton,
-                  {
-                    tabIndex: -1,
-                    disabled: true,
-                    note: getProviderShortStatus(status, t),
-                    children: provider.name
-                  }
-                ) }, provider.id);
-              }) }) })
-            ]
-          }
-        ) }) }) })
+        /* @__PURE__ */ jsxRuntimeExports.jsx(SidebarGroupContent, { children: /* @__PURE__ */ jsxRuntimeExports.jsx(SidebarMenu, { children: providers.map((provider) => {
+          const status = getEffectiveProviderStatus(provider, integrationStates);
+          const ProviderIcon = provider.icon;
+          return /* @__PURE__ */ jsxRuntimeExports.jsx(SidebarMenuItem, { children: /* @__PURE__ */ jsxRuntimeExports.jsx(
+            SidebarMenuButton,
+            {
+              tabIndex: itemTabIndex,
+              icon: /* @__PURE__ */ jsxRuntimeExports.jsx(ProviderIcon, { className: "w-4 h-4", strokeWidth: 1.75 }),
+              trailing: /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "text-[11px] text-muted-foreground", children: getProviderShortStatus(status, t) }),
+              onClick: () => handleToolAction(onOpenSettings),
+              children: provider.name
+            }
+          ) }, provider.id);
+        }) }) })
       ] })
     ] }),
     /* @__PURE__ */ jsxRuntimeExports.jsxs(SidebarFooter, { children: [
@@ -79806,7 +80264,7 @@ var Weekday;
   Weekday2[Weekday2["Saturday"] = 7] = "Saturday";
 })(Weekday || (Weekday = {}));
 const LocalNotifications = registerPlugin("LocalNotifications", {
-  web: () => __vitePreload(() => import("./web-BTIiy9nO.js"), true ? [] : void 0).then((m) => new m.LocalNotificationsWeb())
+  web: () => __vitePreload(() => import("./web-DsSH_Tmj.js"), true ? [] : void 0).then((m) => new m.LocalNotificationsWeb())
 });
 const HABITS_REMINDER_CHANNEL_ID = "habits_reminders";
 const HABITS_TIMER_CHANNEL_ID = "habits_timers";
@@ -80447,7 +80905,7 @@ function HabitFormBody({
   confirmDeleteOpen: controlledConfirmDeleteOpen,
   onConfirmDeleteOpenChange
 }) {
-  var _a2;
+  var _a2, _b;
   const { lang, t } = useI18n();
   const [name, setName] = reactExports.useState("");
   const [nameLimitHintOpen, setNameLimitHintOpen] = reactExports.useState(false);
@@ -80465,6 +80923,7 @@ function HabitFormBody({
   const [daysPerWeek, setDaysPerWeek] = reactExports.useState(5);
   const [weeklyDays, setWeeklyDays] = reactExports.useState([0, 1, 2, 3, 4, 5, 6]);
   const [reminders, setReminders] = reactExports.useState([]);
+  const [healthAutoSource, setHealthAutoSource] = reactExports.useState("none");
   const [description, setDescription] = reactExports.useState("");
   const [listId, setListId] = reactExports.useState("default");
   const [stepAmount, setStepAmount] = reactExports.useState(1);
@@ -80535,7 +80994,7 @@ function HabitFormBody({
     };
   }, []);
   reactExports.useEffect(() => {
-    var _a3, _b;
+    var _a3, _b2;
     if (!open) return;
     setNameLimitHintOpen(false);
     setCustomUnitOpen(false);
@@ -80614,6 +81073,8 @@ function HabitFormBody({
       setQuitMilestones(qMs);
       setWeightGoalEnabled(initWeightGoalEnabled);
       setWeightGoalInput(initWeightGoalInput);
+      const initHealthAutoSource = editingHabit.healthAutoSource ?? "none";
+      setHealthAutoSource(initHealthAutoSource);
       baselineSnapshotRef.current = JSON.stringify({
         name: editingHabit.name,
         type: editingHabit.type,
@@ -80640,10 +81101,11 @@ function HabitFormBody({
         quitMilestonesEnabled: qMsEnabled,
         quitMilestones: qMs,
         weightGoalEnabled: initWeightGoalEnabled,
-        weightGoalInput: initWeightGoalInput
+        weightGoalInput: initWeightGoalInput,
+        healthAutoSource: initHealthAutoSource
       });
     } else if (initialValues) {
-      const initDays = ((_b = initialValues.weeklyDays) == null ? void 0 : _b.length) ? initialValues.weeklyDays : [0, 1, 2, 3, 4, 5, 6];
+      const initDays = ((_b2 = initialValues.weeklyDays) == null ? void 0 : _b2.length) ? initialValues.weeklyDays : [0, 1, 2, 3, 4, 5, 6];
       const initUnit = displayUnit(
         initialValues.unit || (lang === "vi" ? "lần" : "times"),
         lang
@@ -80702,6 +81164,8 @@ function HabitFormBody({
       setQuitMilestones(qMs);
       setWeightGoalEnabled(initWeightGoalEnabled);
       setWeightGoalInput(initWeightGoalInput);
+      const initHealthAutoSource = initialValues.healthAutoSource ?? "none";
+      setHealthAutoSource(initHealthAutoSource);
       baselineSnapshotRef.current = JSON.stringify({
         name: initialValues.name,
         type: initialValues.type,
@@ -80728,7 +81192,8 @@ function HabitFormBody({
         quitMilestonesEnabled: qMsEnabled,
         quitMilestones: qMs,
         weightGoalEnabled: initWeightGoalEnabled,
-        weightGoalInput: initWeightGoalInput
+        weightGoalInput: initWeightGoalInput,
+        healthAutoSource: initHealthAutoSource
       });
     } else {
       const defUnit = lang === "vi" ? "lần" : "times";
@@ -80762,6 +81227,7 @@ function HabitFormBody({
       setQuitMilestones(DEFAULT_QUIT_MILESTONE_IDS);
       setWeightGoalEnabled(false);
       setWeightGoalInput("");
+      setHealthAutoSource("none");
       baselineSnapshotRef.current = JSON.stringify({
         name: "",
         type: "count",
@@ -80788,7 +81254,8 @@ function HabitFormBody({
         quitMilestonesEnabled: true,
         quitMilestones: DEFAULT_QUIT_MILESTONE_IDS,
         weightGoalEnabled: false,
-        weightGoalInput: ""
+        weightGoalInput: "",
+        healthAutoSource: "none"
       });
     }
   }, [open, editingHabit, initialValues, lang]);
@@ -80938,7 +81405,8 @@ function HabitFormBody({
       quitMilestonesEnabled,
       quitMilestones,
       weightGoalEnabled,
-      weightGoalInput
+      weightGoalInput,
+      healthAutoSource
     }),
     [
       name,
@@ -80966,7 +81434,8 @@ function HabitFormBody({
       quitMilestonesEnabled,
       quitMilestones,
       weightGoalEnabled,
-      weightGoalInput
+      weightGoalInput,
+      healthAutoSource
     ]
   );
   const isDirty = Boolean(
@@ -81079,7 +81548,8 @@ function HabitFormBody({
         quitMilestones: type === "quit" ? quitMilestones : void 0,
         weightGoalEnabled: type === "weight" ? weightGoalEnabled : void 0,
         weightGoalKg: type === "weight" ? weightGoalEnabled && parsedWeightGoal.ok ? parsedWeightGoal.value : null : void 0,
-        moodFactors: type === "mood" ? editingHabit == null ? void 0 : editingHabit.moodFactors : void 0
+        moodFactors: type === "mood" ? editingHabit == null ? void 0 : editingHabit.moodFactors : void 0,
+        healthAutoSource: type === "count" || type === "timer" ? healthAutoSource === "none" ? void 0 : healthAutoSource : void 0
       },
       editingHabit == null ? void 0 : editingHabit.id
     );
@@ -81120,6 +81590,7 @@ function HabitFormBody({
     quitMilestones,
     weightGoalEnabled,
     parsedWeightGoal,
+    healthAutoSource,
     onClose
   ]);
   reactExports.useEffect(() => {
@@ -81224,6 +81695,39 @@ function HabitFormBody({
             customLists.map((lst) => /* @__PURE__ */ jsxRuntimeExports.jsx(SelectItem, { value: lst.id, children: lst.name }, lst.id)),
             /* @__PURE__ */ jsxRuntimeExports.jsx(SelectItem, { value: "__create_list__", children: t("createListOption") })
           ] })
+        ]
+      }
+    )
+  ] });
+  const healthAutoOptions = [
+    { value: "none", label: t("hcSourceNone") },
+    { value: "workout_any", label: t("hcSourceWorkoutAny") },
+    { value: "workout_strength", label: t("hcSourceWorkoutStrength") },
+    { value: "workout_running", label: t("hcSourceWorkoutRunning") },
+    { value: "steps", label: t("hcSourceSteps") },
+    { value: "sleep", label: t("hcSourceSleep") }
+  ];
+  const selectedHealthAutoLabel = ((_b = healthAutoOptions.find((opt) => opt.value === healthAutoSource)) == null ? void 0 : _b.label) ?? t("hcSourceNone");
+  const healthAutoRow = /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "grid grid-cols-[minmax(0,1fr)_136px] items-center gap-3", children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "min-w-0 py-1", children: /* @__PURE__ */ jsxRuntimeExports.jsx(HelpLabel, { label: t("hcHabitAutoTitle"), helpText: t("hcHabitAutoHelp") }) }),
+    /* @__PURE__ */ jsxRuntimeExports.jsxs(
+      Select,
+      {
+        value: healthAutoSource,
+        onValueChange: (val) => setHealthAutoSource(val),
+        children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx(
+            SelectTrigger,
+            {
+              "aria-label": t("hcHabitAutoTitle"),
+              className: cn(
+                FORM_VALUE_PILL_WIDTH_CLASS,
+                "min-h-[40px] h-10 px-3 bg-[var(--bg-surface-2)]"
+              ),
+              children: /* @__PURE__ */ jsxRuntimeExports.jsx(SelectValue, { children: selectedHealthAutoLabel })
+            }
+          ),
+          /* @__PURE__ */ jsxRuntimeExports.jsx(SelectContent, { align: "end", children: healthAutoOptions.map((opt) => /* @__PURE__ */ jsxRuntimeExports.jsx(SelectItem, { value: opt.value, children: opt.label }, opt.value)) })
         ]
       }
     )
@@ -81977,6 +82481,7 @@ function HabitFormBody({
               )
             ] }),
             listRow,
+            type === "count" || type === "timer" ? healthAutoRow : null,
             /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "grid grid-cols-[minmax(0,1fr)_136px] items-center gap-3", children: [
               /* @__PURE__ */ jsxRuntimeExports.jsx(
                 "div",
@@ -87568,7 +88073,6 @@ function QuitResetModal({
 }
 const ROLLOVER_HOURS = [0, 1, 2, 3, 4, 5];
 function getProviderDescription(provider, t) {
-  if (provider.id === "coros") return t("integrationCorosDesc");
   if (provider.id === "healthConnect") return t("integrationHealthConnectDesc");
   return provider.description;
 }
@@ -87787,11 +88291,17 @@ function SettingsView({
   activeReminderCount,
   notificationPermission,
   exactAlarmStatus,
+  healthConnectAvailability,
+  healthConnectSyncing,
   onUpdateSettings,
   onToggleNotifications,
   onRequestNotificationPermission,
   onOpenExactAlarmSettings,
   onSendTestNotification,
+  onConnectHealthConnect,
+  onDisconnectHealthConnect,
+  onSyncHealthConnect,
+  onOpenHealthConnectSettings,
   onManualSync,
   onExportJson,
   onImportJsonFile,
@@ -87834,86 +88344,51 @@ function SettingsView({
     setStep(1);
   };
   const handleProviderConnectToggle = async (provider) => {
-    var _a2;
     const currentStatus = getEffectiveProviderStatus(provider, settings.integrationStates);
-    if (currentStatus === "comingSoon" || providerBusy) return;
+    if (currentStatus === "comingSoon" || providerBusy || healthConnectSyncing) return;
     setProviderBusy(true);
     setProviderMsg(null);
     try {
-      const prevState = (_a2 = settings.integrationStates) == null ? void 0 : _a2[provider.id];
-      if (currentStatus === "connected") {
-        await provider.disconnect();
-        const nextStates = {
-          ...settings.integrationStates ?? {},
-          [provider.id]: {
-            status: "disconnected",
-            lastSyncedAt: (prevState == null ? void 0 : prevState.lastSyncedAt) ?? null
-          }
-        };
-        const nextPreferred = { ...settings.preferredMetricSources ?? {} };
-        for (const group of METRIC_GROUPS) {
-          if (nextPreferred[group] === provider.id) {
-            const replacement = getConnectedProvidersForMetric(group, {
-              integrationStates: nextStates
-            })[0];
-            nextPreferred[group] = replacement ? replacement.id : null;
+      if (provider.id === "healthConnect") {
+        if (currentStatus === "connected") {
+          await onDisconnectHealthConnect();
+          setProviderMsg({ text: t("hcDisconnectedToast"), isError: false });
+        } else {
+          const res = await onConnectHealthConnect();
+          if (res.message) {
+            setProviderMsg({ text: res.message, isError: !res.ok });
           }
         }
-        onUpdateSettings({
-          integrationStates: nextStates,
-          preferredMetricSources: nextPreferred
-        });
-      } else {
-        await provider.connect();
-        const nextStates = {
-          ...settings.integrationStates ?? {},
-          [provider.id]: {
-            status: "connected",
-            lastSyncedAt: (prevState == null ? void 0 : prevState.lastSyncedAt) ?? null
-          }
-        };
-        const nextPreferred = { ...settings.preferredMetricSources ?? {} };
-        for (const group of provider.supportedMetrics) {
-          const resolved = resolvePreferredMetricSource(group, {
-            preferredMetricSources: nextPreferred,
-            integrationStates: nextStates
-          });
-          nextPreferred[group] = resolved;
-        }
-        onUpdateSettings({
-          integrationStates: nextStates,
-          preferredMetricSources: nextPreferred
-        });
+        return;
       }
     } catch (err) {
-      setProviderMsg(err instanceof Error ? err.message : t("toastSyncFailed"));
+      setProviderMsg({
+        text: err instanceof Error ? err.message : t("toastSyncFailed"),
+        isError: true
+      });
     } finally {
       setProviderBusy(false);
     }
   };
   const handleProviderSyncNow = async (provider) => {
     const currentStatus = getEffectiveProviderStatus(provider, settings.integrationStates);
-    if (currentStatus === "comingSoon" || currentStatus !== "connected" || providerBusy) return;
+    if (currentStatus === "comingSoon" || currentStatus !== "connected" || providerBusy || healthConnectSyncing) {
+      return;
+    }
     setProviderBusy(true);
     setProviderMsg(null);
     try {
-      const todayKey = formatDateKey(/* @__PURE__ */ new Date());
-      const res = await syncIntegrationProvider(
-        provider.id,
-        { startDateKey: todayKey, endDateKey: todayKey },
-        settings
-      );
-      onUpdateSettings({
-        integrationStates: {
-          ...settings.integrationStates ?? {},
-          [provider.id]: {
-            status: "connected",
-            lastSyncedAt: res.syncedAt
-          }
+      if (provider.id === "healthConnect") {
+        const res = await onSyncHealthConnect();
+        if (res.message) {
+          setProviderMsg({ text: res.message, isError: !res.ok });
         }
-      });
+      }
     } catch (err) {
-      setProviderMsg(err instanceof Error ? err.message : t("toastSyncFailed"));
+      setProviderMsg({
+        text: err instanceof Error ? err.message : t("toastSyncFailed"),
+        isError: true
+      });
     } finally {
       setProviderBusy(false);
     }
@@ -88111,7 +88586,7 @@ function SettingsView({
                   provider.id
                 );
               }) }),
-              /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "pt-1 space-y-3", children: [
+              providers.length > 1 ? /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "pt-1 space-y-3", children: [
                 /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "text-xs font-medium text-[var(--text-muted)]", children: t("preferredSourcesTitle") }),
                 /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "space-y-3", children: METRIC_GROUPS.map((group) => {
                   const connectedProviders = getConnectedProvidersForMetric(group, settings);
@@ -88157,7 +88632,7 @@ function SettingsView({
                     group
                   );
                 }) })
-              ] })
+              ] }) : null
             ] }),
             /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "py-5 space-y-3.5", children: [
               /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center justify-between gap-3", children: [
@@ -88327,8 +88802,12 @@ function SettingsView({
           const status = getEffectiveProviderStatus(selectedProvider, settings.integrationStates);
           const providerState = (_a2 = settings.integrationStates) == null ? void 0 : _a2[selectedProvider.id];
           const lastSyncClock = formatTimeHHmm((providerState == null ? void 0 : providerState.lastSyncedAt) ?? null);
+          const isHealthConnect = selectedProvider.id === "healthConnect";
           const isComingSoon = status === "comingSoon";
           const isConnected = status === "connected";
+          const isBusy = providerBusy || isHealthConnect && healthConnectSyncing;
+          const canConnectNow = !isComingSoon && (!isHealthConnect || healthConnectAvailability === "available" || isConnected);
+          const availabilityHint = isHealthConnect ? healthConnectAvailability === "web_unsupported" ? t("hcWebUnsupportedHint") : healthConnectAvailability === "update_required" ? t("hcUpdateRequiredHint") : healthConnectAvailability === "unavailable" ? t("hcUnavailableHint") : null : null;
           return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "space-y-6 pt-2", children: [
             /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "space-y-4 text-sm", children: [
               /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center justify-between gap-3 min-h-[36px]", children: [
@@ -88339,6 +88818,23 @@ function SettingsView({
                 /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "text-sm font-medium text-[var(--text-secondary)]", children: t("providerLastSyncedLabel") }),
                 /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "text-sm font-medium text-[var(--text-primary)] tabular-nums", children: lastSyncClock ?? t("providerNotSynced") })
               ] }),
+              isHealthConnect ? /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center justify-between gap-3 min-h-[44px]", children: [
+                /* @__PURE__ */ jsxRuntimeExports.jsx(
+                  SettingsHelpLabel,
+                  {
+                    label: t("hcAutoSyncTitle"),
+                    helpText: t("hcAutoSyncDesc")
+                  }
+                ),
+                /* @__PURE__ */ jsxRuntimeExports.jsx(
+                  Switch,
+                  {
+                    checked: settings.healthConnectAutoSync !== false,
+                    onCheckedChange: (v) => onUpdateSettings({ healthConnectAutoSync: v }),
+                    label: t("hcAutoSyncTitle")
+                  }
+                )
+              ] }) : null,
               /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "space-y-2.5 pt-1", children: [
                 /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "text-sm font-medium text-[var(--text-secondary)]", children: t("providerSupportedMetricsLabel") }),
                 /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "flex flex-wrap gap-1.5", children: selectedProvider.supportedMetrics.map((metric) => /* @__PURE__ */ jsxRuntimeExports.jsx(
@@ -88351,15 +88847,24 @@ function SettingsView({
                 )) })
               ] })
             ] }),
-            isComingSoon ? /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-[13px] text-[var(--text-muted)] leading-relaxed", children: t("providerComingSoonHint") }) : null,
-            providerMsg ? /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-[13px] text-[var(--destructive)] leading-relaxed", children: providerMsg }) : null,
+            isComingSoon ? /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-[13px] text-[var(--text-muted)] leading-relaxed", children: t("providerComingSoonHint") }) : availabilityHint ? /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-[13px] text-[var(--text-muted)] leading-relaxed", children: availabilityHint }) : null,
+            providerMsg ? /* @__PURE__ */ jsxRuntimeExports.jsx(
+              "p",
+              {
+                className: cn(
+                  "text-[13px] leading-relaxed",
+                  providerMsg.isError ? "text-[var(--destructive)]" : "text-[var(--text-secondary)]"
+                ),
+                children: providerMsg.text
+              }
+            ) : null,
             /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1", children: [
               /* @__PURE__ */ jsxRuntimeExports.jsx(
                 Button,
                 {
                   variant: isConnected ? "outline" : "primary",
                   size: "lg",
-                  disabled: isComingSoon || providerBusy,
+                  disabled: !canConnectNow || isBusy,
                   onClick: () => handleProviderConnectToggle(selectedProvider),
                   className: "w-full",
                   children: isConnected ? t("providerDisconnectBtn") : t("providerConnectBtn")
@@ -88370,14 +88875,14 @@ function SettingsView({
                 {
                   variant: "secondary",
                   size: "lg",
-                  disabled: isComingSoon || !isConnected || providerBusy,
+                  disabled: isComingSoon || !isConnected || isBusy,
                   onClick: () => handleProviderSyncNow(selectedProvider),
                   className: "w-full",
                   children: [
                     /* @__PURE__ */ jsxRuntimeExports.jsx(
                       RefreshCw,
                       {
-                        className: cn("w-4 h-4", providerBusy && "animate-spin"),
+                        className: cn("w-4 h-4", isBusy && "animate-spin"),
                         strokeWidth: 1.75
                       }
                     ),
@@ -88385,7 +88890,16 @@ function SettingsView({
                   ]
                 }
               )
-            ] })
+            ] }),
+            isHealthConnect && (healthConnectAvailability === "available" || healthConnectAvailability === "update_required") ? /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "pt-0.5", children: /* @__PURE__ */ jsxRuntimeExports.jsx(
+              "button",
+              {
+                type: "button",
+                onClick: () => void onOpenHealthConnectSettings(),
+                className: "w-full min-h-[44px] px-4 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-[13px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer",
+                children: t("hcManagePermissionsBtn")
+              }
+            ) }) : null
           ] });
         })() : null,
         /* @__PURE__ */ jsxRuntimeExports.jsx(
@@ -88424,6 +88938,8 @@ function StatsView({
   todayKey,
   dayRolloverHour = 0,
   nowMs,
+  healthCache,
+  healthConnected = false,
   onClose,
   onSelectHabit,
   onShowToast
@@ -88460,6 +88976,27 @@ function StatsView({
     }),
     [activeHabits, entries, period, anchorDateKey, todayKey, dayRolloverHour, nowMs, lang]
   );
+  const healthSummary = reactExports.useMemo(
+    () => computeHealthPeriodSummary(
+      healthCache,
+      overviewStats.bounds.startKey,
+      overviewStats.bounds.fullEndKey
+    ),
+    [healthCache, overviewStats.bounds.startKey, overviewStats.bounds.fullEndKey]
+  );
+  const formatMinutesCompact = (totalMinutes) => {
+    if (totalMinutes === null || totalMinutes <= 0) return "—";
+    const h = Math.floor(totalMinutes / 60);
+    const m = Math.round(totalMinutes % 60);
+    if (lang === "vi") {
+      if (h > 0 && m > 0) return `${h}g ${m}p`;
+      if (h > 0) return `${h}g`;
+      return `${m}p`;
+    }
+    if (h > 0 && m > 0) return `${h}h ${m}m`;
+    if (h > 0) return `${h}h`;
+    return `${m}m`;
+  };
   const singleHabitStats = reactExports.useMemo(
     () => selectedHabit ? computeHabitPeriodStats(selectedHabit, entries, {
       period,
@@ -88987,6 +89524,67 @@ ${body}`;
             }
           ),
           /* @__PURE__ */ jsxRuntimeExports.jsx(KpiCardStrip, { kpis: overviewStats.kpis }),
+          healthConnected || healthSummary.hasAnyData ? /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "pt-1 space-y-2.5", children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center justify-between gap-2", children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsxs("h2", { className: "text-[15px] font-semibold text-[var(--text-primary)] flex items-center gap-2", children: [
+                /* @__PURE__ */ jsxRuntimeExports.jsx(HeartPulse, { className: "w-4 h-4 text-[var(--text-secondary)] shrink-0", strokeWidth: 1.75 }),
+                /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: t("hcStatsTitle") })
+              ] }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "text-xs text-[var(--text-muted)] truncate", children: overviewStats.bounds.label })
+            ] }),
+            healthSummary.hasAnyData ? /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "space-y-2.5", children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "grid grid-cols-2 gap-2.5", children: [
+                /* @__PURE__ */ jsxRuntimeExports.jsxs(Card, { className: "px-3.5 py-3 space-y-1", children: [
+                  /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "text-xs text-[var(--text-muted)]", children: t("hcStatsWorkouts") }),
+                  /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "text-xl font-bold tracking-tight tabular-nums text-[var(--text-primary)]", children: healthSummary.workoutCount }),
+                  /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "text-[11px] text-[var(--text-secondary)] truncate tabular-nums", children: (() => {
+                    const parts = [];
+                    if (healthSummary.strengthCount > 0) {
+                      parts.push(t("hcStatsGymShort", { count: healthSummary.strengthCount }));
+                    }
+                    if (healthSummary.runningCount > 0) {
+                      parts.push(t("hcStatsRunShort", { count: healthSummary.runningCount }));
+                    }
+                    if (healthSummary.otherWorkoutCount > 0) {
+                      parts.push(t("hcStatsOtherShort", { count: healthSummary.otherWorkoutCount }));
+                    }
+                    return parts.length > 0 ? parts.join(" · ") : "—";
+                  })() })
+                ] }),
+                /* @__PURE__ */ jsxRuntimeExports.jsxs(Card, { className: "px-3.5 py-3 space-y-1", children: [
+                  /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "text-xs text-[var(--text-muted)]", children: t("hcStatsDuration") }),
+                  /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "text-xl font-bold tracking-tight tabular-nums text-[var(--text-primary)]", children: formatMinutesCompact(healthSummary.totalWorkoutMinutes) }),
+                  /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "text-[11px] text-[var(--text-secondary)] truncate tabular-nums", children: healthSummary.totalRunningKm > 0 ? t("hcStatsRunKm", { km: healthSummary.totalRunningKm }) : "—" })
+                ] }),
+                /* @__PURE__ */ jsxRuntimeExports.jsxs(Card, { className: "px-3.5 py-3 space-y-1", children: [
+                  /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "text-xs text-[var(--text-muted)]", children: t("hcStatsAvgSteps") }),
+                  /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "text-xl font-bold tracking-tight tabular-nums text-[var(--text-primary)]", children: healthSummary.avgDailySteps !== null ? healthSummary.avgDailySteps.toLocaleString(
+                    lang === "vi" ? "vi-VN" : "en-US"
+                  ) : "—" }),
+                  /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "text-[11px] text-[var(--text-secondary)] truncate tabular-nums", children: healthSummary.stepsDays > 0 ? t("hcStatsDaysAvg", { days: healthSummary.stepsDays }) : "—" })
+                ] }),
+                /* @__PURE__ */ jsxRuntimeExports.jsxs(Card, { className: "px-3.5 py-3 space-y-1", children: [
+                  /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "text-xs text-[var(--text-muted)]", children: t("hcStatsAvgSleep") }),
+                  /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "text-xl font-bold tracking-tight tabular-nums text-[var(--text-primary)]", children: formatMinutesCompact(healthSummary.avgSleepMinutes) }),
+                  /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "text-[11px] text-[var(--text-secondary)] truncate tabular-nums", children: healthSummary.sleepDays > 0 ? t("hcStatsNightsAvg", { days: healthSummary.sleepDays }) : "—" })
+                ] })
+              ] }),
+              healthSummary.recentWorkouts.length > 0 ? /* @__PURE__ */ jsxRuntimeExports.jsxs(Card, { className: "px-3.5 py-3 space-y-2", children: [
+                /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "text-xs font-medium text-[var(--text-muted)]", children: t("hcStatsRecentTitle") }),
+                /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "divide-y divide-[var(--border-subtle)]", children: healthSummary.recentWorkouts.slice(0, 4).map((w) => /* @__PURE__ */ jsxRuntimeExports.jsxs(
+                  "div",
+                  {
+                    className: "py-1.5 first:pt-0 last:pb-0 flex items-center justify-between gap-3 text-xs",
+                    children: [
+                      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "text-[var(--text-primary)] truncate", children: formatSingleWorkoutSummary(w, lang) }),
+                      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "text-[var(--text-muted)] tabular-nums shrink-0", children: formatDateDMY(w.dateKey) })
+                    ]
+                  },
+                  w.id
+                )) })
+              ] }) : null
+            ] }) : /* @__PURE__ */ jsxRuntimeExports.jsx(Card, { className: "px-4 py-3 text-xs text-[var(--text-muted)]", children: t("hcStatsEmptyPeriod") })
+          ] }) : null,
           /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "pt-1 space-y-2", children: [
             /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "flex items-center justify-between gap-2", children: /* @__PURE__ */ jsxRuntimeExports.jsx("h2", { className: "text-[15px] font-semibold text-[var(--text-primary)]", children: t("statsPerHabitTitle", { count: overviewStats.habitRows.length }) }) }),
             /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "space-y-2", children: overviewStats.habitRows.map((row) => {
@@ -90883,7 +91481,7 @@ function useIsDesktop() {
   return isDesktop;
 }
 function App() {
-  var _a2, _b;
+  var _a2, _b, _c, _d;
   recordLayoutRender("App");
   const [ready, setReady] = reactExports.useState(false);
   const [activeTab, setActiveTab] = reactExports.useState("habits");
@@ -91324,6 +91922,218 @@ function App() {
       }
     });
   }, [showToast]);
+  const [healthConnectAvailability, setHealthConnectAvailability] = reactExports.useState("web_unsupported");
+  const [healthConnectCache, setHealthConnectCache] = reactExports.useState(
+    createEmptyHealthConnectCache
+  );
+  const [healthConnectSyncing, setHealthConnectSyncing] = reactExports.useState(false);
+  const healthSyncRunningRef = reactExports.useRef(false);
+  const lastHealthAutoSyncMsRef = reactExports.useRef(0);
+  const settingsRef = reactExports.useRef(settings);
+  settingsRef.current = settings;
+  const refreshHealthConnectStatus = reactExports.useCallback(async () => {
+    var _a3;
+    const avail = await getHealthConnectAvailability();
+    setHealthConnectAvailability(avail.status);
+    if (avail.status !== "available") {
+      return { availability: avail.status, hasCoreRead: false };
+    }
+    const perm = await checkHealthConnectPermissions();
+    const curSettings = settingsRef.current;
+    const prevHcState = (_a3 = curSettings.integrationStates) == null ? void 0 : _a3.healthConnect;
+    if (!perm.hasCoreRead && (prevHcState == null ? void 0 : prevHcState.status) === "connected") {
+      const next = {
+        ...curSettings,
+        integrationStates: {
+          ...curSettings.integrationStates ?? {},
+          healthConnect: {
+            status: "disconnected",
+            lastSyncedAt: (prevHcState == null ? void 0 : prevHcState.lastSyncedAt) ?? null
+          }
+        }
+      };
+      setSettings(next);
+      await saveSettings(next);
+    }
+    return {
+      availability: avail.status,
+      hasCoreRead: perm.hasCoreRead && (prevHcState == null ? void 0 : prevHcState.status) === "connected"
+    };
+  }, []);
+  const syncHealthConnectNow = reactExports.useCallback(
+    async (options) => {
+      if (healthSyncRunningRef.current) {
+        return { ok: true };
+      }
+      healthSyncRunningRef.current = true;
+      setHealthConnectSyncing(true);
+      try {
+        const days = (options == null ? void 0 : options.days) ?? 14;
+        const curSettings = settingsRef.current;
+        const endDateKey = getEffectiveDateKey(/* @__PURE__ */ new Date(), curSettings.dayRolloverHour);
+        const startDateKey = addDays(endDateKey, -Math.max(1, days - 1));
+        const data = await readHealthConnectRange({ startDateKey, endDateKey });
+        const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+        const currentCache = await loadHealthConnectCache();
+        const mergedCache = mergeHealthConnectCache(currentCache, data, nowIso);
+        await saveHealthConnectCache(mergedCache);
+        setHealthConnectCache(mergedCache);
+        const [latestHabits, latestEntries] = await Promise.all([
+          db.habits.toArray(),
+          db.entries.toArray()
+        ]);
+        const normalizedHabits = latestHabits.map(normalizeHabitRecord);
+        const reconciled = reconcileHealthConnectEntries({
+          habits: normalizedHabits,
+          existingEntries: latestEntries,
+          data,
+          nowIso,
+          lang: curSettings.language
+        });
+        if (reconciled.entriesToUpsert.length > 0) {
+          await db.entries.bulkPut(reconciled.entriesToUpsert);
+          await reloadFromDb();
+        }
+        const nextSettings = {
+          ...curSettings,
+          integrationStates: {
+            ...curSettings.integrationStates ?? {},
+            healthConnect: {
+              status: "connected",
+              lastSyncedAt: nowIso
+            }
+          }
+        };
+        setSettings(nextSettings);
+        await saveSettings(nextSettings);
+        lastHealthAutoSyncMsRef.current = Date.now();
+        const dedupedWorkouts = deduplicateWorkouts(data.workouts ?? []);
+        const daysWithActivity = (/* @__PURE__ */ new Set([
+          ...(data.daily ?? []).map((d) => d.dateKey),
+          ...(data.sleep ?? []).map((s2) => s2.dateKey),
+          ...dedupedWorkouts.map((w) => w.dateKey)
+        ])).size;
+        const msg = reconciled.entriesToUpsert.length > 0 ? translate(curSettings.language, "hcSyncUpdatedHabitsToast", {
+          count: reconciled.entriesToUpsert.length
+        }) : dedupedWorkouts.length > 0 || daysWithActivity > 0 ? translate(curSettings.language, "hcSyncSummaryToast", {
+          workouts: dedupedWorkouts.length,
+          days: daysWithActivity
+        }) : translate(curSettings.language, "hcSyncUpToDateToast");
+        if (!(options == null ? void 0 : options.silent)) {
+          showToast(msg);
+        } else if (reconciled.entriesToUpsert.length > 0) {
+          showToast(msg);
+        }
+        return { ok: true, message: msg };
+      } catch (err) {
+        const message = err instanceof Error ? err.message : translate(settingsRef.current.language, "toastSyncFailed");
+        if (!(options == null ? void 0 : options.silent)) {
+          showToast(message);
+        }
+        return { ok: false, message };
+      } finally {
+        healthSyncRunningRef.current = false;
+        setHealthConnectSyncing(false);
+      }
+    },
+    [reloadFromDb, showToast]
+  );
+  reactExports.useEffect(() => {
+    if (!ready) return;
+    let cancelled2 = false;
+    void (async () => {
+      const cached = await loadHealthConnectCache();
+      if (!cancelled2) {
+        setHealthConnectCache(cached);
+      }
+      const { availability, hasCoreRead } = await refreshHealthConnectStatus();
+      if (cancelled2) return;
+      if (availability === "available" && hasCoreRead && settingsRef.current.healthConnectAutoSync !== false) {
+        void syncHealthConnectNow({ days: 14, silent: true });
+      }
+    })();
+    const handleVisibility = () => {
+      if (document.visibilityState !== "visible") return;
+      void (async () => {
+        const { availability, hasCoreRead } = await refreshHealthConnectStatus();
+        if (availability === "available" && hasCoreRead && settingsRef.current.healthConnectAutoSync !== false && Date.now() - lastHealthAutoSyncMsRef.current >= 5 * 60 * 1e3) {
+          void syncHealthConnectNow({ days: 14, silent: true });
+        }
+      })();
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => {
+      cancelled2 = true;
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
+  }, [ready, refreshHealthConnectStatus, syncHealthConnectNow]);
+  reactExports.useEffect(() => {
+    if (settingsOpen) {
+      void refreshHealthConnectStatus();
+    }
+  }, [settingsOpen, refreshHealthConnectStatus]);
+  const handleConnectHealthConnect = reactExports.useCallback(async () => {
+    var _a3, _b2;
+    const avail = await getHealthConnectAvailability();
+    setHealthConnectAvailability(avail.status);
+    if (avail.status === "web_unsupported") {
+      return { ok: false, message: t("hcWebUnsupportedHint") };
+    }
+    if (avail.status === "update_required") {
+      return { ok: false, message: t("hcUpdateRequiredHint") };
+    }
+    if (avail.status !== "available") {
+      return { ok: false, message: t("hcUnavailableHint") };
+    }
+    const perm = await requestHealthConnectPermissions();
+    if (!perm.hasCoreRead) {
+      return {
+        ok: false,
+        message: settings.language === "vi" ? "Bạn chưa cấp quyền đọc dữ liệu Health Connect." : "Health Connect read permission was not granted."
+      };
+    }
+    const nextSettings = {
+      ...settingsRef.current,
+      integrationStates: {
+        ...settingsRef.current.integrationStates ?? {},
+        healthConnect: {
+          status: "connected",
+          lastSyncedAt: ((_b2 = (_a3 = settingsRef.current.integrationStates) == null ? void 0 : _a3.healthConnect) == null ? void 0 : _b2.lastSyncedAt) ?? null
+        }
+      }
+    };
+    setSettings(nextSettings);
+    await saveSettings(nextSettings);
+    const syncRes = await syncHealthConnectNow({ days: 30, silent: false });
+    return {
+      ok: true,
+      message: syncRes.message || t("hcConnectedToast")
+    };
+  }, [settings.language, syncHealthConnectNow, t]);
+  const handleDisconnectHealthConnect = reactExports.useCallback(async () => {
+    var _a3;
+    const cur = settingsRef.current;
+    const prev = (_a3 = cur.integrationStates) == null ? void 0 : _a3.healthConnect;
+    const nextSettings = {
+      ...cur,
+      integrationStates: {
+        ...cur.integrationStates ?? {},
+        healthConnect: {
+          status: "disconnected",
+          lastSyncedAt: (prev == null ? void 0 : prev.lastSyncedAt) ?? null
+        }
+      }
+    };
+    setSettings(nextSettings);
+    await saveSettings(nextSettings);
+    showToast(t("hcDisconnectedToast"));
+  }, [showToast, t]);
+  const handleOpenHealthConnectSettings = reactExports.useCallback(async () => {
+    try {
+      await openHealthConnectSettings();
+    } catch {
+    }
+  }, []);
   const handleUpdateSettings = async (patch) => {
     const next = { ...settings, ...patch };
     setSettings(next);
@@ -91487,7 +92297,7 @@ function App() {
     setDetailHabitId(habit.id);
   }, []);
   const handleSaveHabit = async (values, existingId) => {
-    var _a3;
+    var _a3, _b2, _c2;
     const duplicate = findDuplicateHabit(habits, values.name, existingId);
     if (duplicate) {
       showToast(t("duplicateHabitToast", { name: duplicate.name }));
@@ -91545,6 +92355,7 @@ function App() {
         weightGoalEnabled: values.type === "weight" ? Boolean(values.weightGoalEnabled) : void 0,
         weightGoalKg: values.type === "weight" ? values.weightGoalEnabled ? values.weightGoalKg ?? null : null : void 0,
         moodFactors: values.type === "mood" ? values.moodFactors : void 0,
+        healthAutoSource: values.type === "count" || values.type === "timer" ? values.healthAutoSource : void 0,
         sortOrder: maxOrder + 1,
         archived: false,
         createdAt: nowIso,
@@ -91555,7 +92366,11 @@ function App() {
       showToast(t("toastAdded", { name: values.name }));
     }
     await reloadFromDb();
-    const hasEnabledReminder = Boolean((_a3 = values.reminders) == null ? void 0 : _a3.some((r2) => r2.enabled));
+    const linkedToHealth = Boolean(values.healthAutoSource) && values.healthAutoSource !== "none";
+    if (linkedToHealth && ((_b2 = (_a3 = settingsRef.current.integrationStates) == null ? void 0 : _a3.healthConnect) == null ? void 0 : _b2.status) === "connected") {
+      void syncHealthConnectNow({ days: 14, silent: true });
+    }
+    const hasEnabledReminder = Boolean((_c2 = values.reminders) == null ? void 0 : _c2.some((r2) => r2.enabled));
     if (hasEnabledReminder && settings.notificationsEnabled !== false && notificationPermission === "prompt") {
       void requestNotificationPermission().then((perm) => setNotificationPermission(perm));
     }
@@ -92379,6 +93194,7 @@ function App() {
       const text = await file.text();
       const res = await importBackupJsonText(text);
       await reloadFromDb();
+      setHealthConnectCache(await loadHealthConnectCache());
       showToast(t("toastImported", { habits: res.mergedHabits, entries: res.mergedEntries }));
     } catch (err) {
       showToast(err instanceof Error ? err.message : t("toastImportErr"));
@@ -92627,6 +93443,8 @@ function App() {
             todayKey,
             dayRolloverHour: settings.dayRolloverHour,
             nowMs,
+            healthCache: healthConnectCache,
+            healthConnected: ((_d = (_c = settings.integrationStates) == null ? void 0 : _c.healthConnect) == null ? void 0 : _d.status) === "connected",
             onClose: () => setStatsOpen(false),
             onSelectHabit: (h) => {
               setStatsOpen(false);
@@ -92648,16 +93466,23 @@ function App() {
             activeReminderCount,
             notificationPermission,
             exactAlarmStatus,
+            healthConnectAvailability,
+            healthConnectSyncing,
             onUpdateSettings: handleUpdateSettings,
             onToggleNotifications: handleToggleNotifications,
             onRequestNotificationPermission: handleRequestNotificationPermission,
             onOpenExactAlarmSettings: handleOpenExactAlarmSettings,
             onSendTestNotification: handleSendTestNotification,
+            onConnectHealthConnect: handleConnectHealthConnect,
+            onDisconnectHealthConnect: handleDisconnectHealthConnect,
+            onSyncHealthConnect: () => syncHealthConnectNow({ days: 14, silent: false }),
+            onOpenHealthConnectSettings: handleOpenHealthConnectSettings,
             onManualSync: handleManualSync,
             onExportJson: handleExportJson,
             onImportJsonFile: handleImportJsonFile,
             onClearAllData: async () => {
               await clearAllLocalData(true);
+              setHealthConnectCache(createEmptyHealthConnectCache());
               await reloadFromDb();
               showToast(t("toastCleared"));
             },

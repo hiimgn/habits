@@ -4,6 +4,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Flame,
+  HeartPulse,
   Share,
 } from 'lucide-react';
 import {
@@ -17,6 +18,11 @@ import {
 } from '@/components/app';
 import { HabitStatsPanel, KpiCardStrip, PeriodStatsChart } from '@/components/stats';
 import { Button, Card } from '@/components/ui';
+import {
+  computeHealthPeriodSummary,
+  formatSingleWorkoutSummary,
+} from '@/integrations/healthConnectEngine';
+import type { HealthConnectCache } from '@/integrations/types';
 import {
   addDays,
   formatDateDMY,
@@ -44,6 +50,8 @@ interface StatsViewProps {
   todayKey: string;
   dayRolloverHour?: number;
   nowMs?: number;
+  healthCache?: HealthConnectCache | null;
+  healthConnected?: boolean;
   onClose: () => void;
   onSelectHabit: (habit: Habit) => void;
   onCellQuickToggle?: (habit: Habit, dateKey: string) => void;
@@ -83,6 +91,8 @@ export function StatsView({
   todayKey,
   dayRolloverHour = 0,
   nowMs,
+  healthCache,
+  healthConnected = false,
   onClose,
   onSelectHabit,
   onShowToast,
@@ -128,6 +138,30 @@ export function StatsView({
       }),
     [activeHabits, entries, period, anchorDateKey, todayKey, dayRolloverHour, nowMs, lang],
   );
+
+  const healthSummary = useMemo(
+    () =>
+      computeHealthPeriodSummary(
+        healthCache,
+        overviewStats.bounds.startKey,
+        overviewStats.bounds.fullEndKey,
+      ),
+    [healthCache, overviewStats.bounds.startKey, overviewStats.bounds.fullEndKey],
+  );
+
+  const formatMinutesCompact = (totalMinutes: number | null): string => {
+    if (totalMinutes === null || totalMinutes <= 0) return '—';
+    const h = Math.floor(totalMinutes / 60);
+    const m = Math.round(totalMinutes % 60);
+    if (lang === 'vi') {
+      if (h > 0 && m > 0) return `${h}g ${m}p`;
+      if (h > 0) return `${h}g`;
+      return `${m}p`;
+    }
+    if (h > 0 && m > 0) return `${h}h ${m}m`;
+    if (h > 0) return `${h}h`;
+    return `${m}m`;
+  };
 
   const singleHabitStats = useMemo(
     () =>
@@ -796,6 +830,128 @@ export function StatsView({
 
           {/* 5. Horizontal KPI Card Strip */}
           <KpiCardStrip kpis={overviewStats.kpis} />
+
+          {/* 5b. Health Connect Period Summary (workouts, active time, avg steps, avg sleep) */}
+          {healthConnected || healthSummary.hasAnyData ? (
+            <div className="pt-1 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-[15px] font-semibold text-[var(--text-primary)] flex items-center gap-2">
+                  <HeartPulse className="w-4 h-4 text-[var(--text-secondary)] shrink-0" strokeWidth={1.75} />
+                  <span>{t('hcStatsTitle')}</span>
+                </h2>
+                <span className="text-xs text-[var(--text-muted)] truncate">
+                  {overviewStats.bounds.label}
+                </span>
+              </div>
+
+              {healthSummary.hasAnyData ? (
+                <div className="space-y-2.5">
+                  <div className="grid grid-cols-2 gap-2.5">
+                    {/* Buổi tập */}
+                    <Card className="px-3.5 py-3 space-y-1">
+                      <div className="text-xs text-[var(--text-muted)]">
+                        {t('hcStatsWorkouts')}
+                      </div>
+                      <div className="text-xl font-bold tracking-tight tabular-nums text-[var(--text-primary)]">
+                        {healthSummary.workoutCount}
+                      </div>
+                      <div className="text-[11px] text-[var(--text-secondary)] truncate tabular-nums">
+                        {(() => {
+                          const parts: string[] = [];
+                          if (healthSummary.strengthCount > 0) {
+                            parts.push(t('hcStatsGymShort', { count: healthSummary.strengthCount }));
+                          }
+                          if (healthSummary.runningCount > 0) {
+                            parts.push(t('hcStatsRunShort', { count: healthSummary.runningCount }));
+                          }
+                          if (healthSummary.otherWorkoutCount > 0) {
+                            parts.push(t('hcStatsOtherShort', { count: healthSummary.otherWorkoutCount }));
+                          }
+                          return parts.length > 0 ? parts.join(' · ') : '—';
+                        })()}
+                      </div>
+                    </Card>
+
+                    {/* Thời gian tập */}
+                    <Card className="px-3.5 py-3 space-y-1">
+                      <div className="text-xs text-[var(--text-muted)]">
+                        {t('hcStatsDuration')}
+                      </div>
+                      <div className="text-xl font-bold tracking-tight tabular-nums text-[var(--text-primary)]">
+                        {formatMinutesCompact(healthSummary.totalWorkoutMinutes)}
+                      </div>
+                      <div className="text-[11px] text-[var(--text-secondary)] truncate tabular-nums">
+                        {healthSummary.totalRunningKm > 0
+                          ? t('hcStatsRunKm', { km: healthSummary.totalRunningKm })
+                          : '—'}
+                      </div>
+                    </Card>
+
+                    {/* Bước chân TB */}
+                    <Card className="px-3.5 py-3 space-y-1">
+                      <div className="text-xs text-[var(--text-muted)]">
+                        {t('hcStatsAvgSteps')}
+                      </div>
+                      <div className="text-xl font-bold tracking-tight tabular-nums text-[var(--text-primary)]">
+                        {healthSummary.avgDailySteps !== null
+                          ? healthSummary.avgDailySteps.toLocaleString(
+                              lang === 'vi' ? 'vi-VN' : 'en-US',
+                            )
+                          : '—'}
+                      </div>
+                      <div className="text-[11px] text-[var(--text-secondary)] truncate tabular-nums">
+                        {healthSummary.stepsDays > 0
+                          ? t('hcStatsDaysAvg', { days: healthSummary.stepsDays })
+                          : '—'}
+                      </div>
+                    </Card>
+
+                    {/* Giấc ngủ TB */}
+                    <Card className="px-3.5 py-3 space-y-1">
+                      <div className="text-xs text-[var(--text-muted)]">
+                        {t('hcStatsAvgSleep')}
+                      </div>
+                      <div className="text-xl font-bold tracking-tight tabular-nums text-[var(--text-primary)]">
+                        {formatMinutesCompact(healthSummary.avgSleepMinutes)}
+                      </div>
+                      <div className="text-[11px] text-[var(--text-secondary)] truncate tabular-nums">
+                        {healthSummary.sleepDays > 0
+                          ? t('hcStatsNightsAvg', { days: healthSummary.sleepDays })
+                          : '—'}
+                      </div>
+                    </Card>
+                  </div>
+
+                  {healthSummary.recentWorkouts.length > 0 ? (
+                    <Card className="px-3.5 py-3 space-y-2">
+                      <div className="text-xs font-medium text-[var(--text-muted)]">
+                        {t('hcStatsRecentTitle')}
+                      </div>
+                      <div className="divide-y divide-[var(--border-subtle)]">
+                        {healthSummary.recentWorkouts.slice(0, 4).map((w) => (
+                          <div
+                            key={w.id}
+                            className="py-1.5 first:pt-0 last:pb-0 flex items-center justify-between gap-3 text-xs"
+                          >
+                            <span className="text-[var(--text-primary)] truncate">
+                              {formatSingleWorkoutSummary(w, lang)}
+                            </span>
+                            <span className="text-[var(--text-muted)] tabular-nums shrink-0">
+                              {formatDateDMY(w.dateKey)}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </Card>
+                  ) : null}
+                </div>
+              ) : (
+                <Card className="px-4 py-3 text-xs text-[var(--text-muted)]">
+                  {t('hcStatsEmptyPeriod')}
+                </Card>
+              )}
+            </div>
+          ) : null}
 
           {/* 6. Per-Habit Breakdown Cards */}
           <div className="pt-1 space-y-2">

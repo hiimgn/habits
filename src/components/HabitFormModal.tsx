@@ -76,6 +76,7 @@ import {
   requestNotificationPermission,
 } from '@/lib/notifications';
 import { cn, createId, findDuplicateHabit } from '@/lib/utils';
+import type { HealthConnectAutoSource } from '@/integrations/types';
 import type {
   Habit,
   HabitDayScheduleMode,
@@ -252,6 +253,7 @@ export function HabitFormBody({
   const [daysPerWeek, setDaysPerWeek] = useState(5);
   const [weeklyDays, setWeeklyDays] = useState<number[]>([0, 1, 2, 3, 4, 5, 6]);
   const [reminders, setReminders] = useState<HabitReminder[]>([]);
+  const [healthAutoSource, setHealthAutoSource] = useState<HealthConnectAutoSource>('none');
   const [description, setDescription] = useState('');
   const [listId, setListId] = useState('default');
   const [stepAmount, setStepAmount] = useState(1);
@@ -431,6 +433,9 @@ export function HabitFormBody({
       setQuitMilestones(qMs);
       setWeightGoalEnabled(initWeightGoalEnabled);
       setWeightGoalInput(initWeightGoalInput);
+      const initHealthAutoSource: HealthConnectAutoSource =
+        editingHabit.healthAutoSource ?? 'none';
+      setHealthAutoSource(initHealthAutoSource);
 
       baselineSnapshotRef.current = JSON.stringify({
         name: editingHabit.name,
@@ -459,6 +464,7 @@ export function HabitFormBody({
         quitMilestones: qMs,
         weightGoalEnabled: initWeightGoalEnabled,
         weightGoalInput: initWeightGoalInput,
+        healthAutoSource: initHealthAutoSource,
       });
     } else if (initialValues) {
       const initDays = initialValues.weeklyDays?.length
@@ -537,6 +543,9 @@ export function HabitFormBody({
       setQuitMilestones(qMs);
       setWeightGoalEnabled(initWeightGoalEnabled);
       setWeightGoalInput(initWeightGoalInput);
+      const initHealthAutoSource: HealthConnectAutoSource =
+        initialValues.healthAutoSource ?? 'none';
+      setHealthAutoSource(initHealthAutoSource);
 
       baselineSnapshotRef.current = JSON.stringify({
         name: initialValues.name,
@@ -565,6 +574,7 @@ export function HabitFormBody({
         quitMilestones: qMs,
         weightGoalEnabled: initWeightGoalEnabled,
         weightGoalInput: initWeightGoalInput,
+        healthAutoSource: initHealthAutoSource,
       });
     } else {
       const defUnit = lang === 'vi' ? 'lần' : 'times';
@@ -598,6 +608,7 @@ export function HabitFormBody({
       setQuitMilestones(DEFAULT_QUIT_MILESTONE_IDS);
       setWeightGoalEnabled(false);
       setWeightGoalInput('');
+      setHealthAutoSource('none');
 
       baselineSnapshotRef.current = JSON.stringify({
         name: '',
@@ -626,6 +637,7 @@ export function HabitFormBody({
         quitMilestones: DEFAULT_QUIT_MILESTONE_IDS,
         weightGoalEnabled: false,
         weightGoalInput: '',
+        healthAutoSource: 'none',
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -796,6 +808,7 @@ export function HabitFormBody({
         quitMilestones,
         weightGoalEnabled,
         weightGoalInput,
+        healthAutoSource,
       }),
     [
       name,
@@ -824,6 +837,7 @@ export function HabitFormBody({
       quitMilestones,
       weightGoalEnabled,
       weightGoalInput,
+      healthAutoSource,
     ],
   );
 
@@ -1007,6 +1021,12 @@ export function HabitFormBody({
               : null
             : undefined,
         moodFactors: type === 'mood' ? editingHabit?.moodFactors : undefined,
+        healthAutoSource:
+          type === 'count' || type === 'timer'
+            ? healthAutoSource === 'none'
+              ? undefined
+              : healthAutoSource
+            : undefined,
       },
       editingHabit?.id,
     );
@@ -1047,6 +1067,7 @@ export function HabitFormBody({
     quitMilestones,
     weightGoalEnabled,
     parsedWeightGoal,
+    healthAutoSource,
     onClose,
   ]);
 
@@ -1190,6 +1211,48 @@ export function HabitFormBody({
             </SelectItem>
           ))}
           <SelectItem value="__create_list__">{t('createListOption')}</SelectItem>
+        </SelectContent>
+      </Select>
+    </div>
+  );
+
+  const healthAutoOptions: Array<{ value: HealthConnectAutoSource; label: string }> = [
+    { value: 'none', label: t('hcSourceNone') },
+    { value: 'workout_any', label: t('hcSourceWorkoutAny') },
+    { value: 'workout_strength', label: t('hcSourceWorkoutStrength') },
+    { value: 'workout_running', label: t('hcSourceWorkoutRunning') },
+    { value: 'steps', label: t('hcSourceSteps') },
+    { value: 'sleep', label: t('hcSourceSleep') },
+  ];
+
+  const selectedHealthAutoLabel =
+    healthAutoOptions.find((opt) => opt.value === healthAutoSource)?.label ?? t('hcSourceNone');
+
+  const healthAutoRow = (
+    <div className="grid grid-cols-[minmax(0,1fr)_136px] items-center gap-3">
+      <div className="min-w-0 py-1">
+        <HelpLabel label={t('hcHabitAutoTitle')} helpText={t('hcHabitAutoHelp')} />
+      </div>
+
+      <Select
+        value={healthAutoSource}
+        onValueChange={(val) => setHealthAutoSource(val as HealthConnectAutoSource)}
+      >
+        <SelectTrigger
+          aria-label={t('hcHabitAutoTitle')}
+          className={cn(
+            FORM_VALUE_PILL_WIDTH_CLASS,
+            'min-h-[40px] h-10 px-3 bg-[var(--bg-surface-2)]',
+          )}
+        >
+          <SelectValue>{selectedHealthAutoLabel}</SelectValue>
+        </SelectTrigger>
+        <SelectContent align="end">
+          {healthAutoOptions.map((opt) => (
+            <SelectItem key={opt.value} value={opt.value}>
+              {opt.label}
+            </SelectItem>
+          ))}
         </SelectContent>
       </Select>
     </div>
@@ -1954,6 +2017,9 @@ export function HabitFormBody({
 
             {/* Danh sách */}
             {listRow}
+
+            {/* Tự động từ Health Connect (chỉ cho thói quen Số lượng & Hẹn giờ) */}
+            {type === 'count' || type === 'timer' ? healthAutoRow : null}
 
             {/* Bộ hẹn giờ */}
             <div className="grid grid-cols-[minmax(0,1fr)_136px] items-center gap-3">
