@@ -123,7 +123,7 @@ class HealthConnectPlugin : Plugin() {
     }
 
     @PluginMethod
-    fun checkPermissions(call: PluginCall) {
+    override fun checkPermissions(call: PluginCall) {
         val ctx = context ?: run {
             call.reject("Missing Android context")
             return
@@ -146,7 +146,7 @@ class HealthConnectPlugin : Plugin() {
     }
 
     @PluginMethod
-    fun requestPermissions(call: PluginCall) {
+    override fun requestPermissions(call: PluginCall) {
         val ctx = context ?: run {
             call.reject("Missing Android context")
             return
