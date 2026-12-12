@@ -278,6 +278,36 @@ class HealthConnectPlugin : Plugin() {
                         ExerciseSessionRecord::class,
                         TimeRangeFilter.between(startInstant, endInstant),
                     )
+                    // Bulk-read distance & active calories once for the whole range instead of calling
+                    // client.aggregate() per workout session, which trips Health Connect rate-limit quotas.
+                    val distanceRecords = if (sessions.isNotEmpty() && granted.contains(distancePermission)) {
+                        try {
+                            readAllRecords(
+                                client,
+                                DistanceRecord::class,
+                                TimeRangeFilter.between(startInstant, endInstant),
+                            )
+                        } catch (_: Exception) {
+                            emptyList()
+                        }
+                    } else {
+                        emptyList()
+                    }
+                    val activeCaloriesRecords =
+                        if (sessions.isNotEmpty() && granted.contains(activeCaloriesPermission)) {
+                            try {
+                                readAllRecords(
+                                    client,
+                                    ActiveCaloriesBurnedRecord::class,
+                                    TimeRangeFilter.between(startInstant, endInstant),
+                                )
+                            } catch (_: Exception) {
+                                emptyList()
+                            }
+                        } else {
+                            emptyList()
+                        }
+
                     for (session in sessions) {
                         val startZone = session.startZoneOffset ?: zoneId.rules.getOffset(session.startTime)
                         val sessionDateKey = session.startTime.atZone(zoneId).toLocalDate()
@@ -286,6 +316,7 @@ class HealthConnectPlugin : Plugin() {
                             .seconds
                             .coerceAtLeast(0L)
 
+                        val sessionOrigin = session.metadata.dataOrigin.packageName
                         val item = JSObject()
                         item.put("id", session.metadata.id)
                         item.put("dateKey", sessionDateKey)
@@ -300,38 +331,39 @@ class HealthConnectPlugin : Plugin() {
                         if (!session.notes.isNullOrBlank()) {
                             item.put("notes", session.notes)
                         }
-                        item.put("sourcePackage", session.metadata.dataOrigin.packageName)
+                        item.put("sourcePackage", sessionOrigin)
                         item.put("sourceProviderId", "healthConnect")
 
-                        val workoutMetrics = mutableSetOf<androidx.health.connect.client.aggregate.AggregateMetric<*>>()
-                        if (granted.contains(distancePermission)) {
-                            workoutMetrics.add(DistanceRecord.DISTANCE_TOTAL)
-                        }
-                        if (granted.contains(activeCaloriesPermission)) {
-                            workoutMetrics.add(ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL)
-                        }
-                        if (workoutMetrics.isNotEmpty() && session.endTime.isAfter(session.startTime)) {
-                            try {
-                                val agg = client.aggregate(
-                                    AggregateRequest(
-                                        metrics = workoutMetrics,
-                                        timeRangeFilter = TimeRangeFilter.between(
-                                            session.startTime,
-                                            session.endTime,
-                                        ),
-                                    ),
+                        if (session.endTime.isAfter(session.startTime)) {
+                            if (distanceRecords.isNotEmpty()) {
+                                val meters = sumOverlappingMetric(
+                                    records = distanceRecords,
+                                    sessionStart = session.startTime,
+                                    sessionEnd = session.endTime,
+                                    preferredOrigin = sessionOrigin,
+                                    getStart = { it.startTime },
+                                    getEnd = { it.endTime },
+                                    getOrigin = { it.metadata.dataOrigin.packageName },
+                                    getValue = { it.distance.inMeters },
                                 )
-                                agg[DistanceRecord.DISTANCE_TOTAL]?.inMeters?.let { meters ->
-                                    if (meters > 0.0) {
-                                        item.put("distanceMeters", meters.roundToLong())
-                                    }
+                                if (meters > 0.0) {
+                                    item.put("distanceMeters", meters.roundToLong())
                                 }
-                                agg[ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL]?.inKilocalories?.let { kcal ->
-                                    if (kcal > 0.0) {
-                                        item.put("caloriesKcal", kcal.roundToInt())
-                                    }
+                            }
+                            if (activeCaloriesRecords.isNotEmpty()) {
+                                val kcal = sumOverlappingMetric(
+                                    records = activeCaloriesRecords,
+                                    sessionStart = session.startTime,
+                                    sessionEnd = session.endTime,
+                                    preferredOrigin = sessionOrigin,
+                                    getStart = { it.startTime },
+                                    getEnd = { it.endTime },
+                                    getOrigin = { it.metadata.dataOrigin.packageName },
+                                    getValue = { it.energy.inKilocalories },
+                                )
+                                if (kcal > 0.0) {
+                                    item.put("caloriesKcal", kcal.roundToInt())
                                 }
-                            } catch (_: Exception) {
                             }
                         }
 
@@ -519,6 +551,42 @@ class HealthConnectPlugin : Plugin() {
                 call.reject("Failed to read Health Connect data: ${ex.message}", ex)
             }
         }
+    }
+
+    private fun <T> sumOverlappingMetric(
+        records: List<T>,
+        sessionStart: Instant,
+        sessionEnd: Instant,
+        preferredOrigin: String,
+        getStart: (T) -> Instant,
+        getEnd: (T) -> Instant,
+        getOrigin: (T) -> String,
+        getValue: (T) -> Double,
+    ): Double {
+        val byOrigin = HashMap<String, Double>()
+        for (record in records) {
+            val recStart = getStart(record)
+            val recEnd = getEnd(record)
+            if (!recEnd.isAfter(sessionStart) || !recStart.isBefore(sessionEnd)) {
+                continue
+            }
+            val recMs = Duration.between(recStart, recEnd).toMillis()
+            val ratio = if (recMs <= 0L) {
+                if (!recStart.isBefore(sessionStart) && !recStart.isAfter(sessionEnd)) 1.0 else 0.0
+            } else {
+                val overlapStart = if (recStart.isAfter(sessionStart)) recStart else sessionStart
+                val overlapEnd = if (recEnd.isBefore(sessionEnd)) recEnd else sessionEnd
+                val overlapMs = Duration.between(overlapStart, overlapEnd).toMillis().coerceAtLeast(0L)
+                (overlapMs.toDouble() / recMs.toDouble()).coerceIn(0.0, 1.0)
+            }
+            if (ratio <= 0.0) continue
+            val value = getValue(record)
+            if (value <= 0.0) continue
+            val origin = getOrigin(record)
+            byOrigin[origin] = (byOrigin[origin] ?: 0.0) + value * ratio
+        }
+        if (byOrigin.isEmpty()) return 0.0
+        return byOrigin[preferredOrigin] ?: byOrigin.values.maxOrNull() ?: 0.0
     }
 
     private suspend fun <T : androidx.health.connect.client.records.Record> readAllRecords(
