@@ -43,6 +43,17 @@ class HealthConnectPlugin : Plugin() {
         private const val PROVIDER_PACKAGE_NAME = "com.google.android.apps.healthdata"
     }
 
+    private data class SleepAcc(
+        var bedtime: Instant,
+        var wake: Instant,
+        var durationMin: Int,
+        var deepMin: Int,
+        var lightMin: Int,
+        var remMin: Int,
+        var awakeMin: Int,
+        var hasStages: Boolean,
+    )
+
     private val pluginScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var permissionLauncher: ActivityResultLauncher<Set<String>>? = null
     private var pendingPermissionCall: PluginCall? = null
@@ -399,17 +410,6 @@ class HealthConnectPlugin : Plugin() {
                         SleepSessionRecord::class,
                         TimeRangeFilter.between(sleepStartInstant, endInstant),
                     )
-                    data class SleepAcc(
-                        var bedtime: Instant,
-                        var wake: Instant,
-                        var durationMin: Int,
-                        var deepMin: Int,
-                        var lightMin: Int,
-                        var remMin: Int,
-                        var awakeMin: Int,
-                        var hasStages: Boolean,
-                    )
-
                     val sleepByDate = linkedMapOf<String, SleepAcc>()
                     for (session in sleepSessions) {
                         val wakeLocalDate = session.endTime.atZone(zoneId).toLocalDate()
