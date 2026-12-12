@@ -5,6 +5,7 @@ import {
   collectUpgradedMeasureEntriesV1ToV2,
   collectUpgradedMeasureEntriesV2ToV3,
 } from '@/lib/measureRecords';
+import { normalizeThemeMode, saveCachedThemeMode } from '@/lib/theme';
 import type { ActiveTimerState, AppSettings, Habit, HabitEntry } from '@/types/habit';
 
 export interface MetaRecord {
@@ -88,6 +89,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   serverUrl: '',
   syncPin: '',
   autoSync: true,
+  notificationsEnabled: true,
   customLists: [],
   preferredMetricSources: {
     sleep: null,
@@ -96,7 +98,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
     stress: null,
   },
   integrationStates: {
-    coros: { status: 'comingSoon', lastSyncedAt: null },
     healthConnect: { status: 'comingSoon', lastSyncedAt: null },
   },
 };
@@ -116,7 +117,7 @@ export async function loadSettings(): Promise<AppSettings> {
     return {
       ...DEFAULT_SETTINGS,
       ...parsed,
-      theme: parsed.theme === 'light' ? 'light' : 'dark',
+      theme: normalizeThemeMode(parsed.theme),
       preferredMetricSources: {
         ...DEFAULT_SETTINGS.preferredMetricSources,
         ...(parsed.preferredMetricSources ?? {}),
@@ -132,6 +133,7 @@ export async function loadSettings(): Promise<AppSettings> {
 }
 
 export async function saveSettings(next: AppSettings): Promise<void> {
+  saveCachedThemeMode(normalizeThemeMode(next.theme));
   await db.meta.put({ key: SETTINGS_META_KEY, value: JSON.stringify(next) });
 }
 

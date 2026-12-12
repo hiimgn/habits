@@ -7,7 +7,8 @@ import type { Lang } from '@/lib/i18n';
 export type HabitType = 'count' | 'timer' | 'quit' | 'mood' | 'weight' | 'journal' | 'task';
 export type TaskPriority = 'none' | 'low' | 'medium' | 'high';
 export type HabitSection = 'daily' | 'other';
-export type ThemeMode = 'dark' | 'light';
+export type ResolvedTheme = 'dark' | 'light';
+export type ThemeMode = ResolvedTheme | 'system';
 export type ViewMode = 'compact' | 'weekly' | 'monthly' | 'yearly';
 export type CompletedBehavior = 'keep' | 'bottom' | 'hide';
 export type NavTab = 'habits' | 'journal' | 'calendar';
@@ -172,6 +173,8 @@ export interface AppSettings {
   serverUrl: string;
   syncPin: string;
   autoSync: boolean;
+  /** Master toggle for local habit reminders, quit milestones, and countdown alerts. */
+  notificationsEnabled?: boolean;
   /** User-created custom habit lists for grouping/filtering. */
   customLists?: HabitList[];
   /** Single authoritative provider ID per metric group to avoid double counting. */

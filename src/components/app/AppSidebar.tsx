@@ -1,9 +1,6 @@
-import { useEffect, useState } from 'react';
-import { Archive, BarChart3, Plug, RefreshCw, Settings2 } from 'lucide-react';
+import { useEffect } from 'react';
+import { Archive, BarChart3, RefreshCw, Settings2 } from 'lucide-react';
 import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
   SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
@@ -11,9 +8,6 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarMenuSub,
-  SidebarMenuSubButton,
-  SidebarMenuSubItem,
 } from '@/components/ui';
 import {
   computeLatestSyncedAt,
@@ -23,7 +17,6 @@ import {
 import type { IntegrationStatus, ProviderSyncState } from '@/integrations/types';
 import { useBackStack } from '@/lib/backStack';
 import { formatTimeHHmm } from '@/lib/date';
-import { loadSidebarCollapsibleState, saveSidebarCollapsibleState } from '@/lib/db';
 import { useI18n, type TKey } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import type { SyncStatusInfo } from '@/types/habit';
@@ -71,9 +64,6 @@ export function AppSidebar({
   onManualSync,
 }: AppSidebarProps) {
   const { t } = useI18n();
-  const [collapsibleState, setCollapsibleState] = useState<Record<string, boolean>>(() =>
-    loadSidebarCollapsibleState(),
-  );
 
   useBackStack({
     enabled: open && !isDesktop,
@@ -89,16 +79,6 @@ export function AppSidebar({
       document.body.style.overflow = prevOverflow;
     };
   }, [open, isDesktop]);
-
-  const connectionsOpen = collapsibleState.connections ?? true;
-
-  const handleToggleCollapsible = (key: string, nextOpen: boolean) => {
-    setCollapsibleState((prev) => {
-      const updated = { ...prev, [key]: nextOpen };
-      saveSidebarCollapsibleState(updated);
-      return updated;
-    });
-  };
 
   const providers = getIntegrationProviders();
   const latestSyncedAt = computeLatestSyncedAt(syncStatus.lastSyncedAt, integrationStates);
@@ -140,47 +120,31 @@ export function AppSidebar({
           </SidebarGroupContent>
         </SidebarGroup>
 
-        {/* Group 2: Kết nối (collapsible with tighter ~12px indent and muted non-clickable sub-items) */}
+        {/* Group 2: Kết nối */}
         <SidebarGroup>
           <SidebarGroupLabel>{t('sidebarGroupConnections')}</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
-              <SidebarMenuItem>
-                <Collapsible
-                  open={connectionsOpen}
-                  onOpenChange={(next) => handleToggleCollapsible('connections', next)}
-                >
-                  <CollapsibleTrigger asChild>
+              {providers.map((provider) => {
+                const status = getEffectiveProviderStatus(provider, integrationStates);
+                const ProviderIcon = provider.icon;
+                return (
+                  <SidebarMenuItem key={provider.id}>
                     <SidebarMenuButton
                       tabIndex={itemTabIndex}
-                      icon={<Plug className="w-4 h-4" strokeWidth={1.75} />}
-                      showChevron
-                      chevronRotated={connectionsOpen}
-                      aria-expanded={connectionsOpen}
+                      icon={<ProviderIcon className="w-4 h-4" strokeWidth={1.75} />}
+                      trailing={
+                        <span className="text-[11px] text-muted-foreground">
+                          {getProviderShortStatus(status, t)}
+                        </span>
+                      }
+                      onClick={() => handleToolAction(onOpenSettings)}
                     >
-                      {t('sidebarConnectionsItem')}
+                      {provider.name}
                     </SidebarMenuButton>
-                  </CollapsibleTrigger>
-                  <CollapsibleContent>
-                    <SidebarMenuSub>
-                      {providers.map((provider) => {
-                        const status = getEffectiveProviderStatus(provider, integrationStates);
-                        return (
-                          <SidebarMenuSubItem key={provider.id}>
-                            <SidebarMenuSubButton
-                              tabIndex={-1}
-                              disabled
-                              note={getProviderShortStatus(status, t)}
-                            >
-                              {provider.name}
-                            </SidebarMenuSubButton>
-                          </SidebarMenuSubItem>
-                        );
-                      })}
-                    </SidebarMenuSub>
-                  </CollapsibleContent>
-                </Collapsible>
-              </SidebarMenuItem>
+                  </SidebarMenuItem>
+                );
+              })}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>

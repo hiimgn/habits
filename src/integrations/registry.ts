@@ -1,4 +1,4 @@
-import { HeartPulse, Watch } from 'lucide-react';
+import { HeartPulse } from 'lucide-react';
 import type {
   IntegrationMetricGroup,
   IntegrationProvider,
@@ -17,26 +17,11 @@ function createEmptyNormalizedData(): NormalizedData {
   };
 }
 
-export const corosProvider: IntegrationProvider = {
-  id: 'coros',
-  name: 'COROS',
-  icon: Watch,
-  description: 'Đồng bộ giấc ngủ, nhịp tim và buổi chạy bộ từ đồng hồ COROS.',
-  isAvailable: () => false,
-  getStatus: () => 'comingSoon',
-  connect: async () => {
-    throw new Error('COROS integration is coming soon.');
-  },
-  disconnect: async () => {},
-  supportedMetrics: ['sleep', 'daily', 'workouts', 'stress'],
-  sync: async () => createEmptyNormalizedData(),
-};
-
 export const healthConnectProvider: IntegrationProvider = {
   id: 'healthConnect',
   name: 'Health Connect',
   icon: HeartPulse,
-  description: 'Đọc dữ liệu bước chân, giấc ngủ và tập luyện trên Android Health Connect.',
+  description: 'Đọc dữ liệu bước chân, giấc ngủ và tập luyện từ COROS và các ứng dụng qua Android Health Connect.',
   isAvailable: () => false,
   getStatus: () => 'comingSoon',
   connect: async () => {
@@ -48,7 +33,6 @@ export const healthConnectProvider: IntegrationProvider = {
 };
 
 export const INTEGRATION_PROVIDERS: IntegrationProvider[] = [
-  corosProvider,
   healthConnectProvider,
 ];
 

@@ -71,6 +71,10 @@ import {
 } from '@/lib/habitForm';
 import { displayHabitUnit, displayUnit, useI18n, type Lang } from '@/lib/i18n';
 import { formatWeightKgValue, parseWeightInput } from '@/lib/measureRecords';
+import {
+  getNotificationPermissionStatus,
+  requestNotificationPermission,
+} from '@/lib/notifications';
 import { cn, createId, findDuplicateHabit } from '@/lib/utils';
 import type {
   Habit,
@@ -2457,6 +2461,11 @@ export function HabitFormBody({
               },
             ]);
             setAddReminderOpen(false);
+            void getNotificationPermissionStatus().then((perm) => {
+              if (perm === 'prompt') {
+                void requestNotificationPermission();
+              }
+            });
           },
         }}
       >

@@ -4,28 +4,19 @@ import {
   AlertTriangle,
   CheckCircle2,
   ChevronRight,
-  Database,
-  HardDrive,
-  Languages,
-  Palette,
-  Plug,
+  Download,
   RefreshCw,
   RotateCcw,
-  Server,
   Upload,
-  Download,
   Wifi,
 } from 'lucide-react';
 import {
   AppSheet,
-  Section,
-  SegmentedControl,
-  SlidingPillTrack,
+  HelpBubble,
   useAppSheetContainer,
 } from '@/components/app';
 import {
   Button,
-  Card,
   Input,
   Select,
   SelectContent,
@@ -51,6 +42,10 @@ import type {
 import { useBackStack } from '@/lib/backStack';
 import { formatDateKey, formatTimeHHmm } from '@/lib/date';
 import { useI18n, type Lang, type TKey } from '@/lib/i18n';
+import type {
+  AppNotificationPermission,
+  ExactAlarmStatus,
+} from '@/lib/notifications';
 import { useRegisterPageCover } from '@/lib/pageCover';
 import { checkServerConnection } from '@/lib/sync';
 import { cn } from '@/lib/utils';
@@ -63,7 +58,14 @@ interface SettingsViewProps {
   syncStatus: SyncStatusInfo;
   habitCount: number;
   entryCount: number;
+  activeReminderCount: number;
+  notificationPermission: AppNotificationPermission;
+  exactAlarmStatus: ExactAlarmStatus;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
+  onToggleNotifications: (enabled: boolean) => void;
+  onRequestNotificationPermission: () => void;
+  onOpenExactAlarmSettings: () => void;
+  onSendTestNotification: () => void;
   onManualSync: (forceFull?: boolean) => void;
   onExportJson: () => void;
   onImportJsonFile: (file: File) => void;
@@ -71,8 +73,9 @@ interface SettingsViewProps {
   onRestoreDemoData: () => void;
 }
 
+const ROLLOVER_HOURS = [0, 1, 2, 3, 4, 5] as const;
+
 function getProviderDescription(provider: IntegrationProvider, t: (k: TKey) => string): string {
-  if (provider.id === 'coros') return t('integrationCorosDesc');
   if (provider.id === 'healthConnect') return t('integrationHealthConnectDesc');
   return provider.description;
 }
@@ -138,6 +141,107 @@ function StatusBadge({ status }: { status: IntegrationStatus }) {
       ) : null}
       <span>{meta.label}</span>
     </span>
+  );
+}
+
+interface SnugSelectOption {
+  value: string;
+  label: string;
+  disabled?: boolean;
+}
+
+function SettingsHelpLabel({
+  label,
+  helpText,
+  htmlFor,
+  labelClassName,
+}: {
+  label: string;
+  helpText: string;
+  htmlFor?: string;
+  labelClassName?: string;
+}) {
+  const baseTextClass = cn(
+    'text-sm font-medium text-[var(--text-primary)] leading-snug',
+    labelClassName,
+  );
+  return (
+    <div className="flex items-center gap-1.5 min-w-0">
+      {htmlFor ? (
+        <label htmlFor={htmlFor} className={baseTextClass}>
+          {label}
+        </label>
+      ) : (
+        <span className={baseTextClass}>{label}</span>
+      )}
+      <HelpBubble helpText={helpText} ariaLabel={label} />
+    </div>
+  );
+}
+
+/**
+ * Compact right-aligned pill Select whose width hugs the longest option label
+ * in its own list via a zero-height CSS Grid sizer, preventing width jumps when
+ * changing selection across languages.
+ */
+function SettingsSnugSelect({
+  id,
+  ariaLabel,
+  value,
+  onValueChange,
+  options,
+  disabled = false,
+  tabularNums = false,
+  triggerClassName,
+}: {
+  id?: string;
+  ariaLabel: string;
+  value: string;
+  onValueChange: (val: string) => void;
+  options: SnugSelectOption[];
+  disabled?: boolean;
+  tabularNums?: boolean;
+  triggerClassName?: string;
+}) {
+  return (
+    <Select value={value} onValueChange={onValueChange} disabled={disabled}>
+      <SelectTrigger
+        id={id}
+        aria-label={ariaLabel}
+        className={cn(
+          'w-auto shrink-0 gap-2 pl-4 pr-3 [&>span]:flex-none [&>span]:overflow-visible [&>span]:text-clip',
+          tabularNums && 'tabular-nums',
+          triggerClassName,
+        )}
+      >
+        <span className="inline-grid items-center text-left">
+          <span className="col-start-1 row-start-1 whitespace-nowrap">
+            <SelectValue />
+          </span>
+          {options.map((opt) => (
+            <span
+              key={opt.value}
+              aria-hidden="true"
+              className="col-start-1 row-start-1 h-0 overflow-hidden whitespace-nowrap invisible pointer-events-none select-none"
+            >
+              {opt.label}
+            </span>
+          ))}
+        </span>
+      </SelectTrigger>
+      <SelectContent className="min-w-0">
+        {options.map((opt) => (
+          <SelectItem
+            key={opt.value}
+            value={opt.value}
+            disabled={opt.disabled}
+            className={tabularNums ? 'tabular-nums' : undefined}
+          >
+            {opt.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }
 
@@ -236,7 +340,14 @@ export function SettingsView({
   syncStatus,
   habitCount,
   entryCount,
+  activeReminderCount,
+  notificationPermission,
+  exactAlarmStatus,
   onUpdateSettings,
+  onToggleNotifications,
+  onRequestNotificationPermission,
+  onOpenExactAlarmSettings,
+  onSendTestNotification,
   onManualSync,
   onExportJson,
   onImportJsonFile,
@@ -373,12 +484,29 @@ export function SettingsView({
 
   const omvFormattedTime = formatTimeHHmm(syncStatus.lastSyncedAt);
 
+  const themeOptions: SnugSelectOption[] = [
+    { value: 'dark', label: t('themeDark') },
+    { value: 'light', label: t('themeLight') },
+    { value: 'system', label: t('themeSystem') },
+  ];
+
+  const langOptions: SnugSelectOption[] = [
+    { value: 'vi', label: t('langVi') },
+    { value: 'en', label: t('langEn') },
+  ];
+
+  const rolloverOptions: SnugSelectOption[] = ROLLOVER_HOURS.map((h) => ({
+    value: String(h),
+    label: `0${h}:00`,
+  }));
+
   return (
     <AppSheet
       open={open}
       onClose={onClose}
       size="form"
       title={t('settingsTitle')}
+      titleClassName="text-[22px] sm:text-2xl font-bold tracking-[-0.025em]"
       maxWidthClass="max-w-lg"
       step={step}
       onStepChange={(nextStep) => {
@@ -395,224 +523,262 @@ export function SettingsView({
         {
           id: selectedProvider ? `provider-${selectedProvider.id}` : 'provider-detail',
           title: selectedProvider?.name ?? t('connectionsSectionTitle'),
+          subtitle: selectedProvider ? getProviderDescription(selectedProvider, t) : undefined,
         },
       ]}
     >
       {step === 0 ? (
-        <div className="space-y-4">
-          {/* 1. Ngôn ngữ */}
-          <Section
-            title={t('languageCardTitle')}
-            description={t('languageCardDesc')}
-            icon={Languages}
-          >
-            <SegmentedControl<Lang>
-              value={settings.language}
-              onValueChange={(lang) => onUpdateSettings({ language: lang })}
-              options={[
-                { value: 'vi', label: t('langVi') },
-                { value: 'en', label: t('langEn') },
-              ]}
-            />
-          </Section>
-
-          {/* 2. Giao diện & Quy tắc tính ngày */}
-          <Section
-            title={t('appearanceSectionTitle')}
-            icon={Palette}
-            contentClassName="space-y-4"
-          >
-            <SegmentedControl<ThemeMode>
-              value={settings.theme}
-              onValueChange={(theme) => onUpdateSettings({ theme })}
-              options={[
-                { value: 'dark', label: t('themeDark') },
-                { value: 'light', label: t('themeLight') },
-              ]}
-            />
-
-            <div>
-              <div className="mb-1.5">
-                <div className="text-xs font-medium text-[var(--text-primary)]">
-                  {t('rolloverTitle')}
-                </div>
-                <div className="text-xs text-[var(--text-muted)]">{t('rolloverDesc')}</div>
+        <div className="pb-2">
+          <div className="divide-y divide-[var(--border-subtle)]">
+            {/* Nhóm 1: Giao diện, Ngôn ngữ, Giờ sang ngày mới */}
+            <div className="pt-1.5 pb-5 space-y-3.5">
+              {/* Giao diện */}
+              <div className="flex items-center justify-between gap-3 min-h-[44px]">
+                <SettingsHelpLabel
+                  htmlFor="settings-theme-select"
+                  label={t('themeLabel')}
+                  helpText={t('themeDesc')}
+                />
+                <SettingsSnugSelect
+                  id="settings-theme-select"
+                  ariaLabel={t('themeLabel')}
+                  value={settings.theme}
+                  onValueChange={(theme) => onUpdateSettings({ theme: theme as ThemeMode })}
+                  options={themeOptions}
+                />
               </div>
-              <SlidingPillTrack
-                activeKey={settings.dayRolloverHour}
-                className="grid grid-cols-6 gap-1.5 mt-2"
-                pillClassName="rounded-full bg-[var(--pill-bg)] shadow-2xs"
-              >
-                {[0, 1, 2, 3, 4, 5].map((h) => {
-                  const active = settings.dayRolloverHour === h;
+
+              {/* Ngôn ngữ */}
+              <div className="flex items-center justify-between gap-3 min-h-[44px]">
+                <SettingsHelpLabel
+                  htmlFor="settings-lang-select"
+                  label={t('languageCardTitle')}
+                  helpText={t('languageCardDesc')}
+                />
+                <SettingsSnugSelect
+                  id="settings-lang-select"
+                  ariaLabel={t('languageCardTitle')}
+                  value={settings.language}
+                  onValueChange={(lang) => onUpdateSettings({ language: lang as Lang })}
+                  options={langOptions}
+                />
+              </div>
+
+              {/* Giờ sang ngày mới */}
+              <div className="flex items-center justify-between gap-3 min-h-[44px]">
+                <SettingsHelpLabel
+                  htmlFor="settings-rollover-select"
+                  label={t('rolloverTitle')}
+                  helpText={t('rolloverDesc')}
+                />
+                <SettingsSnugSelect
+                  id="settings-rollover-select"
+                  ariaLabel={t('rolloverTitle')}
+                  value={String(settings.dayRolloverHour)}
+                  onValueChange={(val) => onUpdateSettings({ dayRolloverHour: Number(val) })}
+                  options={rolloverOptions}
+                  tabularNums
+                />
+              </div>
+
+              {/* Thông báo */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-3 min-h-[44px]">
+                  <SettingsHelpLabel
+                    label={t('notificationsTitle')}
+                    helpText={t('notificationsDesc')}
+                  />
+                  <Switch
+                    checked={settings.notificationsEnabled !== false}
+                    onCheckedChange={onToggleNotifications}
+                    label={t('notificationsTitle')}
+                  />
+                </div>
+
+                {settings.notificationsEnabled !== false ? (
+                  <div className="space-y-2">
+                    {notificationPermission === 'granted' ? (
+                      <div className="flex items-center justify-between gap-3 min-h-[36px]">
+                        <span className="text-xs text-[var(--text-muted)] tabular-nums">
+                          {activeReminderCount > 0
+                            ? t('notificationsActiveCount', { count: activeReminderCount })
+                            : t('notificationsNoneScheduled')}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={onSendTestNotification}
+                          className="min-h-[36px] h-9 px-3.5 shrink-0 whitespace-nowrap rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-xs font-medium text-[var(--text-primary)] hover:border-[var(--border-strong)] active:bg-foreground/10 transition-colors cursor-pointer"
+                        >
+                          {t('notificationsTestBtn')}
+                        </button>
+                      </div>
+                    ) : notificationPermission === 'prompt' ? (
+                      <div className="flex items-center justify-between gap-3 min-h-[36px]">
+                        <span className="text-xs text-[var(--text-muted)] leading-snug">
+                          {t('notificationsPermPromptHint')}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={onRequestNotificationPermission}
+                          className="min-h-[36px] h-9 px-3.5 shrink-0 whitespace-nowrap rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-xs font-medium text-[var(--text-primary)] hover:border-[var(--border-strong)] active:bg-foreground/10 transition-colors cursor-pointer"
+                        >
+                          {t('notificationsGrantBtn')}
+                        </button>
+                      </div>
+                    ) : notificationPermission === 'denied' ? (
+                      <p className="text-xs text-[var(--text-muted)] leading-snug">
+                        {t('notificationsPermDeniedHint')}
+                      </p>
+                    ) : (
+                      <p className="text-xs text-[var(--text-muted)] leading-snug">
+                        {t('notificationsUnsupportedHint')}
+                      </p>
+                    )}
+
+                    {notificationPermission === 'granted' && exactAlarmStatus === 'denied' ? (
+                      <div className="flex items-center justify-between gap-3 min-h-[36px]">
+                        <span className="text-xs text-[var(--text-muted)] leading-snug">
+                          {t('notificationsExactAlarmHint')}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={onOpenExactAlarmSettings}
+                          className="min-h-[36px] h-9 px-3.5 shrink-0 whitespace-nowrap rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-xs font-medium text-[var(--text-primary)] hover:border-[var(--border-strong)] active:bg-foreground/10 transition-colors cursor-pointer"
+                        >
+                          {t('notificationsExactAlarmBtn')}
+                        </button>
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
+            </div>
+
+            {/* Nhóm 2: Kết nối */}
+            <div className="py-5 space-y-4">
+              <div className="text-[15px] font-semibold tracking-[-0.01em] text-[var(--text-primary)] leading-snug">
+                {t('connectionsSectionTitle')}
+              </div>
+
+              <div className="space-y-2.5">
+                {providers.map((provider) => {
+                  const status = getEffectiveProviderStatus(provider, settings.integrationStates);
                   return (
                     <button
-                      key={h}
+                      key={provider.id}
                       type="button"
-                      data-pill-active={active ? 'true' : undefined}
-                      onClick={() => onUpdateSettings({ dayRolloverHour: h })}
-                      className={cn(
-                        'relative h-10 rounded-full border text-xs font-semibold tabular-nums cursor-pointer transition-colors after:content-[""] after:absolute after:inset-0 after:min-h-[44px]',
-                        active
-                          ? 'bg-transparent text-[var(--pill-fg)] border-transparent'
-                          : 'bg-[var(--bg-surface-2)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)]',
-                      )}
+                      onClick={() => handleOpenProvider(provider.id)}
+                      className="w-full min-h-[48px] flex items-center justify-between gap-3 text-left rounded-xl px-2.5 -mx-2.5 py-2 hover:bg-foreground/5 active:bg-foreground/10 transition-colors cursor-pointer"
                     >
-                      <span className={cn('relative', active && 'z-10')}>0{h}:00</span>
-                    </button>
-                  );
-                })}
-              </SlidingPillTrack>
-            </div>
-          </Section>
-
-          {/* 3. Kết nối */}
-          <Section
-            title={t('connectionsSectionTitle')}
-            icon={Plug}
-            contentClassName="space-y-4"
-          >
-            <div className="divide-y divide-[var(--border-subtle)]">
-              {providers.map((provider, idx) => {
-                const Icon = provider.icon;
-                const status = getEffectiveProviderStatus(provider, settings.integrationStates);
-                return (
-                  <button
-                    key={provider.id}
-                    type="button"
-                    onClick={() => handleOpenProvider(provider.id)}
-                    className={cn(
-                      'w-full min-h-[56px] flex items-center justify-between gap-3 text-left rounded-xl px-2 -mx-2 hover:bg-foreground/5 active:bg-foreground/10 transition-colors cursor-pointer',
-                      idx === 0 ? 'pb-3 pt-0.5' : 'py-3',
-                      idx === providers.length - 1 && 'pb-1',
-                    )}
-                  >
-                    <div className="flex items-center gap-3 min-w-0 flex-1">
-                      <div className="w-9 h-9 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] flex items-center justify-center shrink-0 text-[var(--text-primary)]">
-                        <Icon className="w-4 h-4" strokeWidth={1.75} />
-                      </div>
-                      <div className="min-w-0">
+                      <div className="min-w-0 flex-1">
                         <div className="text-sm font-medium text-[var(--text-primary)] truncate">
                           {provider.name}
                         </div>
-                        <p className="text-xs text-[var(--text-muted)] leading-snug line-clamp-2 mt-0.5">
+                        <p className="text-[13px] text-[var(--text-muted)] leading-snug line-clamp-2 mt-0.5">
                           {getProviderDescription(provider, t)}
                         </p>
                       </div>
-                    </div>
 
-                    <div className="flex items-center gap-2 shrink-0">
-                      <StatusBadge status={status} />
-                      <ChevronRight
-                        className="w-4 h-4 text-[var(--text-muted)] shrink-0"
-                        strokeWidth={1.75}
-                      />
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Nguồn ưu tiên */}
-            <div className="pt-3 border-t border-[var(--border-subtle)] space-y-2.5">
-              <div className="text-xs font-medium text-[var(--text-secondary)]">
-                {t('preferredSourcesTitle')}
-              </div>
-
-              <div className="space-y-2">
-                {METRIC_GROUPS.map((group) => {
-                  const connectedProviders = getConnectedProvidersForMetric(group, settings);
-                  const resolvedId = resolvePreferredMetricSource(group, settings);
-                  const hasSource = connectedProviders.length > 0 && Boolean(resolvedId);
-
-                  return (
-                    <div
-                      key={group}
-                      className="flex items-center justify-between gap-3 min-h-[44px]"
-                    >
-                      <span className="text-[13px] font-medium text-[var(--text-primary)] truncate">
-                        {getMetricLabel(group, t)}
-                      </span>
-
-                      <Select
-                        value={hasSource ? (resolvedId as string) : '__no_source__'}
-                        disabled={!hasSource}
-                        onValueChange={(nextProviderId) => {
-                          if (nextProviderId === '__no_source__') return;
-                          onUpdateSettings({
-                            preferredMetricSources: {
-                              ...(settings.preferredMetricSources ?? {}),
-                              [group]: nextProviderId,
-                            },
-                          });
-                        }}
-                      >
-                        <SelectTrigger
-                          aria-label={getMetricLabel(group, t)}
-                          className="w-[148px] shrink-0 min-h-[40px] h-10 px-3 bg-[var(--bg-surface-2)]"
-                        >
-                          <SelectValue>
-                            {hasSource
-                              ? connectedProviders.find((p) => p.id === resolvedId)?.name ??
-                                t('preferredSourceNoSource')
-                              : t('preferredSourceNoSource')}
-                          </SelectValue>
-                        </SelectTrigger>
-                        <SelectContent align="end">
-                          {hasSource ? (
-                            connectedProviders.map((provider) => (
-                              <SelectItem key={provider.id} value={provider.id}>
-                                {provider.name}
-                              </SelectItem>
-                            ))
-                          ) : (
-                            <SelectItem value="__no_source__" disabled>
-                              {t('preferredSourceNoSource')}
-                            </SelectItem>
-                          )}
-                        </SelectContent>
-                      </Select>
-                    </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <StatusBadge status={status} />
+                        <ChevronRight
+                          className="w-4 h-4 text-[var(--text-muted)] shrink-0"
+                          strokeWidth={1.75}
+                        />
+                      </div>
+                    </button>
                   );
                 })}
               </div>
-            </div>
-          </Section>
 
-          {/* 4. Dữ liệu */}
-          <Section
-            title={t('dataSectionTitle')}
-            icon={Database}
-            variant="plain"
-            contentClassName="space-y-3"
-          >
-            {/* Đồng bộ OMV */}
-            <Card className="p-4 space-y-3.5">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0 flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-secondary)] shrink-0">
-                    <Server className="w-4 h-4" strokeWidth={1.75} />
+              {providers.length > 1 ? (
+                <div className="pt-1 space-y-3">
+                  <div className="text-xs font-medium text-[var(--text-muted)]">
+                    {t('preferredSourcesTitle')}
                   </div>
-                  <div className="min-w-0">
-                    <div className="text-sm font-semibold text-[var(--text-primary)] leading-snug">
-                      {t('omvSyncCardTitle')}
-                    </div>
-                    <div className="text-xs text-[var(--text-muted)] tabular-nums mt-0.5">
-                      {omvFormattedTime
-                        ? t('omvLastSyncedLabel', { time: omvFormattedTime })
-                        : t('omvLastSyncedNever')}
-                    </div>
+
+                  <div className="space-y-3">
+                    {METRIC_GROUPS.map((group) => {
+                      const connectedProviders = getConnectedProvidersForMetric(group, settings);
+                      const resolvedId = resolvePreferredMetricSource(group, settings);
+                      const hasSource = connectedProviders.length > 0 && Boolean(resolvedId);
+                      const sourceOptions: SnugSelectOption[] = hasSource
+                        ? connectedProviders.map((provider) => ({
+                            value: provider.id,
+                            label: provider.name,
+                          }))
+                        : [
+                            {
+                              value: '__no_source__',
+                              label: t('preferredSourceNoSource'),
+                              disabled: true,
+                            },
+                          ];
+
+                      return (
+                        <div
+                          key={group}
+                          className="flex items-center justify-between gap-3 min-h-[44px]"
+                        >
+                          <span className="text-sm font-medium text-[var(--text-primary)] truncate">
+                            {getMetricLabel(group, t)}
+                          </span>
+
+                          <SettingsSnugSelect
+                            ariaLabel={getMetricLabel(group, t)}
+                            value={hasSource ? (resolvedId as string) : '__no_source__'}
+                            disabled={!hasSource}
+                            onValueChange={(nextProviderId) => {
+                              if (nextProviderId === '__no_source__') return;
+                              onUpdateSettings({
+                                preferredMetricSources: {
+                                  ...(settings.preferredMetricSources ?? {}),
+                                  [group]: nextProviderId,
+                                },
+                              });
+                            }}
+                            options={sourceOptions}
+                            triggerClassName="min-h-[40px] h-10 pl-3.5 pr-2.5 text-[13px]"
+                          />
+                        </div>
+                      );
+                    })}
                   </div>
+                </div>
+              ) : null}
+            </div>
+
+            {/* Nhóm 3: Đồng bộ */}
+            <div className="py-5 space-y-3.5">
+              <div className="flex items-center justify-between gap-3">
+                <SettingsHelpLabel
+                  label={t('omvSyncCardTitle')}
+                  helpText={t('syncSectionDesc')}
+                  labelClassName="text-[15px] font-semibold tracking-[-0.01em]"
+                />
+                <div className="text-xs text-[var(--text-muted)] tabular-nums shrink-0">
+                  {omvFormattedTime
+                    ? t('omvLastSyncedLabel', { time: omvFormattedTime })
+                    : t('omvLastSyncedNever')}
                 </div>
               </div>
 
-              <p className="text-xs text-[var(--text-muted)] leading-relaxed">
-                {t('syncSectionDesc')}
-              </p>
+              {/* Tự động đồng bộ */}
+              <div className="flex items-center justify-between gap-3 min-h-[44px]">
+                <SettingsHelpLabel
+                  label={t('autoSyncTitle')}
+                  helpText={t('autoSyncDesc')}
+                />
+                <Switch
+                  checked={settings.autoSync}
+                  onCheckedChange={(v) => onUpdateSettings({ autoSync: v })}
+                  label={t('autoSyncTitle')}
+                />
+              </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
-                  <label className="text-xs font-medium text-[var(--text-secondary)] block mb-1">
+                  <label className="text-xs font-medium text-[var(--text-secondary)] block mb-1.5">
                     {t('syncServerUrlLabel')}
                   </label>
                   <Input
@@ -622,7 +788,7 @@ export function SettingsView({
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-medium text-[var(--text-secondary)] block mb-1">
+                  <label className="text-xs font-medium text-[var(--text-secondary)] block mb-1.5">
                     {t('syncPinLabel')}
                   </label>
                   <Input
@@ -634,21 +800,7 @@ export function SettingsView({
                 </div>
               </div>
 
-              <div className="flex items-center justify-between py-1 gap-3">
-                <div className="min-w-0">
-                  <div className="text-xs font-medium text-[var(--text-primary)]">
-                    {t('autoSyncTitle')}
-                  </div>
-                  <div className="text-xs text-[var(--text-muted)]">{t('autoSyncDesc')}</div>
-                </div>
-                <Switch
-                  checked={settings.autoSync}
-                  onCheckedChange={(v) => onUpdateSettings({ autoSync: v })}
-                  label={t('autoSyncTitle')}
-                />
-              </div>
-
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-2 pt-0.5">
                 <Button variant="secondary" onClick={handleTestPing} disabled={pinging}>
                   <Wifi className="w-4 h-4" strokeWidth={1.75} />
                   {t('testConnBtn')}
@@ -679,23 +831,15 @@ export function SettingsView({
                   <span>{pingResult || syncStatus.message}</span>
                 </div>
               ) : null}
-            </Card>
+            </div>
 
-            {/* Sao lưu JSON & Khôi phục dữ liệu mẫu */}
-            <Card className="p-4 space-y-3">
-              <div className="flex items-start gap-2.5">
-                <div className="w-8 h-8 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-secondary)] shrink-0">
-                  <HardDrive className="w-4 h-4" strokeWidth={1.75} />
-                </div>
-                <div className="min-w-0">
-                  <div className="text-sm font-semibold text-[var(--text-primary)] leading-snug">
-                    {t('usbSectionTitle')}
-                  </div>
-                  <p className="text-xs text-[var(--text-muted)] leading-snug mt-0.5">
-                    {t('usbSectionDesc')}
-                  </p>
-                </div>
-              </div>
+            {/* Nhóm 4: Nhập, xuất & sao lưu (gồm cả Xóa toàn bộ dữ liệu) */}
+            <div className="py-5 space-y-4">
+              <SettingsHelpLabel
+                label={t('usbSectionTitle')}
+                helpText={t('usbSectionDesc')}
+                labelClassName="text-[15px] font-semibold tracking-[-0.01em]"
+              />
 
               <div className="flex flex-wrap gap-2">
                 <Button variant="secondary" onClick={onExportJson}>
@@ -722,43 +866,36 @@ export function SettingsView({
                   }}
                 />
               </div>
-            </Card>
 
-            {/* Khối Danger Zone: Xóa toàn bộ dữ liệu (chỉ icon cảnh báo dùng destructive) */}
-            <button
-              type="button"
-              onClick={() => setConfirmClearOpen(true)}
-              className="w-full min-h-[56px] rounded-2xl border border-[var(--border-subtle)] bg-[var(--card)] hover:bg-[var(--bg-surface-2)] p-4 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
-            >
-              <div className="flex items-center gap-3 min-w-0 flex-1">
-                <AlertTriangle
-                  className="w-5 h-5 text-[var(--destructive)] shrink-0"
-                  strokeWidth={1.75}
-                />
-                <div className="min-w-0">
-                  <div className="text-sm font-semibold text-[var(--text-primary)] leading-snug">
-                    {t('dangerZoneTitle')}
-                  </div>
-                  <p className="text-xs text-[var(--text-muted)] leading-snug mt-0.5">
-                    {t('dangerZoneDesc')}
-                  </p>
+              <div className="pt-1 flex items-center justify-between gap-3 min-h-[44px]">
+                <div className="flex items-center gap-2 min-w-0">
+                  <AlertTriangle
+                    className="w-4 h-4 text-[var(--destructive)] shrink-0"
+                    strokeWidth={1.75}
+                  />
+                  <SettingsHelpLabel
+                    label={t('dangerZoneTitle')}
+                    helpText={t('dangerZoneDesc')}
+                  />
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setConfirmClearOpen(true)}
+                  className="min-h-[40px] h-10 px-4 shrink-0 whitespace-nowrap rounded-full border border-[var(--destructive)]/40 bg-[var(--destructive)]/10 text-[13px] font-medium text-[var(--destructive)] hover:bg-[var(--destructive)]/18 active:bg-[var(--destructive)]/22 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+                >
+                  {t('dangerZoneConfirmBtn')}
+                </button>
               </div>
-              <ChevronRight
-                className="w-4 h-4 text-[var(--text-muted)] shrink-0"
-                strokeWidth={1.75}
-              />
-            </button>
-          </Section>
+            </div>
+          </div>
 
           {/* Dòng trạng thái offline cuối sheet */}
-          <p className="text-xs text-[var(--text-muted)] text-center pt-1 pb-2 tabular-nums">
+          <p className="text-xs text-[var(--text-muted)] text-center pt-2 pb-1 tabular-nums">
             {t('settingsOfflineStats', { habits: habitCount, entries: entryCount })}
           </p>
         </div>
       ) : selectedProvider ? (
         (() => {
-          const Icon = selectedProvider.icon;
           const status = getEffectiveProviderStatus(selectedProvider, settings.integrationStates);
           const providerState = settings.integrationStates?.[selectedProvider.id];
           const lastSyncClock = formatTimeHHmm(providerState?.lastSyncedAt ?? null);
@@ -766,72 +903,54 @@ export function SettingsView({
           const isConnected = status === 'connected';
 
           return (
-            <div className="space-y-4">
-              <Card className="p-4 space-y-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-10 h-10 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] flex items-center justify-center shrink-0 text-[var(--text-primary)]">
-                      <Icon className="w-5 h-5" strokeWidth={1.75} />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-[15px] font-semibold text-[var(--text-primary)]">
-                        {selectedProvider.name}
-                      </div>
-                      <p className="text-xs text-[var(--text-muted)] leading-snug mt-0.5">
-                        {getProviderDescription(selectedProvider, t)}
-                      </p>
-                    </div>
-                  </div>
+            <div className="space-y-6 pt-2">
+              <div className="space-y-4 text-sm">
+                <div className="flex items-center justify-between gap-3 min-h-[36px]">
+                  <span className="text-sm font-medium text-[var(--text-secondary)]">
+                    {t('providerStatusLabel')}
+                  </span>
+                  <StatusBadge status={status} />
                 </div>
 
-                <div className="divide-y divide-[var(--border-subtle)] text-sm">
-                  <div className="py-2.5 flex items-center justify-between gap-3">
-                    <span className="text-xs font-medium text-[var(--text-secondary)]">
-                      {t('providerStatusLabel')}
-                    </span>
-                    <StatusBadge status={status} />
-                  </div>
-
-                  <div className="py-2.5 flex items-center justify-between gap-3">
-                    <span className="text-xs font-medium text-[var(--text-secondary)]">
-                      {t('providerLastSyncedLabel')}
-                    </span>
-                    <span className="text-xs font-medium text-[var(--text-primary)] tabular-nums">
-                      {lastSyncClock ?? t('providerNotSynced')}
-                    </span>
-                  </div>
-
-                  <div className="pt-2.5 space-y-2">
-                    <div className="text-xs font-medium text-[var(--text-secondary)]">
-                      {t('providerSupportedMetricsLabel')}
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {selectedProvider.supportedMetrics.map((metric) => (
-                        <span
-                          key={metric}
-                          className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)]"
-                        >
-                          {getMetricLabel(metric, t)}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
+                <div className="flex items-center justify-between gap-3 min-h-[36px]">
+                  <span className="text-sm font-medium text-[var(--text-secondary)]">
+                    {t('providerLastSyncedLabel')}
+                  </span>
+                  <span className="text-sm font-medium text-[var(--text-primary)] tabular-nums">
+                    {lastSyncClock ?? t('providerNotSynced')}
+                  </span>
                 </div>
 
-                {isComingSoon ? (
-                  <p className="text-xs text-[var(--text-muted)] leading-relaxed">
-                    {t('providerComingSoonHint')}
-                  </p>
-                ) : null}
+                <div className="space-y-2.5 pt-1">
+                  <div className="text-sm font-medium text-[var(--text-secondary)]">
+                    {t('providerSupportedMetricsLabel')}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {selectedProvider.supportedMetrics.map((metric) => (
+                      <span
+                        key={metric}
+                        className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-3 py-1 text-xs font-medium text-[var(--text-secondary)]"
+                      >
+                        {getMetricLabel(metric, t)}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              </div>
 
-                {providerMsg ? (
-                  <p className="text-xs text-[var(--destructive)] leading-relaxed">
-                    {providerMsg}
-                  </p>
-                ) : null}
-              </Card>
+              {isComingSoon ? (
+                <p className="text-[13px] text-[var(--text-muted)] leading-relaxed">
+                  {t('providerComingSoonHint')}
+                </p>
+              ) : null}
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {providerMsg ? (
+                <p className="text-[13px] text-[var(--destructive)] leading-relaxed">
+                  {providerMsg}
+                </p>
+              ) : null}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
                 <Button
                   variant={isConnected ? 'outline' : 'primary'}
                   size="lg"

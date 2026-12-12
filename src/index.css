@@ -489,6 +489,37 @@ input[type="number"] {
   pointer-events: none;
 }
 
+@keyframes select-content-open {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes select-content-close {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
+.select-content-animated[data-state="open"] {
+  animation: select-content-open 150ms var(--anim-menu-ease-open) forwards;
+}
+
+.select-content-animated[data-state="closed"] {
+  animation: select-content-close 110ms var(--anim-menu-ease-close) forwards;
+  pointer-events: none;
+}
+
 .menu-popover-animated[data-state="open"] .menu-stagger-item {
   animation: menu-item-enter var(--anim-menu-open-duration) var(--anim-menu-ease-open) both;
 }
@@ -568,9 +599,14 @@ input[type="number"] {
     animation: menu-reduced-fade-in var(--anim-reduced-fade-duration) ease-out forwards;
   }
 
-  .menu-popover-animated[data-state="closed"] {
+  .menu-popover-animated[data-state="closed"],
+  .select-content-animated[data-state="closed"] {
     animation: menu-reduced-fade-out var(--anim-reduced-fade-duration) ease-in forwards;
     pointer-events: none;
+  }
+
+  .select-content-animated[data-state="open"] {
+    animation: menu-reduced-fade-in var(--anim-reduced-fade-duration) ease-out forwards;
   }
 
   .menu-popover-animated[data-state="open"] .menu-stagger-item,

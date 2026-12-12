@@ -77,6 +77,18 @@ import { I18nContext, displayUnit, translate, type TKey } from '@/lib/i18n';
 import { JOURNAL_FREE_NOTE_HABIT_ID, buildHabitTotalsByDateForHabit, createFreeNote, softDeleteFreeNote, updateFreeNote } from '@/lib/journalNotes';
 import { initLayoutDebugMonitor, recordLayoutRender } from '@/lib/layoutDebug';
 import { SORT_DELAY_MS, prefersReducedMotion } from '@/lib/motionTiming';
+import {
+  getExactAlarmStatus,
+  getNotificationPermissionStatus,
+  openExactAlarmSettings,
+  registerNotificationListeners,
+  requestNotificationPermission,
+  sendTestNotification,
+  syncNotifications,
+  type AppNotificationPermission,
+  type ExactAlarmStatus,
+} from '@/lib/notifications';
+import { countActiveNotificationRules } from '@/lib/notificationsPlan';
 import { PageCoverProvider, useIsOverlayCovered, useIsPageCovered } from '@/lib/pageCover';
 import {
   useDelayedCompletionMap,
@@ -110,6 +122,13 @@ import {
   normalizeTasksWithEntries,
   type TaskCalendarMode,
 } from '@/lib/tasks';
+import {
+  applyThemeToEnvironment,
+  getBrowserSystemPrefersDark,
+  loadCachedThemeMode,
+  resolveTheme,
+  subscribeSystemTheme,
+} from '@/lib/theme';
 import { useIsDesktop } from '@/lib/useIsDesktop';
 import { cn, createId, findDuplicateHabit, getActiveHabits } from '@/lib/utils';
 import type {
@@ -128,7 +147,13 @@ export function App() {
   recordLayoutRender('App');
   const [ready, setReady] = useState(false);
   const [activeTab, setActiveTab] = useState<NavTab>('habits');
-  const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
+  const [settings, setSettings] = useState<AppSettings>(() => ({
+    ...DEFAULT_SETTINGS,
+    theme: loadCachedThemeMode(DEFAULT_SETTINGS.theme),
+  }));
+  const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(() =>
+    getBrowserSystemPrefersDark(),
+  );
   const [habits, setHabits] = useState<Habit[]>([]);
   const [entries, setEntries] = useState<HabitEntry[]>([]);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -302,18 +327,19 @@ export function App() {
     return () => setRootBackHandler(null);
   }, [activeTab, showToast, t]);
 
-  // Apply theme attribute + Tailwind dark class cleanly for Dark / Light modes.
+  // Track OS dark/light preference live (Web matchMedia + Capacitor Android uiMode).
   useEffect(() => {
-    document.documentElement.setAttribute('data-theme', settings.theme);
-    document.documentElement.classList.toggle('dark', settings.theme === 'dark');
-    const metaTheme = document.querySelector('meta[name="theme-color"]');
-    if (metaTheme) {
-      const bgToken = getComputedStyle(document.documentElement).getPropertyValue('--bg-app').trim();
-      if (bgToken) {
-        metaTheme.setAttribute('content', bgToken);
-      }
-    }
-  }, [settings.theme]);
+    return subscribeSystemTheme((prefersDark) => {
+      setSystemPrefersDark(prefersDark);
+    });
+  }, []);
+
+  const resolvedTheme = resolveTheme(settings.theme, systemPrefersDark);
+
+  // Apply resolved theme to document, theme-color meta tag, and Android status/navigation bars.
+  useEffect(() => {
+    applyThemeToEnvironment(resolvedTheme, settings.theme);
+  }, [resolvedTheme, settings.theme]);
 
   // Initial seed + load
   useEffect(() => {
@@ -571,12 +597,138 @@ export function App() {
     })();
   }, [ready, habits, nowMs, reloadFromDb]);
 
+  const [notificationPermission, setNotificationPermission] =
+    useState<AppNotificationPermission>('prompt');
+  const [exactAlarmStatus, setExactAlarmStatus] =
+    useState<ExactAlarmStatus>('not_applicable');
+
+  const refreshNotificationPermission = useCallback(async () => {
+    const [perm, exact] = await Promise.all([
+      getNotificationPermissionStatus(),
+      getExactAlarmStatus(),
+    ]);
+    setNotificationPermission(perm);
+    setExactAlarmStatus(exact);
+    return perm;
+  }, []);
+
+  useEffect(() => {
+    void refreshNotificationPermission();
+    const handleVis = () => {
+      if (document.visibilityState === 'visible') {
+        void refreshNotificationPermission();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVis);
+    return () => document.removeEventListener('visibilitychange', handleVis);
+  }, [refreshNotificationPermission]);
+
+  useEffect(() => {
+    if (settingsOpen) {
+      void refreshNotificationPermission();
+    }
+  }, [settingsOpen, refreshNotificationPermission]);
+
+  const activeReminderCount = useMemo(
+    () => countActiveNotificationRules(habits),
+    [habits],
+  );
+
+  // Keep real OS/browser notifications synced with habit reminders, quit milestones, and running countdowns.
+  useEffect(() => {
+    if (!ready) return;
+    void syncNotifications({
+      habits,
+      activeTimer,
+      notificationsEnabled: settings.notificationsEnabled !== false,
+      lang: settings.language,
+    }).then((res) => {
+      setNotificationPermission(res.permission);
+    });
+  }, [
+    ready,
+    habits,
+    activeTimer?.habitId,
+    activeTimer?.mode,
+    activeTimer?.startedAtMs,
+    activeTimer?.targetSeconds,
+    activeTimer?.accumulatedSeconds,
+    settings.notificationsEnabled,
+    settings.language,
+    notificationPermission,
+  ]);
+
+  // Handle tapping a notification (open that habit) and foreground receipt (show subtle toast).
+  const habitsRef = useRef<Habit[]>(habits);
+  habitsRef.current = habits;
+  useEffect(() => {
+    return registerNotificationListeners({
+      onTapHabit: ({ habitId }) => {
+        if (!habitId) return;
+        const target = habitsRef.current.find((h) => h.id === habitId && !h.deletedAt);
+        if (!target) return;
+        setActiveTab('habits');
+        setDetailHabitId(target.id);
+      },
+      onForegroundReceive: ({ title, body }) => {
+        showToast(body ? `${title} · ${body}` : title);
+      },
+    });
+  }, [showToast]);
+
   const handleUpdateSettings = async (patch: Partial<AppSettings>) => {
     const next = { ...settings, ...patch };
     setSettings(next);
     await saveSettings(next);
     if (patch.dayRolloverHour !== undefined) {
       setSelectedDateKey(getEffectiveDateKey(new Date(), next.dayRolloverHour));
+    }
+  };
+
+  const handleToggleNotifications = async (enabled: boolean) => {
+    let nextPerm = notificationPermission;
+    if (enabled && nextPerm === 'prompt') {
+      nextPerm = await requestNotificationPermission();
+      setNotificationPermission(nextPerm);
+    }
+    await handleUpdateSettings({ notificationsEnabled: enabled });
+    if (enabled && nextPerm === 'denied') {
+      showToast(t('toastNotificationPermissionDenied'));
+    }
+  };
+
+  const handleRequestNotificationPermission = async () => {
+    const perm = await requestNotificationPermission();
+    setNotificationPermission(perm);
+    const exact = await getExactAlarmStatus();
+    setExactAlarmStatus(exact);
+    if (perm === 'granted') {
+      await syncNotifications(
+        {
+          habits,
+          activeTimer,
+          notificationsEnabled: settings.notificationsEnabled !== false,
+          lang: settings.language,
+        },
+        { force: true },
+      );
+    } else if (perm === 'denied') {
+      showToast(t('toastNotificationPermissionDenied'));
+    }
+  };
+
+  const handleOpenExactAlarmSettings = async () => {
+    const status = await openExactAlarmSettings();
+    setExactAlarmStatus(status);
+  };
+
+  const handleSendTestNotification = async () => {
+    const res = await sendTestNotification(settings.language);
+    setNotificationPermission(res.permission);
+    if (res.ok) {
+      showToast(t('toastNotificationTestSent'));
+    } else {
+      showToast(t('toastNotificationPermissionDenied'));
     }
   };
 
@@ -786,6 +938,14 @@ export function App() {
       showToast(t('toastAdded', { name: values.name }));
     }
     await reloadFromDb();
+    const hasEnabledReminder = Boolean(values.reminders?.some((r) => r.enabled));
+    if (
+      hasEnabledReminder &&
+      settings.notificationsEnabled !== false &&
+      notificationPermission === 'prompt'
+    ) {
+      void requestNotificationPermission().then((perm) => setNotificationPermission(perm));
+    }
     return true;
   };
 
@@ -2065,7 +2225,14 @@ export function App() {
             syncStatus={syncStatus}
             habitCount={habits.filter((h) => !h.deletedAt).length}
             entryCount={entries.filter((e) => !e.deletedAt).length}
+            activeReminderCount={activeReminderCount}
+            notificationPermission={notificationPermission}
+            exactAlarmStatus={exactAlarmStatus}
             onUpdateSettings={handleUpdateSettings}
+            onToggleNotifications={handleToggleNotifications}
+            onRequestNotificationPermission={handleRequestNotificationPermission}
+            onOpenExactAlarmSettings={handleOpenExactAlarmSettings}
+            onSendTestNotification={handleSendTestNotification}
             onManualSync={handleManualSync}
             onExportJson={handleExportJson}
             onImportJsonFile={handleImportJsonFile}

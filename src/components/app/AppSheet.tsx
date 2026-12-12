@@ -65,6 +65,7 @@ export interface AppSheetProps {
   hideHandle?: boolean;
   zIndexClass?: string;
   contentClassName?: string;
+  titleClassName?: string;
 }
 
 interface AppSheetContextValue {
@@ -117,6 +118,7 @@ export function AppSheet({
   hideHandle = false,
   zIndexClass,
   contentClassName,
+  titleClassName,
 }: AppSheetProps) {
   const { t } = useI18n();
   const parentDepth = useContext(AppSheetDepthContext);
@@ -298,7 +300,9 @@ export function AppSheet({
                     <DrawerHeader className="relative shrink-0 pt-3.5 sm:pt-4 pb-1.5">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0 flex-1 text-left">
-                          <DrawerTitle className="truncate">{effectiveTitle}</DrawerTitle>
+                          <DrawerTitle className={cn('truncate', titleClassName)}>
+                            {effectiveTitle}
+                          </DrawerTitle>
                           {typeof effectiveSubtitle === 'string' && effectiveSubtitle ? (
                             <DrawerDescription className="truncate mt-0.5">
                               {effectiveSubtitle}

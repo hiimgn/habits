@@ -11,6 +11,12 @@ const config: CapacitorConfig = {
   android: {
     allowMixedContent: true,
   },
+  plugins: {
+    LocalNotifications: {
+      smallIcon: 'ic_stat_habits',
+      iconColor: '#0A0A0A',
+    },
+  },
 };
 
 export default config;

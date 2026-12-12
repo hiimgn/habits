@@ -17,6 +17,21 @@
       href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
+    <script>
+      (function () {
+        try {
+          var mode = localStorage.getItem('habits_theme_mode_v1') || 'dark';
+          var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          var resolved = mode === 'light' ? 'light' : mode === 'system' ? (prefersDark ? 'dark' : 'light') : 'dark';
+          var root = document.documentElement;
+          root.setAttribute('data-theme', resolved);
+          root.classList.toggle('dark', resolved === 'dark');
+          root.style.colorScheme = resolved;
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', resolved === 'light' ? '#ffffff' : '#0a0a0a');
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body class="antialiased selection:bg-[var(--pill-bg)] selection:text-[var(--pill-fg)]">
     <div id="root"></div>
