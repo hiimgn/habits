@@ -27,7 +27,6 @@ import { Button } from '@/components/ui';
 import {
   checkHealthConnectPermissions,
   createEmptyHealthConnectCache,
-  deduplicateWorkouts,
   getHealthConnectAvailability,
   mergeHealthConnectCache,
   openHealthConnectSettings,
@@ -917,11 +916,11 @@ export function App() {
         await saveSettings(nextSettings);
         lastHealthAutoSyncMsRef.current = Date.now();
 
-        const dedupedWorkouts = deduplicateWorkouts(data.workouts ?? []);
+        const dedupedCount = reconciled.dedupedWorkoutsCount;
         const daysWithActivity = new Set([
           ...(data.daily ?? []).map((d) => d.dateKey),
           ...(data.sleep ?? []).map((s) => s.dateKey),
-          ...dedupedWorkouts.map((w) => w.dateKey),
+          ...(data.workouts ?? []).map((w) => w.dateKey),
         ]).size;
 
         const msg =
@@ -929,9 +928,9 @@ export function App() {
             ? translate(curSettings.language, 'hcSyncUpdatedHabitsToast', {
                 count: reconciled.entriesToUpsert.length,
               })
-            : dedupedWorkouts.length > 0 || daysWithActivity > 0
+            : dedupedCount > 0 || daysWithActivity > 0
               ? translate(curSettings.language, 'hcSyncSummaryToast', {
-                  workouts: dedupedWorkouts.length,
+                  workouts: dedupedCount,
                   days: daysWithActivity,
                 })
               : translate(curSettings.language, 'hcSyncUpToDateToast');

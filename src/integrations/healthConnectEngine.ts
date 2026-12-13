@@ -326,15 +326,19 @@ export function reconcileHealthConnectEntries({
 
   const queueIfChanged = (candidate: HabitEntry) => {
     const prev = existingById.get(candidate.id);
-    if (
-      prev &&
-      !prev.deletedAt &&
-      prev.value === candidate.value &&
-      prev.note === candidate.note &&
-      prev.dateKey === candidate.dateKey &&
-      prev.kind === candidate.kind
-    ) {
-      return;
+    if (prev) {
+      if (prev.deletedAt && prev.value === candidate.value && prev.dateKey === candidate.dateKey) {
+        return;
+      }
+      if (
+        !prev.deletedAt &&
+        prev.value === candidate.value &&
+        prev.note === candidate.note &&
+        prev.dateKey === candidate.dateKey &&
+        prev.kind === candidate.kind
+      ) {
+        return;
+      }
     }
     entriesToUpsert.push(candidate);
     affectedHabitIds.add(candidate.habitId);
@@ -365,7 +369,9 @@ export function reconcileHealthConnectEntries({
             1,
             Math.round(matching.reduce((sum, w) => sum + w.durationSeconds, 0) / 60),
           );
-          value = isHoursUnit(habit.unit) ? roundToOneDecimal(totalMin / 60) : totalMin;
+          value = isHoursUnit(habit.unit)
+            ? Math.max(0.1, roundToOneDecimal(totalMin / 60))
+            : totalMin;
         } else if (isBinaryYesNoHabit) {
           value = 1;
         } else {

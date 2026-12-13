@@ -379,7 +379,7 @@ function buildSeedRecords(now: Date): { habits: Habit[]; entries: HabitEntry[] }
   return { habits, entries };
 }
 
-/** Seed realistic HelloHabit demo records once on a clean first run. */
+/** Seed starter demo records once on a clean first run. */
 export async function ensureSeedData(): Promise<void> {
   const alreadySeeded = await db.meta.get(SEEDED_META_KEY);
   if (alreadySeeded) return;
@@ -422,7 +422,7 @@ export async function clearAllLocalData(softDeleteForSync = true): Promise<void>
   });
 }
 
-/** Restore sample HelloHabit layout items cleanly. */
+/** Restore sample demo records cleanly. */
 export async function restoreDemoData(): Promise<void> {
   const { habits, entries } = buildSeedRecords(new Date());
   const nowIso = new Date().toISOString();

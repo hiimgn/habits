@@ -339,7 +339,7 @@ export function createHabitsServer(options = {}) {
           for (const h of incomingHabits) {
             if (!h || typeof h.id !== 'string' || typeof h.updatedAt !== 'string') continue;
             const existing = getHabitUpdatedStmt.get(h.id);
-            if (!existing || h.updatedAt >= existing.updated_at) {
+            if (!existing || h.updatedAt > existing.updated_at) {
               seq += 1;
               upsertHabitStmt.run(h.id, JSON.stringify(h), h.updatedAt, seq);
             }
@@ -355,7 +355,7 @@ export function createHabitsServer(options = {}) {
               continue;
             }
             const existing = getEntryUpdatedStmt.get(e.id);
-            if (!existing || e.updatedAt >= existing.updated_at) {
+            if (!existing || e.updatedAt > existing.updated_at) {
               seq += 1;
               upsertEntryStmt.run(e.id, e.habitId, JSON.stringify(e), e.updatedAt, seq);
             }

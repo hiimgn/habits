@@ -146,7 +146,7 @@ function LiveQuitSubtitle({
 }
 
 /**
- * Monochrome HelloHabit-faithful Habit Card supporting all 4 display modes:
+ * Monochrome Habit Card supporting all 4 display modes:
  * - compact: top row only
  * - weekly: 7-bar weekday strip
  * - monthly: 7-column full-month bar calendar

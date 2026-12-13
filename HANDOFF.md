@@ -1,7 +1,7 @@
 # HANDOFF.md — Habits (Monochrome Tracker)
 
 ## 1. Tổng quan ứng dụng & Mục tiêu chính
-**Habits** là ứng dụng theo dõi thói quen và công việc cá nhân lấy cảm hứng từ bố cục và luồng thao tác của **HelloHabit**, thiết kế theo phong cách tối giản **Đen - Trắng (`shadcn/ui` Monochrome)** với 3 giao diện (`OLED đen #000`, `Tối Zinc`, `Sáng Trắng`).
+**Habits** là ứng dụng theo dõi thói quen, công việc, bấm giờ và nhật ký cá nhân, thiết kế theo phong cách tối giản **Đen - Trắng (Monochrome)** với giao diện Tối và Sáng tương phản cao.
 
 Mục tiêu cốt lõi:
 - **Không giới hạn** số lượng thói quen.

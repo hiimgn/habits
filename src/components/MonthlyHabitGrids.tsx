@@ -29,7 +29,7 @@ interface MonthlyHabitGridsProps {
 
 /**
  * Compact 3-column (mobile) / multi-column (PC) monthly square grids per habit,
- * with no numbers inside the small squares (matching HelloHabit's Tháng report).
+ * with no numbers inside the small squares.
  */
 export function MonthlyHabitGrids({
   habits,
