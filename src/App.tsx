@@ -159,6 +159,90 @@ import type {
   TaskPriority,
 } from '@/types/habit';
 
+function FloatingLiveTimerPill({
+  activeTimer,
+  timerDrawerOpen,
+  isDesktop,
+  desktopSidebarOpen,
+  labelForClock,
+  onOpen,
+}: {
+  activeTimer: ActiveTimerState | null;
+  timerDrawerOpen: boolean;
+  isDesktop: boolean;
+  desktopSidebarOpen: boolean;
+  labelForClock: (clock: string) => string;
+  onOpen: () => void;
+}) {
+  const [tickMs, setTickMs] = useState(() => Date.now());
+  const isRunning = Boolean(activeTimer?.startedAtMs);
+
+  useEffect(() => {
+    if (!isRunning || timerDrawerOpen) return;
+    setTickMs(Date.now());
+    let timeoutId: number | null = null;
+    let cancelled = false;
+    const schedule = () => {
+      if (cancelled) return;
+      const now = Date.now();
+      const rem = 1000 - (now % 1000);
+      timeoutId = window.setTimeout(() => {
+        if (cancelled) return;
+        setTickMs(Date.now());
+        schedule();
+      }, rem > 20 ? rem : 1000);
+    };
+    schedule();
+    return () => {
+      cancelled = true;
+      if (timeoutId !== null) window.clearTimeout(timeoutId);
+    };
+  }, [isRunning, timerDrawerOpen]);
+
+  const nowVal = isRunning ? tickMs : Date.now();
+  const elapsedMs = getTimerElapsedMs(activeTimer, nowVal);
+  const elapsedSec = getTimerElapsedSeconds(activeTimer, nowVal);
+  const isCountdownFinished =
+    activeTimer?.mode === 'countdown' &&
+    !activeTimer.startedAtMs &&
+    elapsedMs >= Math.max(1000, activeTimer.targetSeconds * 1000);
+  const show =
+    !timerDrawerOpen &&
+    Boolean(activeTimer) &&
+    !isCountdownFinished &&
+    (Boolean(activeTimer?.startedAtMs) || elapsedMs > 0);
+
+  if (!show || !activeTimer) return null;
+
+  const clock = formatClock(
+    activeTimer.mode === 'countdown'
+      ? Math.max(0, activeTimer.targetSeconds - elapsedSec)
+      : elapsedSec,
+  );
+  const text = labelForClock(clock);
+
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-label={text}
+      className={cn(
+        "fixed top-[max(0.875rem,env(safe-area-inset-top))] lg:top-[1.625rem] left-1/2 -translate-x-1/2 z-40 rounded-full bg-foreground text-background px-4 h-10 text-xs font-semibold inline-flex items-center gap-2 shadow-[0_8px_24px_rgba(0,0,0,0.22)] hover:opacity-90 active:scale-[0.98] transition-all cursor-pointer tabular-nums after:content-[''] after:absolute after:inset-x-0 after:top-1/2 after:-translate-y-1/2 after:min-h-[44px]",
+        isDesktop && desktopSidebarOpen && 'lg:left-[calc(50%+8rem)]',
+      )}
+    >
+      <span className="w-3 h-3 flex items-center justify-center shrink-0" aria-hidden="true">
+        {activeTimer.startedAtMs ? (
+          <span className="w-2 h-2 rounded-full bg-background animate-timer-dot-pulse" />
+        ) : (
+          <Pause className="w-3 h-3 text-background fill-current" strokeWidth={2} />
+        )}
+      </span>
+      <span className="whitespace-nowrap">{text}</span>
+    </button>
+  );
+}
+
 export function App() {
   recordLayoutRender('App');
   const [ready, setReady] = useState(false);
@@ -420,48 +504,25 @@ export function App() {
     };
   }, [reloadFromDb]);
 
-  // Live tick: 1s when an active timer is running or any active Quit counter is < 1 day;
-  // aligned 1m tick when all active Quit counters are >= 1 day (no jump across boundaries).
+  // Aligned 1-minute tick for >= 1 day Quit counters; 1s live clocks are isolated in leaf components
+  // (FloatingLiveTimerPill, TimerDrawer clocks, and LiveQuitSubtitle in HabitCard).
   useEffect(() => {
     const activeQuitHabits = getActiveHabits(habits, 'habits').filter((h) => h.type === 'quit');
-    const hasRunningTimer = Boolean(activeTimer?.startedAtMs);
-    if (activeQuitHabits.length === 0 && !hasRunningTimer) return;
+    if (activeQuitHabits.length === 0) return;
 
-    const ONE_DAY_MS = 86_400_000;
     const ONE_MINUTE_MS = 60_000;
-    const ONE_SECOND_MS = 1000;
     let timerId: number | null = null;
     let cancelled = false;
 
     const computeNextDelayMs = (currentNowMs: number): number | null => {
-      if (hasRunningTimer) {
-        const rem = ONE_SECOND_MS - (currentNowMs % ONE_SECOND_MS);
-        return rem > 20 ? rem : ONE_SECOND_MS;
-      }
-
       let minDelay: number | null = null;
       for (const h of activeQuitHabits) {
-        if (isHabitQuitPaused(h, currentNowMs)) {
-          if (h.quitScheduledResumeAt) {
-            const resumeMs = new Date(h.quitScheduledResumeAt).getTime();
-            if (Number.isFinite(resumeMs) && resumeMs > currentNowMs) {
-              const untilResume = resumeMs - currentNowMs + 25;
-              minDelay = minDelay === null ? untilResume : Math.min(minDelay, untilResume);
-            }
-          }
-          continue;
-        }
-        if (!h.quitStartedAt) continue;
+        if (isHabitQuitPaused(h, currentNowMs) || !h.quitStartedAt) continue;
         const elapsedMs = getQuitElapsedMs(h, currentNowMs);
-        if (elapsedMs < ONE_DAY_MS) {
-          const untilNextSec = ONE_SECOND_MS - (elapsedMs % ONE_SECOND_MS) + 15;
-          minDelay = minDelay === null ? untilNextSec : Math.min(minDelay, untilNextSec);
-        } else {
-          const untilNextMin = ONE_MINUTE_MS - (elapsedMs % ONE_MINUTE_MS) + 25;
-          minDelay = minDelay === null ? untilNextMin : Math.min(minDelay, untilNextMin);
-        }
+        const untilNextMin = ONE_MINUTE_MS - (elapsedMs % ONE_MINUTE_MS) + 25;
+        minDelay = minDelay === null ? untilNextMin : Math.min(minDelay, untilNextMin);
       }
-      return minDelay === null ? null : Math.max(100, Math.min(ONE_MINUTE_MS + 100, minDelay));
+      return minDelay === null ? null : Math.max(1000, Math.min(ONE_MINUTE_MS + 100, minDelay));
     };
 
     const scheduleNext = () => {
@@ -490,7 +551,7 @@ export function App() {
       if (timerId !== null) window.clearTimeout(timerId);
       document.removeEventListener('visibilitychange', handleVisibility);
     };
-  }, [habits, activeTimer?.startedAtMs]);
+  }, [habits]);
 
   // Keep todayKey in sync across dayRolloverHour boundaries even without active timers or Quit habits.
   useEffect(() => {
@@ -542,13 +603,30 @@ export function App() {
   const finalizingResumeIdsRef = useRef<Set<string>>(new Set());
   useEffect(() => {
     if (!ready) return;
+    const currentNowMs = Date.now();
+    let nextResumeMs: number | null = null;
     const dueHabits = habits.filter((h) => {
       if (h.deletedAt || h.archived || h.type !== 'quit') return false;
       if (!h.quitPausedAt || !h.quitScheduledResumeAt) return false;
       const resumeMs = new Date(h.quitScheduledResumeAt).getTime();
-      return Number.isFinite(resumeMs) && nowMs >= resumeMs && !finalizingResumeIdsRef.current.has(h.id);
+      if (!Number.isFinite(resumeMs)) return false;
+      if (currentNowMs >= resumeMs) {
+        return !finalizingResumeIdsRef.current.has(h.id);
+      }
+      nextResumeMs = nextResumeMs === null ? resumeMs : Math.min(nextResumeMs, resumeMs);
+      return false;
     });
-    if (dueHabits.length === 0) return;
+
+    let timeoutId: number | null = null;
+    if (dueHabits.length === 0) {
+      if (nextResumeMs !== null) {
+        const delayMs = Math.max(50, nextResumeMs - currentNowMs + 25);
+        timeoutId = window.setTimeout(() => setNowMs(Date.now()), delayMs);
+      }
+      return () => {
+        if (timeoutId !== null) window.clearTimeout(timeoutId);
+      };
+    }
 
     dueHabits.forEach((h) => finalizingResumeIdsRef.current.add(h.id));
     (async () => {
@@ -611,7 +689,10 @@ export function App() {
         dueHabits.forEach((h) => finalizingResumeIdsRef.current.delete(h.id));
       }
     })();
-  }, [ready, habits, nowMs, reloadFromDb]);
+    return () => {
+      if (timeoutId !== null) window.clearTimeout(timeoutId);
+    };
+  }, [ready, habits, reloadFromDb]);
 
   const [notificationPermission, setNotificationPermission] =
     useState<AppNotificationPermission>('prompt');
@@ -1079,19 +1160,26 @@ export function App() {
       return;
     }
     const targetMs = Math.max(1000, activeTimer.targetSeconds * 1000);
-    const elapsed = getTimerElapsedMs(activeTimer, nowMs);
-    if (elapsed < targetMs) return;
-    handleUpdateTimer({
-      ...activeTimer,
-      startedAtMs: null,
-      accumulatedSeconds: activeTimer.targetSeconds,
-      accumulatedMs: targetMs,
-      events: [
-        ...(activeTimer.events ?? []),
-        { id: createId(), kind: 'pause', atMs: Date.now() },
-      ],
-    });
-  }, [timerDrawerOpen, activeTimer, nowMs, handleUpdateTimer]);
+    const elapsed = getTimerElapsedMs(activeTimer, Date.now());
+    const finish = () => {
+      handleUpdateTimer({
+        ...activeTimer,
+        startedAtMs: null,
+        accumulatedSeconds: activeTimer.targetSeconds,
+        accumulatedMs: targetMs,
+        events: [
+          ...(activeTimer.events ?? []),
+          { id: createId(), kind: 'pause', atMs: Date.now() },
+        ],
+      });
+    };
+    if (elapsed >= targetMs) {
+      finish();
+      return;
+    }
+    const timeoutId = window.setTimeout(finish, Math.max(0, targetMs - elapsed));
+    return () => window.clearTimeout(timeoutId);
+  }, [timerDrawerOpen, activeTimer, handleUpdateTimer]);
 
   const handleManualSync = async (forceFull = false) => {
     setSyncStatus((prev) => ({ ...prev, state: 'syncing', message: t('toastSyncing') }));
@@ -2234,8 +2322,7 @@ export function App() {
         .reduce((s, e) => s + e.value, 0)
     : 0;
 
-  const activeTimerElapsedMs = getTimerElapsedMs(activeTimer, nowMs);
-  const activeTimerElapsedSec = getTimerElapsedSeconds(activeTimer, nowMs);
+  const activeTimerElapsedMs = getTimerElapsedMs(activeTimer, Date.now());
   const isCountdownFinished =
     activeTimer?.mode === 'countdown' &&
     !activeTimer.startedAtMs &&
@@ -2245,13 +2332,6 @@ export function App() {
     Boolean(activeTimer) &&
     !isCountdownFinished &&
     (Boolean(activeTimer?.startedAtMs) || activeTimerElapsedMs > 0);
-  const bannerDisplayClock = activeTimer
-    ? formatClock(
-        activeTimer.mode === 'countdown'
-          ? Math.max(0, activeTimer.targetSeconds - activeTimerElapsedSec)
-          : activeTimerElapsedSec,
-      )
-    : '00:00';
 
   const hasOverdueTasks = useMemo(
     () => getOverdueTasks(habits, entries, { todayKey }).length > 0,
@@ -2316,28 +2396,14 @@ export function App() {
 
           <div className="flex-1 min-w-0 flex flex-col relative">
             {/* Fixed Floating Running Timer Pill (overlay, zero layout shift, token colors for Light & Dark) */}
-            {showLiveTimerBanner ? (
-              <button
-                type="button"
-                onClick={() => setTimerDrawerOpen(true)}
-                aria-label={t('timerPillLabel', { clock: bannerDisplayClock })}
-                className={cn(
-                  "fixed top-[max(0.875rem,env(safe-area-inset-top))] lg:top-[1.625rem] left-1/2 -translate-x-1/2 z-40 rounded-full bg-foreground text-background px-4 h-10 text-xs font-semibold inline-flex items-center gap-2 shadow-[0_8px_24px_rgba(0,0,0,0.22)] hover:opacity-90 active:scale-[0.98] transition-all cursor-pointer tabular-nums after:content-[''] after:absolute after:inset-x-0 after:top-1/2 after:-translate-y-1/2 after:min-h-[44px]",
-                  isDesktop && desktopSidebarOpen && 'lg:left-[calc(50%+8rem)]',
-                )}
-              >
-                <span className="w-3 h-3 flex items-center justify-center shrink-0" aria-hidden="true">
-                  {activeTimer?.startedAtMs ? (
-                    <span className="w-2 h-2 rounded-full bg-background animate-timer-dot-pulse" />
-                  ) : (
-                    <Pause className="w-3 h-3 text-background fill-current" strokeWidth={2} />
-                  )}
-                </span>
-                <span className="whitespace-nowrap">
-                  {t('timerPillLabel', { clock: bannerDisplayClock })}
-                </span>
-              </button>
-            ) : null}
+            <FloatingLiveTimerPill
+              activeTimer={activeTimer}
+              timerDrawerOpen={timerDrawerOpen}
+              isDesktop={isDesktop}
+              desktopSidebarOpen={desktopSidebarOpen}
+              labelForClock={(clock) => t('timerPillLabel', { clock })}
+              onOpen={() => setTimerDrawerOpen(true)}
+            />
 
             {/* Main Content Container: strictly the 3 top-level tabs */}
             <main className="flex-1 w-full max-w-md lg:max-w-5xl mx-auto px-3.5 sm:px-6 lg:px-8 pt-1 lg:py-4">
@@ -2489,23 +2555,25 @@ export function App() {
             onRestoreHabit={handleRestoreHabit}
             onDeleteHabit={handleDeleteHabit}
           />
-          <StatsView
-            open={statsOpen}
-            habits={habits}
-            entries={entries}
-            todayKey={todayKey}
-            dayRolloverHour={settings.dayRolloverHour}
-            nowMs={nowMs}
-            healthCache={healthConnectCache}
-            healthConnected={settings.integrationStates?.healthConnect?.status === 'connected'}
-            onClose={() => setStatsOpen(false)}
-            onSelectHabit={(h) => {
-              setStatsOpen(false);
-              setDetailHabitId(h.id);
-            }}
-            onCellQuickToggle={toggleDayProgress}
-            onShowToast={showToast}
-          />
+          {statsOpen ? (
+            <StatsView
+              open={statsOpen}
+              habits={habits}
+              entries={entries}
+              todayKey={todayKey}
+              dayRolloverHour={settings.dayRolloverHour}
+              nowMs={nowMs}
+              healthCache={healthConnectCache}
+              healthConnected={settings.integrationStates?.healthConnect?.status === 'connected'}
+              onClose={() => setStatsOpen(false)}
+              onSelectHabit={(h) => {
+                setStatsOpen(false);
+                setDetailHabitId(h.id);
+              }}
+              onCellQuickToggle={toggleDayProgress}
+              onShowToast={showToast}
+            />
+          ) : null}
 
           <SettingsView
             open={settingsOpen}

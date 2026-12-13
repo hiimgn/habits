@@ -1,4 +1,4 @@
-import { useId, useMemo } from 'react';
+import { memo, useEffect, useId, useMemo, useState } from 'react';
 import {
   Ban,
   Check,
@@ -36,6 +36,12 @@ import {
   type SkipMode,
   type WeekDayInfo,
 } from '@/lib/date';
+import {
+  formatElapsedAriaLabel,
+  formatElapsedTwoLines,
+  getQuitElapsedMs,
+  isHabitQuitPaused,
+} from '@/lib/elapsed';
 import { isHabitCompletedInPeriod, isHabitNamePillDimmed } from '@/lib/grouping';
 import { displayHabitUnit, useI18n } from '@/lib/i18n';
 import { getLatestMoodEntry, getLatestWeightEntry } from '@/lib/measureRecords';
@@ -71,6 +77,74 @@ interface HabitCardProps {
   onQuickAction: (habit: Habit) => void;
 }
 
+function LiveQuitSubtitle({
+  habit,
+  isTodaySelected,
+  fallbackLines,
+  lang,
+}: {
+  habit: Habit;
+  isTodaySelected: boolean;
+  fallbackLines: { line1: string; line2?: string; ariaLabel?: string };
+  lang: 'vi' | 'en';
+}) {
+  const [tickMs, setTickMs] = useState(() => Date.now());
+  const shouldTick1s =
+    isTodaySelected &&
+    Boolean(habit.quitStartedAt) &&
+    !isHabitQuitPaused(habit, tickMs) &&
+    getQuitElapsedMs(habit, tickMs) < 86_400_000;
+
+  useEffect(() => {
+    if (!shouldTick1s) return;
+    let timeoutId: number | null = null;
+    let cancelled = false;
+    const schedule = () => {
+      if (cancelled) return;
+      const now = Date.now();
+      const elapsedMs = getQuitElapsedMs(habit, now);
+      if (elapsedMs >= 86_400_000) return;
+      const delay = Math.max(100, 1000 - (elapsedMs % 1000) + 15);
+      timeoutId = window.setTimeout(() => {
+        if (cancelled) return;
+        setTickMs(Date.now());
+        schedule();
+      }, delay);
+    };
+    schedule();
+    return () => {
+      cancelled = true;
+      if (timeoutId !== null) window.clearTimeout(timeoutId);
+    };
+  }, [shouldTick1s, habit]);
+
+  const lines = useMemo(() => {
+    if (!shouldTick1s) return fallbackLines;
+    const elapsedMs = getQuitElapsedMs(habit, tickMs);
+    const live = formatElapsedTwoLines(elapsedMs);
+    return {
+      line1: live.line1,
+      line2: live.line2,
+      ariaLabel: formatElapsedAriaLabel(elapsedMs, lang),
+    };
+  }, [shouldTick1s, habit, tickMs, fallbackLines, lang]);
+
+  return (
+    <div
+      className="text-right text-[12px] font-medium leading-[1.25] tabular-nums"
+      aria-label={lines.ariaLabel}
+    >
+      <div className="text-[var(--text-primary)]">{lines.line1}</div>
+      <div
+        aria-hidden={!lines.line2 ? 'true' : undefined}
+        className="text-[var(--text-secondary)] min-h-[1.25em]"
+      >
+        {lines.line2 || '\u00A0'}
+      </div>
+    </div>
+  );
+}
+
 /**
  * Monochrome HelloHabit-faithful Habit Card supporting all 4 display modes:
  * - compact: top row only
@@ -78,7 +152,7 @@ interface HabitCardProps {
  * - monthly: 7-column full-month bar calendar
  * - yearly: 52–53 week full-year heatmap strip
  */
-export function HabitCard({
+export const HabitCard = memo(function HabitCard({
   habit,
   viewMode,
   weekDays,
@@ -337,18 +411,12 @@ export function HabitCard({
 
         <div className="flex items-center gap-2.5 shrink-0">
           {habit.type === 'quit' && quitLines ? (
-            <div
-              className="text-right text-[12px] font-medium leading-[1.25] tabular-nums"
-              aria-label={quitLines.ariaLabel}
-            >
-              <div className="text-[var(--text-primary)]">{quitLines.line1}</div>
-              <div
-                aria-hidden={!quitLines.line2 ? 'true' : undefined}
-                className="text-[var(--text-secondary)] min-h-[1.25em]"
-              >
-                {quitLines.line2 || '\u00A0'}
-              </div>
-            </div>
+            <LiveQuitSubtitle
+              habit={habit}
+              isTodaySelected={selectedDateKey === todayKey}
+              fallbackLines={quitLines}
+              lang={lang}
+            />
           ) : habit.type === 'mood' ? (
             latestMood ? (
               <div className="text-right leading-[1.25] tabular-nums">
@@ -787,4 +855,4 @@ export function HabitCard({
       ) : null}
     </Card>
   );
-}
+});

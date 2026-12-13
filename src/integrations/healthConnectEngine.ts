@@ -78,8 +78,31 @@ function parseMs(iso: string): number {
   return Number.isFinite(ms) ? ms : NaN;
 }
 
+function areWorkoutsCompatibleForMerge(a: Workout, b: Workout): boolean {
+  const aCat = classifyWorkoutCategory(a);
+  const bCat = classifyWorkoutCategory(b);
+  if (aCat === bCat) {
+    const aSport = (a.sportType ?? '').trim().toLowerCase();
+    const bSport = (b.sportType ?? '').trim().toLowerCase();
+    if (aCat === 'other' && aSport && bSport && aSport !== 'other' && bSport !== 'other' && aSport !== bSport) {
+      return false;
+    }
+    return true;
+  }
+  if (aCat === 'other' || bCat === 'other') {
+    const aSport = (a.sportType ?? '').trim().toLowerCase();
+    const bSport = (b.sportType ?? '').trim().toLowerCase();
+    if (aSport && bSport && aSport !== 'other' && bSport !== 'other' && aSport !== bSport) {
+      return false;
+    }
+    return true;
+  }
+  return false;
+}
+
 function workoutsOverlapSignificantly(a: Workout, b: Workout): boolean {
   if (a.dateKey !== b.dateKey) return false;
+  if (!areWorkoutsCompatibleForMerge(a, b)) return false;
   const aStart = parseMs(a.startedAt);
   const aEnd = parseMs(a.endedAt);
   const bStart = parseMs(b.startedAt);
@@ -96,11 +119,10 @@ function workoutsOverlapSignificantly(a: Workout, b: Workout): boolean {
     return true;
   }
 
-  const sameApp =
-    Boolean(a.sourcePackage) &&
-    Boolean(b.sourcePackage) &&
-    a.sourcePackage?.toLowerCase() === b.sourcePackage?.toLowerCase();
-  if (!sameApp && Math.abs(aStart - bStart) <= 12 * 60_000) {
+  const aPkg = a.sourcePackage?.trim().toLowerCase() ?? '';
+  const bPkg = b.sourcePackage?.trim().toLowerCase() ?? '';
+  const distinctApps = Boolean(aPkg) && Boolean(bPkg) && aPkg !== bPkg;
+  if (distinctApps && Math.abs(aStart - bStart) <= 12 * 60_000) {
     return true;
   }
 
@@ -396,11 +418,12 @@ export function reconcileHealthConnectEntries({
       for (const night of data.sleep ?? []) {
         if (!night.durationMinutes || night.durationMinutes <= 0) continue;
         const useHours = isHoursUnit(habit.unit);
+        const totalMinutes = Math.round(night.durationMinutes);
         const value = useHours
           ? roundToOneDecimal(night.durationMinutes / 60)
-          : Math.round(night.durationMinutes);
-        const h = Math.floor(night.durationMinutes / 60);
-        const m = Math.round(night.durationMinutes % 60);
+          : totalMinutes;
+        const h = Math.floor(totalMinutes / 60);
+        const m = totalMinutes % 60;
         const durLabel =
           lang === 'vi'
             ? m > 0

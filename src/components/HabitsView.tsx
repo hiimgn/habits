@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Calendar,
   CalendarClock,
@@ -411,7 +411,249 @@ function PeriodHabitGrid({
   );
 }
 
-export function HabitsView({
+interface WeekDateStripProps {
+  prevWeekAnchor: string;
+  nextWeekAnchor: string;
+  selectedDateKey: string;
+  prevWeekDays: ReturnType<typeof getMondayWeekDays>;
+  weekDays: ReturnType<typeof getMondayWeekDays>;
+  nextWeekDays: ReturnType<typeof getMondayWeekDays>;
+  onSelectDateKey: (dateKey: string) => void;
+}
+
+const WeekDateStrip = memo(function WeekDateStrip({
+  prevWeekAnchor,
+  nextWeekAnchor,
+  selectedDateKey,
+  prevWeekDays,
+  weekDays,
+  nextWeekDays,
+  onSelectDateKey,
+}: WeekDateStripProps) {
+  const weekStripRef = useRef<HTMLDivElement | null>(null);
+  const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
+  const dragAxisRef = useRef<'x' | 'y' | null>(null);
+  const swipedRef = useRef(false);
+  const snapTimerRef = useRef<number | null>(null);
+
+  const [dragOffsetPx, setDragOffsetPx] = useState(0);
+  const [snapTarget, setSnapTarget] = useState<'prev' | 'next' | 'reset' | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (snapTimerRef.current !== null) {
+        window.clearTimeout(snapTimerRef.current);
+      }
+    };
+  }, []);
+
+  const finishWeekSwipe = (dx: number) => {
+    if (snapTimerRef.current !== null) {
+      window.clearTimeout(snapTimerRef.current);
+      snapTimerRef.current = null;
+    }
+    const width = weekStripRef.current?.clientWidth || 320;
+    const threshold = Math.min(54, width * 0.16);
+
+    if (Math.abs(dx) >= threshold) {
+      const dir: 'prev' | 'next' = dx > 0 ? 'prev' : 'next';
+      setSnapTarget(dir);
+      setDragOffsetPx(0);
+      snapTimerRef.current = window.setTimeout(() => {
+        snapTimerRef.current = null;
+        setSnapTarget(null);
+        swipedRef.current = false;
+        onSelectDateKey(dir === 'next' ? nextWeekAnchor : prevWeekAnchor);
+      }, 220);
+    } else if (Math.abs(dx) > 0) {
+      setSnapTarget('reset');
+      setDragOffsetPx(0);
+      snapTimerRef.current = window.setTimeout(() => {
+        snapTimerRef.current = null;
+        setSnapTarget(null);
+        swipedRef.current = false;
+      }, 200);
+    } else {
+      setDragOffsetPx(0);
+      swipedRef.current = false;
+    }
+  };
+
+  return (
+    <div
+      ref={weekStripRef}
+      className="flex-1 min-w-0 overflow-hidden touch-pan-y select-none"
+      onTouchStart={(e) => {
+        if (snapTarget) return;
+        const touch = e.touches[0];
+        if (!touch) return;
+        swipeStartRef.current = { x: touch.clientX, y: touch.clientY };
+        dragAxisRef.current = null;
+        swipedRef.current = false;
+      }}
+      onTouchMove={(e) => {
+        if (snapTarget) return;
+        const start = swipeStartRef.current;
+        const touch = e.touches[0];
+        if (!start || !touch) return;
+        const dx = touch.clientX - start.x;
+        const dy = touch.clientY - start.y;
+
+        if (dragAxisRef.current === null) {
+          if (Math.abs(dx) < 7 && Math.abs(dy) < 7) return;
+          if (Math.abs(dx) > Math.abs(dy)) {
+            dragAxisRef.current = 'x';
+            swipedRef.current = true;
+          } else {
+            dragAxisRef.current = 'y';
+            return;
+          }
+        }
+        if (dragAxisRef.current === 'x') {
+          setDragOffsetPx(dx);
+        }
+      }}
+      onTouchEnd={(e) => {
+        const start = swipeStartRef.current;
+        const axis = dragAxisRef.current;
+        swipeStartRef.current = null;
+        dragAxisRef.current = null;
+        if (axis !== 'x' || !start) {
+          setDragOffsetPx(0);
+          return;
+        }
+        const touch = e.changedTouches[0];
+        const dx = touch ? touch.clientX - start.x : dragOffsetPx;
+        finishWeekSwipe(dx);
+      }}
+      onTouchCancel={() => {
+        const hadDrag = dragAxisRef.current === 'x';
+        swipeStartRef.current = null;
+        dragAxisRef.current = null;
+        if (hadDrag) {
+          finishWeekSwipe(dragOffsetPx);
+        } else {
+          setDragOffsetPx(0);
+        }
+      }}
+      onPointerDown={(e) => {
+        if (snapTarget || e.pointerType === 'touch') return;
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        const startX = e.clientX;
+        const startY = e.clientY;
+        let lockedX = false;
+        swipedRef.current = false;
+
+        const handleMove = (ev: PointerEvent) => {
+          const dx = ev.clientX - startX;
+          const dy = ev.clientY - startY;
+          if (!lockedX) {
+            if (Math.abs(dx) < 7 && Math.abs(dy) < 7) return;
+            if (Math.abs(dx) > Math.abs(dy)) {
+              lockedX = true;
+              swipedRef.current = true;
+            } else {
+              cleanup();
+              return;
+            }
+          }
+          setDragOffsetPx(dx);
+        };
+
+        const handleUp = (ev: PointerEvent) => {
+          cleanup();
+          if (lockedX) {
+            finishWeekSwipe(ev.clientX - startX);
+          }
+        };
+
+        const cleanup = () => {
+          window.removeEventListener('pointermove', handleMove);
+          window.removeEventListener('pointerup', handleUp);
+          window.removeEventListener('pointercancel', handleUp);
+        };
+
+        window.addEventListener('pointermove', handleMove);
+        window.addEventListener('pointerup', handleUp);
+        window.addEventListener('pointercancel', handleUp);
+      }}
+    >
+      <div
+        style={{
+          transform:
+            snapTarget === 'prev'
+              ? 'translate3d(0%, 0, 0)'
+              : snapTarget === 'next'
+                ? 'translate3d(-200%, 0, 0)'
+                : snapTarget === 'reset'
+                  ? 'translate3d(-100%, 0, 0)'
+                  : `translate3d(calc(-100% + ${dragOffsetPx}px), 0, 0)`,
+          transition: snapTarget
+            ? 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)'
+            : 'none',
+        }}
+        className="flex will-change-transform"
+      >
+        {[
+          { days: prevWeekDays, activeKey: prevWeekAnchor, interactive: false },
+          { days: weekDays, activeKey: selectedDateKey, interactive: true },
+          { days: nextWeekDays, activeKey: nextWeekAnchor, interactive: false },
+        ].map((panel, pIdx) => (
+          <SlidingPillTrack
+            key={pIdx}
+            activeKey={panel.activeKey}
+            resetKey={panel.days[0]?.dateKey}
+            className="w-full shrink-0 grid grid-cols-7 gap-1.5"
+            pillClassName="rounded-xl lg:rounded-lg bg-foreground/10 border border-[var(--border-strong)]"
+          >
+            {panel.days.map((day) => {
+              const isSelected = day.dateKey === panel.activeKey;
+              return (
+                <button
+                  key={day.dateKey}
+                  type="button"
+                  data-pill-active={isSelected ? 'true' : undefined}
+                  tabIndex={panel.interactive ? 0 : -1}
+                  aria-hidden={!panel.interactive}
+                  onClick={() => {
+                    if (!panel.interactive || snapTarget) return;
+                    if (swipedRef.current) {
+                      swipedRef.current = false;
+                      return;
+                    }
+                    onSelectDateKey(day.dateKey);
+                  }}
+                  className={cn(
+                    'relative rounded-xl lg:rounded-lg py-1.5 lg:py-2 flex flex-col items-center justify-center border border-[var(--border-subtle)]/60 bg-[var(--bg-surface)] transition-colors cursor-pointer',
+                    isSelected
+                      ? 'text-foreground font-semibold'
+                      : 'text-[var(--text-secondary)] hover:border-[var(--border-subtle)]',
+                  )}
+                >
+                  <span className="relative z-10 flex flex-col items-center">
+                    <span
+                      className={cn(
+                        'text-[10px] leading-none font-medium transition-colors',
+                        isSelected ? 'text-foreground' : 'text-[var(--text-muted)]',
+                      )}
+                    >
+                      {day.shortTop}
+                    </span>
+                    <span className="text-[15px] leading-none font-semibold tabular-nums mt-1">
+                      {day.dayNumber}
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
+          </SlidingPillTrack>
+        ))}
+      </div>
+    </div>
+  );
+});
+
+export const HabitsView = memo(function HabitsView({
   habits,
   entries,
   settings,
@@ -453,229 +695,234 @@ export function HabitsView({
   const [pullPx, setPullPx] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
 
-  // Week-strip horizontal swipe refs
-  const weekStripRef = useRef<HTMLDivElement | null>(null);
-  const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
-  const dragAxisRef = useRef<'x' | 'y' | null>(null);
-  const swipedRef = useRef(false);
-  const snapTimerRef = useRef<number | null>(null);
-
-  const [dragOffsetPx, setDragOffsetPx] = useState(0);
-  const [snapTarget, setSnapTarget] = useState<'prev' | 'next' | 'reset' | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (snapTimerRef.current !== null) {
-        window.clearTimeout(snapTimerRef.current);
-      }
-    };
-  }, []);
-
-  const prevWeekAnchor = addDays(selectedDateKey, -7);
-  const nextWeekAnchor = addDays(selectedDateKey, 7);
-  const prevWeekDays = getMondayWeekDays(prevWeekAnchor, lang);
-  const weekDays = getMondayWeekDays(selectedDateKey, lang);
-  const nextWeekDays = getMondayWeekDays(nextWeekAnchor, lang);
+  const prevWeekAnchor = useMemo(() => addDays(selectedDateKey, -7), [selectedDateKey]);
+  const nextWeekAnchor = useMemo(() => addDays(selectedDateKey, 7), [selectedDateKey]);
+  const prevWeekDays = useMemo(() => getMondayWeekDays(prevWeekAnchor, lang), [prevWeekAnchor, lang]);
+  const weekDays = useMemo(() => getMondayWeekDays(selectedDateKey, lang), [selectedDateKey, lang]);
+  const nextWeekDays = useMemo(() => getMondayWeekDays(nextWeekAnchor, lang), [nextWeekAnchor, lang]);
   const isTodaySelected = selectedDateKey === todayKey;
   const isFutureSelected = selectedDateKey > todayKey;
 
-  const finishWeekSwipe = (dx: number) => {
-    if (snapTimerRef.current !== null) {
-      window.clearTimeout(snapTimerRef.current);
-      snapTimerRef.current = null;
-    }
-    const width = weekStripRef.current?.clientWidth || 320;
-    const threshold = Math.min(54, width * 0.16);
+  const activeHabits = useMemo(() => getActiveHabits(habits), [habits]);
 
-    if (Math.abs(dx) >= threshold) {
-      const dir: 'prev' | 'next' = dx > 0 ? 'prev' : 'next';
-      setSnapTarget(dir);
-      setDragOffsetPx(0);
-      snapTimerRef.current = window.setTimeout(() => {
-        snapTimerRef.current = null;
-        setSnapTarget(null);
-        swipedRef.current = false;
-        onSelectDateKey(dir === 'next' ? nextWeekAnchor : prevWeekAnchor);
-      }, 220);
-    } else if (Math.abs(dx) > 0) {
-      setSnapTarget('reset');
-      setDragOffsetPx(0);
-      snapTimerRef.current = window.setTimeout(() => {
-        snapTimerRef.current = null;
-        setSnapTarget(null);
-        swipedRef.current = false;
-      }, 200);
-    } else {
-      setDragOffsetPx(0);
-      swipedRef.current = false;
+  // Pre-group non-deleted entries by habitId once per entries change
+  const entriesByHabitId = useMemo(() => {
+    const map = new Map<string, HabitEntry[]>();
+    for (const e of entries) {
+      if (e.deletedAt) continue;
+      const list = map.get(e.habitId);
+      if (list) list.push(e);
+      else map.set(e.habitId, [e]);
     }
-  };
-
-  const activeHabits = getActiveHabits(habits);
+    return map;
+  }, [entries]);
 
   // Per-date habit state
-  const nonTaskHabits = activeHabits.filter((h) => h.type !== 'task');
-  const enriched = nonTaskHabits.map((habit) => {
-    const totalsByDate = buildHabitTotalsByDateForHabit(habit, entries, settings.dayRolloverHour);
-    const skipByDate = buildHabitSkipsByDate(entries, habit.id);
-    const quitResetDates = buildQuitResetDates(entries, habit.id);
-    const measureByDate = buildMeasureByDate(entries, habit.id);
-    const habitEntries =
-      habit.type === 'journal'
-        ? entries
-            .filter(
-              (e) =>
-                !e.deletedAt &&
-                (isFreeNoteEntry(e) || (e.habitId === habit.id && e.kind === 'skip')),
-            )
-            .map((e) => {
-              const dk = resolveEntryEffectiveDateKey(e, settings.dayRolloverHour);
-              return dk === e.dateKey ? e : { ...e, dateKey: dk };
-            })
-        : entries.filter((e) => !e.deletedAt && e.habitId === habit.id);
-    const skipToday = skipByDate.get(selectedDateKey);
+  const nonTaskHabits = useMemo(
+    () => activeHabits.filter((h) => h.type !== 'task'),
+    [activeHabits],
+  );
+  const enriched = useMemo(
+    () =>
+      nonTaskHabits.map((habit) => {
+        const scopedEntries = entriesByHabitId.get(habit.id) ?? [];
+        const totalsByDate = buildHabitTotalsByDateForHabit(
+          habit,
+          scopedEntries,
+          settings.dayRolloverHour,
+        );
+        const skipByDate = buildHabitSkipsByDate(scopedEntries, habit.id);
+        const quitResetDates = buildQuitResetDates(scopedEntries, habit.id);
+        const measureByDate = buildMeasureByDate(scopedEntries, habit.id);
+        const habitEntries =
+          habit.type === 'journal'
+            ? entries
+                .filter(
+                  (e) =>
+                    !e.deletedAt &&
+                    (isFreeNoteEntry(e) || (e.habitId === habit.id && e.kind === 'skip')),
+                )
+                .map((e) => {
+                  const dk = resolveEntryEffectiveDateKey(e, settings.dayRolloverHour);
+                  return dk === e.dateKey ? e : { ...e, dateKey: dk };
+                })
+            : scopedEntries;
+        const skipToday = skipByDate.get(selectedDateKey);
 
-    const isCompleted = isHabitCompletedInPeriod(habit, entries, selectedDateKey, {
-      totalsByDate,
-      measureByDate,
-      dayRolloverHour: settings.dayRolloverHour,
-    });
+        const isCompleted = isHabitCompletedInPeriod(habit, scopedEntries, selectedDateKey, {
+          totalsByDate,
+          measureByDate,
+          dayRolloverHour: settings.dayRolloverHour,
+        });
 
-    const currentStreak = isFutureSelected
-      ? 0
-      : calculateHabitStreakAsOf(
+        const currentStreak = isFutureSelected
+          ? 0
+          : calculateHabitStreakAsOf(
+              habit,
+              totalsByDate,
+              selectedDateKey,
+              todayKey,
+              nowMs,
+              skipByDate,
+              habitEntries,
+              settings.dayRolloverHour,
+              quitResetDates,
+            );
+
+        let quitLines: { line1: string; line2?: string; ariaLabel?: string } | null = null;
+        if (habit.type === 'quit') {
+          if (!habit.quitStartedAt) {
+            quitLines = { line1: '—', line2: '' };
+          } else if (isTodaySelected) {
+            const elapsedMs = getQuitElapsedMs(habit, nowMs);
+            const live = formatElapsedTwoLines(elapsedMs);
+            const paused = isHabitQuitPaused(habit, nowMs);
+            const ariaBase = formatElapsedAriaLabel(elapsedMs, lang);
+            quitLines = {
+              line1: live.line1,
+              line2: paused ? t('quitPausedLabel') : live.line2,
+              ariaLabel: paused ? `${ariaBase}, ${t('quitPausedLabel')}` : ariaBase,
+            };
+          } else if (isFutureSelected) {
+            quitLines = { line1: '—', line2: '' };
+          } else {
+            const days = getQuitDaysOnDate(
+              habit,
+              habitEntries,
+              selectedDateKey,
+              settings.dayRolloverHour,
+              quitResetDates,
+            );
+            quitLines =
+              days === null
+                ? { line1: '—', line2: '' }
+                : {
+                    line1: t('quitDaysCount', { n: days }),
+                    line2: '',
+                    ariaLabel: t('quitDaysCount', { n: days }),
+                  };
+          }
+        }
+
+        return {
           habit,
           totalsByDate,
-          selectedDateKey,
-          todayKey,
-          nowMs,
-          skipByDate,
-          habitEntries,
-          settings.dayRolloverHour,
+          skipToday,
           quitResetDates,
-        );
-
-    let quitLines: { line1: string; line2?: string; ariaLabel?: string } | null = null;
-    if (habit.type === 'quit') {
-      if (!habit.quitStartedAt) {
-        quitLines = { line1: '—', line2: '' };
-      } else if (isTodaySelected) {
-        const elapsedMs = getQuitElapsedMs(habit, nowMs);
-        const live = formatElapsedTwoLines(elapsedMs);
-        const paused = isHabitQuitPaused(habit, nowMs);
-        const ariaBase = formatElapsedAriaLabel(elapsedMs, lang);
-        quitLines = {
-          line1: live.line1,
-          line2: paused ? t('quitPausedLabel') : live.line2,
-          ariaLabel: paused ? `${ariaBase}, ${t('quitPausedLabel')}` : ariaBase,
+          measureByDate,
+          habitEntries,
+          isCompleted,
+          currentStreak,
+          quitLines,
         };
-      } else if (isFutureSelected) {
-        quitLines = { line1: '—', line2: '' };
-      } else {
-        const days = getQuitDaysOnDate(
-          habit,
-          habitEntries,
-          selectedDateKey,
-          settings.dayRolloverHour,
-          quitResetDates,
-        );
-        quitLines =
-          days === null
-            ? { line1: '—', line2: '' }
-            : {
-                line1: t('quitDaysCount', { n: days }),
-                line2: '',
-                ariaLabel: t('quitDaysCount', { n: days }),
-              };
-      }
-    }
+      }),
+    [
+      nonTaskHabits,
+      entriesByHabitId,
+      entries,
+      settings.dayRolloverHour,
+      selectedDateKey,
+      isFutureSelected,
+      isTodaySelected,
+      todayKey,
+      nowMs,
+      lang,
+      t,
+    ],
+  );
 
-    return {
-      habit,
-      totalsByDate,
-      skipToday,
-      quitResetDates,
-      measureByDate,
-      habitEntries,
-      isCompleted,
-      currentStreak,
-      quitLines,
-    };
-  });
-
-  const groupedRaw = groupHabitsByPeriod(nonTaskHabits);
-  const enrichedById = new Map(enriched.map((item) => [item.habit.id, item]));
-  const completionSnapshotsById = new Map<string, HabitCompletionSnapshot>(
-    enriched.map((item) => [
-      item.habit.id,
-      {
-        totalsByDate: item.totalsByDate,
-        measureByDate: item.measureByDate,
-        dayRolloverHour: settings.dayRolloverHour,
-      },
-    ]),
+  const groupedRaw = useMemo(() => groupHabitsByPeriod(nonTaskHabits), [nonTaskHabits]);
+  const enrichedById = useMemo(
+    () => new Map(enriched.map((item) => [item.habit.id, item])),
+    [enriched],
+  );
+  const completionSnapshotsById = useMemo(
+    () =>
+      new Map<string, HabitCompletionSnapshot>(
+        enriched.map((item) => [
+          item.habit.id,
+          {
+            totalsByDate: item.totalsByDate,
+            measureByDate: item.measureByDate,
+            dayRolloverHour: settings.dayRolloverHour,
+          },
+        ]),
+      ),
+    [enriched, settings.dayRolloverHour],
   );
 
   const delayedContextKey = `${selectedDateKey}|${todayKey}`;
 
-  const visibleHabitGroups = groupedRaw
-    .map(({ key, habits: groupHabits }) => {
-      const baseOrdered = [...groupHabits].sort((a, b) => a.sortOrder - b.sortOrder);
+  const visibleHabitGroups = useMemo(
+    () =>
+      groupedRaw
+        .map(({ key, habits: groupHabits }) => {
+          const baseOrdered = [...groupHabits].sort((a, b) => a.sortOrder - b.sortOrder);
 
-      if (key === 'other') {
-        const list = baseOrdered
-          .map((h) => enrichedById.get(h.id))
-          .filter((item): item is (typeof enriched)[number] => Boolean(item));
-        return {
-          key,
-          items: list,
-          progress: null,
-          restrictProgress: null,
-          isRestrictOnly: false,
-          hasNormalHabits: false,
-          delayedGroupDone: false,
-        };
-      }
+          if (key === 'other') {
+            const list = baseOrdered
+              .map((h) => enrichedById.get(h.id))
+              .filter((item): item is (typeof enriched)[number] => Boolean(item));
+            return {
+              key,
+              items: list,
+              progress: null,
+              restrictProgress: null,
+              isRestrictOnly: false,
+              hasNormalHabits: false,
+              delayedGroupDone: false,
+            };
+          }
 
-      const normalHabits = baseOrdered.filter(
-        (h) => normalizeHabitGoalType(h.goalType) !== 'negative',
-      );
-      const hasNormalHabits = normalHabits.length > 0;
-      const restrictOnly = isRestrictOnlyGroup(key, baseOrdered);
-      const delayedGroupDone =
-        hasNormalHabits && normalHabits.every((h) => Boolean(delayedDoneById.get(h.id)));
+          const normalHabits = baseOrdered.filter(
+            (h) => normalizeHabitGoalType(h.goalType) !== 'negative',
+          );
+          const hasNormalHabits = normalHabits.length > 0;
+          const restrictOnly = isRestrictOnlyGroup(key, baseOrdered);
+          const delayedGroupDone =
+            hasNormalHabits && normalHabits.every((h) => Boolean(delayedDoneById.get(h.id)));
 
-      const progress = hasNormalHabits
-        ? getGroupProgress(baseOrdered, entries, selectedDateKey, completionSnapshotsById)
-        : null;
-      const restrictProgress = restrictOnly
-        ? getRestrictOnlyGroupProgress(
-            baseOrdered,
-            entries,
-            selectedDateKey,
-            completionSnapshotsById,
-          )
-        : null;
+          const progress = hasNormalHabits
+            ? getGroupProgress(baseOrdered, entries, selectedDateKey, completionSnapshotsById)
+            : null;
+          const restrictProgress = restrictOnly
+            ? getRestrictOnlyGroupProgress(
+                baseOrdered,
+                entries,
+                selectedDateKey,
+                completionSnapshotsById,
+              )
+            : null;
 
-      const sortedHabits = sortHabitsInGroup(baseOrdered, delayedDoneById);
-      let list = sortedHabits
-        .map((h) => enrichedById.get(h.id))
-        .filter((item): item is (typeof enriched)[number] => Boolean(item));
-      if (settings.completedBehavior === 'hide') {
-        list = list.filter((item) => !item.isCompleted && !item.skipToday);
-      }
+          const sortedHabits = sortHabitsInGroup(baseOrdered, delayedDoneById);
+          let list = sortedHabits
+            .map((h) => enrichedById.get(h.id))
+            .filter((item): item is (typeof enriched)[number] => Boolean(item));
+          if (settings.completedBehavior === 'hide') {
+            list = list.filter((item) => !item.isCompleted && !item.skipToday);
+          }
 
-      return {
-        key,
-        items: list,
-        progress,
-        restrictProgress,
-        isRestrictOnly: restrictOnly,
-        hasNormalHabits,
-        delayedGroupDone,
-      };
-    })
-    .filter((group) => group.items.length > 0);
+          return {
+            key,
+            items: list,
+            progress,
+            restrictProgress,
+            isRestrictOnly: restrictOnly,
+            hasNormalHabits,
+            delayedGroupDone,
+          };
+        })
+        .filter((group) => group.items.length > 0),
+    [
+      groupedRaw,
+      enrichedById,
+      delayedDoneById,
+      entries,
+      selectedDateKey,
+      completionSnapshotsById,
+      settings.completedBehavior,
+    ],
+  );
 
   const getGroupMeta = (key: HabitGroupKey) => {
     switch (key) {
@@ -872,176 +1119,15 @@ export function HabitsView({
           <ChevronLeft className="w-4 h-4" strokeWidth={1.75} />
         </IconButton>
 
-        <div
-          ref={weekStripRef}
-          className="flex-1 min-w-0 overflow-hidden touch-pan-y select-none"
-          onTouchStart={(e) => {
-            if (snapTarget) return;
-            const touch = e.touches[0];
-            if (!touch) return;
-            swipeStartRef.current = { x: touch.clientX, y: touch.clientY };
-            dragAxisRef.current = null;
-            swipedRef.current = false;
-          }}
-          onTouchMove={(e) => {
-            if (snapTarget) return;
-            const start = swipeStartRef.current;
-            const touch = e.touches[0];
-            if (!start || !touch) return;
-            const dx = touch.clientX - start.x;
-            const dy = touch.clientY - start.y;
-
-            if (dragAxisRef.current === null) {
-              if (Math.abs(dx) < 7 && Math.abs(dy) < 7) return;
-              if (Math.abs(dx) > Math.abs(dy)) {
-                dragAxisRef.current = 'x';
-                swipedRef.current = true;
-              } else {
-                dragAxisRef.current = 'y';
-                return;
-              }
-            }
-            if (dragAxisRef.current === 'x') {
-              setDragOffsetPx(dx);
-            }
-          }}
-          onTouchEnd={(e) => {
-            const start = swipeStartRef.current;
-            const axis = dragAxisRef.current;
-            swipeStartRef.current = null;
-            dragAxisRef.current = null;
-            if (axis !== 'x' || !start) {
-              setDragOffsetPx(0);
-              return;
-            }
-            const touch = e.changedTouches[0];
-            const dx = touch ? touch.clientX - start.x : dragOffsetPx;
-            finishWeekSwipe(dx);
-          }}
-          onTouchCancel={() => {
-            const hadDrag = dragAxisRef.current === 'x';
-            swipeStartRef.current = null;
-            dragAxisRef.current = null;
-            if (hadDrag) {
-              finishWeekSwipe(dragOffsetPx);
-            } else {
-              setDragOffsetPx(0);
-            }
-          }}
-          onPointerDown={(e) => {
-            if (snapTarget || e.pointerType === 'touch') return;
-            if (e.pointerType === 'mouse' && e.button !== 0) return;
-            const startX = e.clientX;
-            const startY = e.clientY;
-            let lockedX = false;
-            swipedRef.current = false;
-
-            const handleMove = (ev: PointerEvent) => {
-              const dx = ev.clientX - startX;
-              const dy = ev.clientY - startY;
-              if (!lockedX) {
-                if (Math.abs(dx) < 7 && Math.abs(dy) < 7) return;
-                if (Math.abs(dx) > Math.abs(dy)) {
-                  lockedX = true;
-                  swipedRef.current = true;
-                } else {
-                  cleanup();
-                  return;
-                }
-              }
-              setDragOffsetPx(dx);
-            };
-
-            const handleUp = (ev: PointerEvent) => {
-              cleanup();
-              if (lockedX) {
-                finishWeekSwipe(ev.clientX - startX);
-              }
-            };
-
-            const cleanup = () => {
-              window.removeEventListener('pointermove', handleMove);
-              window.removeEventListener('pointerup', handleUp);
-              window.removeEventListener('pointercancel', handleUp);
-            };
-
-            window.addEventListener('pointermove', handleMove);
-            window.addEventListener('pointerup', handleUp);
-            window.addEventListener('pointercancel', handleUp);
-          }}
-        >
-          <div
-            style={{
-              transform:
-                snapTarget === 'prev'
-                  ? 'translate3d(0%, 0, 0)'
-                  : snapTarget === 'next'
-                    ? 'translate3d(-200%, 0, 0)'
-                    : snapTarget === 'reset'
-                      ? 'translate3d(-100%, 0, 0)'
-                      : `translate3d(calc(-100% + ${dragOffsetPx}px), 0, 0)`,
-              transition: snapTarget
-                ? 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)'
-                : 'none',
-            }}
-            className="flex will-change-transform"
-          >
-            {[
-              { days: prevWeekDays, activeKey: prevWeekAnchor, interactive: false },
-              { days: weekDays, activeKey: selectedDateKey, interactive: true },
-              { days: nextWeekDays, activeKey: nextWeekAnchor, interactive: false },
-            ].map((panel, pIdx) => (
-              <SlidingPillTrack
-                key={pIdx}
-                activeKey={panel.activeKey}
-                resetKey={panel.days[0]?.dateKey}
-                className="w-full shrink-0 grid grid-cols-7 gap-1.5"
-                pillClassName="rounded-xl lg:rounded-lg bg-foreground/10 border border-[var(--border-strong)]"
-              >
-                {panel.days.map((day) => {
-                  const isSelected = day.dateKey === panel.activeKey;
-                  return (
-                    <button
-                      key={day.dateKey}
-                      type="button"
-                      data-pill-active={isSelected ? 'true' : undefined}
-                      tabIndex={panel.interactive ? 0 : -1}
-                      aria-hidden={!panel.interactive}
-                      onClick={() => {
-                        if (!panel.interactive || snapTarget) return;
-                        if (swipedRef.current) {
-                          swipedRef.current = false;
-                          return;
-                        }
-                        onSelectDateKey(day.dateKey);
-                      }}
-                      className={cn(
-                        'relative rounded-xl lg:rounded-lg py-1.5 lg:py-2 flex flex-col items-center justify-center border border-[var(--border-subtle)]/60 bg-[var(--bg-surface)] transition-colors cursor-pointer',
-                        isSelected
-                          ? 'text-foreground font-semibold'
-                          : 'text-[var(--text-secondary)] hover:border-[var(--border-subtle)]',
-                      )}
-                    >
-                      <span className="relative z-10 flex flex-col items-center">
-                        <span
-                          className={cn(
-                            'text-[10px] leading-none font-medium transition-colors',
-                            isSelected ? 'text-foreground' : 'text-[var(--text-muted)]',
-                          )}
-                        >
-                          {day.shortTop}
-                        </span>
-                        <span className="text-[15px] leading-none font-semibold tabular-nums mt-1">
-                          {day.dayNumber}
-                        </span>
-                      </span>
-                    </button>
-                  );
-                })}
-              </SlidingPillTrack>
-            ))}
-          </div>
-        </div>
+        <WeekDateStrip
+          prevWeekAnchor={prevWeekAnchor}
+          nextWeekAnchor={nextWeekAnchor}
+          selectedDateKey={selectedDateKey}
+          prevWeekDays={prevWeekDays}
+          weekDays={weekDays}
+          nextWeekDays={nextWeekDays}
+          onSelectDateKey={onSelectDateKey}
+        />
 
         <IconButton
           variant="surface"
@@ -1257,4 +1343,4 @@ export function HabitsView({
       </div>
     </div>
   );
-}
+});

@@ -159,6 +159,122 @@ function formatEventDateTime(atMs: number, lang: Lang): string {
   return `${EN_MONTHS_SHORT[m0]} ${d}, ${y} ${hh}:${mm}`;
 }
 
+function useLiveTimerElapsedMs(
+  timer: ActiveTimerState | null,
+  active: boolean,
+  intervalMs: number,
+): number {
+  const [tickMs, setTickMs] = useState(() => Date.now());
+  const isRunning = Boolean(timer?.startedAtMs);
+
+  useEffect(() => {
+    if (!active || !isRunning) return;
+    setTickMs(Date.now());
+    const id = window.setInterval(() => setTickMs(Date.now()), intervalMs);
+    return () => window.clearInterval(id);
+  }, [active, isRunning, intervalMs]);
+
+  return getTimerElapsedMs(timer, isRunning ? tickMs : Date.now());
+}
+
+function StopwatchClockDisplay({
+  timer,
+  open,
+}: {
+  timer: ActiveTimerState | null;
+  open: boolean;
+}) {
+  const elapsedMs = useLiveTimerElapsedMs(timer, open, 33);
+  return <>{formatStopwatchClock(elapsedMs)}</>;
+}
+
+function StopwatchLiveLapRow({
+  timer,
+  open,
+  lastLapCumulativeMs,
+  lapNumber,
+  label,
+}: {
+  timer: ActiveTimerState | null;
+  open: boolean;
+  lastLapCumulativeMs: number;
+  lapNumber: number;
+  label: string;
+}) {
+  const elapsedMs = useLiveTimerElapsedMs(timer, open, 33);
+  const currentLapMs = Math.max(0, elapsedMs - lastLapCumulativeMs);
+  const isRunning = Boolean(timer?.startedAtMs);
+  return (
+    <div className="flex items-center justify-between rounded-full bg-[var(--bg-surface-elevated)] border border-[var(--border-strong)]/60 px-4 py-2.5 text-xs">
+      <div className="inline-flex items-center gap-2 font-semibold text-[var(--text-primary)]">
+        <Disc className={cn('w-3.5 h-3.5', isRunning && 'animate-pulse')} strokeWidth={1.75} />
+        <span>{label || `Lap ${lapNumber}`}</span>
+      </div>
+      <span className="font-mono font-semibold tabular-nums text-[var(--text-primary)]">
+        {formatStopwatchClock(currentLapMs)}
+      </span>
+    </div>
+  );
+}
+
+function CountdownRingDisplay({
+  timer,
+  open,
+  targetSeconds,
+}: {
+  timer: ActiveTimerState | null;
+  open: boolean;
+  targetSeconds: number;
+}) {
+  const elapsedMs = useLiveTimerElapsedMs(timer, open, 100);
+  const totalTargetMs = Math.max(1000, targetSeconds * 1000);
+  const remainingMs = Math.max(0, totalTargetMs - elapsedMs);
+  const countdownDisplaySeconds = Math.ceil(remainingMs / 1000);
+  const countdownProgressRatio = Math.max(0, Math.min(1, remainingMs / totalTargetMs));
+  const ringRadius = 104;
+  const ringCircumference = 2 * Math.PI * ringRadius;
+  const ringOffset = ringCircumference * (1 - countdownProgressRatio);
+
+  return (
+    <div className="flex flex-col items-center justify-center py-2">
+      <div className="relative w-[228px] h-[228px] flex items-center justify-center">
+        <svg viewBox="0 0 228 228" className="w-full h-full -rotate-90" aria-hidden="true">
+          <circle
+            cx="114"
+            cy="114"
+            r={ringRadius}
+            fill="none"
+            stroke="var(--border-subtle)"
+            strokeWidth="6"
+          />
+          <circle
+            cx="114"
+            cy="114"
+            r={ringRadius}
+            fill="none"
+            stroke="var(--text-primary)"
+            strokeWidth="6"
+            strokeLinecap="round"
+            strokeDasharray={ringCircumference}
+            strokeDashoffset={ringOffset}
+            className="transition-[stroke-dashoffset] duration-100 ease-linear"
+          />
+        </svg>
+
+        <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-4">
+          <div className="font-mono text-[40px] sm:text-[44px] font-bold tracking-tight tabular-nums leading-none text-[var(--text-primary)]">
+            {formatCountdownClock(countdownDisplaySeconds)}
+          </div>
+          <div className="mt-2.5 inline-flex items-center gap-1.5 text-sm font-medium text-[var(--text-secondary)] tabular-nums">
+            <Timer className="w-4 h-4 text-[var(--text-primary)]" strokeWidth={1.75} />
+            <span>{formatTargetCompact(targetSeconds)}</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function TimerDrawer({
   open,
   habits,
@@ -169,7 +285,6 @@ export function TimerDrawer({
   onCommitActivity,
 }: TimerDrawerProps) {
   const { lang, t } = useI18n();
-  const [tickMs, setTickMs] = useState(() => Date.now());
   const [selectedHabitId, setSelectedHabitId] = useState('');
   const [subTab, setSubTab] = useState<'laps' | 'events'>('events');
   const [lastCountdownSeconds, setLastCountdownSeconds] = useState(() =>
@@ -201,25 +316,14 @@ export function TimerDrawer({
   useEffect(() => {
     if (!open) {
       setSaveModalOpen(false);
-      return;
     }
-    setTickMs(Date.now());
   }, [open]);
-
-  // Smooth tick refresh while open and running
-  useEffect(() => {
-    if (!open || !timer?.startedAtMs) return;
-    setTickMs(Date.now());
-    const intervalMs = timer.mode === 'countdown' ? 100 : 33;
-    const id = window.setInterval(() => setTickMs(Date.now()), intervalMs);
-    return () => window.clearInterval(id);
-  }, [open, timer?.startedAtMs, timer?.mode]);
 
   const activeMode = timer?.mode || 'stopwatch';
   const activeHabitId = timer ? timer.habitId : selectedHabitId;
   const selectedHabit = eligibleHabits.find((h) => h.id === activeHabitId) || null;
   const targetSeconds = timer?.targetSeconds ?? lastCountdownSeconds;
-  const elapsedMs = getTimerElapsedMs(timer, tickMs);
+  const elapsedMs = getTimerElapsedMs(timer, Date.now());
   const isRunning = Boolean(timer?.startedAtMs);
   const laps: TimerLap[] = timer?.laps ?? [];
   const events: TimerEvent[] = timer?.events ?? [];
@@ -254,27 +358,36 @@ export function TimerDrawer({
       return;
     }
     const targetMs = Math.max(1000, timer.targetSeconds * 1000);
-    if (elapsedMs < targetMs || completedNoticeRef.current) return;
-
-    completedNoticeRef.current = true;
-    const now = Date.now();
-    const finishEvent: TimerEvent = {
-      id: createId(),
-      kind: 'pause',
-      atMs: now,
+    const currentElapsedMs = getTimerElapsedMs(timer, Date.now());
+    const finishCountdown = () => {
+      if (completedNoticeRef.current) return;
+      completedNoticeRef.current = true;
+      const now = Date.now();
+      const finishEvent: TimerEvent = {
+        id: createId(),
+        kind: 'pause',
+        atMs: now,
+      };
+      onUpdateTimer({
+        ...timer,
+        startedAtMs: null,
+        accumulatedSeconds: timer.targetSeconds,
+        accumulatedMs: targetMs,
+        events: [...(timer.events ?? []), finishEvent],
+      });
+      playCompletionChime();
+      if (open) {
+        openStopSaveModalForMs(targetMs);
+      }
     };
-    onUpdateTimer({
-      ...timer,
-      startedAtMs: null,
-      accumulatedSeconds: timer.targetSeconds,
-      accumulatedMs: targetMs,
-      events: [...(timer.events ?? []), finishEvent],
-    });
-    playCompletionChime();
-    if (open) {
-      openStopSaveModalForMs(targetMs);
+    if (currentElapsedMs >= targetMs) {
+      finishCountdown();
+      return;
     }
-  }, [timer, elapsedMs, open, onUpdateTimer, openStopSaveModalForMs]);
+    const remaining = Math.max(0, targetMs - currentElapsedMs);
+    const timeoutId = window.setTimeout(finishCountdown, remaining);
+    return () => window.clearTimeout(timeoutId);
+  }, [timer, open, onUpdateTimer, openStopSaveModalForMs]);
 
   const handleSelectHabit = (nextId: string) => {
     setSelectedHabitId(nextId);
@@ -392,7 +505,7 @@ export function TimerDrawer({
   };
 
   const handleOpenStopSaveModal = () => {
-    openStopSaveModalForMs(elapsedMs);
+    openStopSaveModalForMs(getTimerElapsedMs(timer, Date.now()));
   };
 
   const handleResetTimer = () => {
@@ -410,9 +523,6 @@ export function TimerDrawer({
 
   // Countdown handlers
   const totalTargetMs = Math.max(1000, targetSeconds * 1000);
-  const remainingMs = Math.max(0, totalTargetMs - elapsedMs);
-  const countdownDisplaySeconds = Math.ceil(remainingMs / 1000);
-  const countdownProgressRatio = Math.max(0, Math.min(1, remainingMs / totalTargetMs));
   const countdownHasSession = isRunning || elapsedMs > 0 || events.length > 0;
 
   const handleCountdownTargetChange = (nextSeconds: number) => {
@@ -474,16 +584,11 @@ export function TimerDrawer({
   };
 
   const lastLapCumulativeMs = laps.length > 0 ? laps[laps.length - 1].cumulativeMs : 0;
-  const currentLapMs = Math.max(0, elapsedMs - lastLapCumulativeMs);
-  const showSubTabs = activeMode === 'stopwatch' && (elapsedMs > 0 || events.length > 0 || laps.length > 0);
+  const showSubTabs = activeMode === 'stopwatch' && (isRunning || elapsedMs > 0 || events.length > 0 || laps.length > 0);
 
   const saveHabit = eligibleHabits.find((h) => h.id === saveHabitId) || null;
   const parsedSaveValue = Math.max(0, Number(saveValue) || 0);
   const isFutureDate = entryDateKey > todayKey;
-
-  const ringRadius = 104;
-  const ringCircumference = 2 * Math.PI * ringRadius;
-  const ringOffset = ringCircumference * (1 - countdownProgressRatio);
 
   const handleCommitSaveModal = () => {
     if (isFutureDate || !saveHabitId || parsedSaveValue <= 0) return;
@@ -582,7 +687,7 @@ export function TimerDrawer({
               {/* Centisecond Digital Clock Display */}
               <Card className="bg-[var(--bg-surface-2)] py-7 px-4 text-center shadow-none">
                 <div className="font-mono text-5xl sm:text-[54px] font-bold tracking-tight tabular-nums leading-none">
-                  {formatStopwatchClock(elapsedMs)}
+                  <StopwatchClockDisplay timer={timer} open={open} />
                 </div>
               </Card>
 
@@ -675,15 +780,13 @@ export function TimerDrawer({
                           ))}
 
                           {/* Live current lap row */}
-                          <div className="flex items-center justify-between rounded-full bg-[var(--bg-surface-elevated)] border border-[var(--border-strong)]/60 px-4 py-2.5 text-xs">
-                            <div className="inline-flex items-center gap-2 font-semibold text-[var(--text-primary)]">
-                              <Disc className={cn('w-3.5 h-3.5', isRunning && 'animate-pulse')} strokeWidth={1.75} />
-                              <span>{t('timerLapItem', { n: laps.length + 1 })}</span>
-                            </div>
-                            <span className="font-mono font-semibold tabular-nums text-[var(--text-primary)]">
-                              {formatStopwatchClock(currentLapMs)}
-                            </span>
-                          </div>
+                          <StopwatchLiveLapRow
+                            timer={timer}
+                            open={open}
+                            lastLapCumulativeMs={lastLapCumulativeMs}
+                            lapNumber={laps.length + 1}
+                            label={t('timerLapItem', { n: laps.length + 1 })}
+                          />
                         </>
                       )}
                     </div>
@@ -733,46 +836,7 @@ export function TimerDrawer({
                 />
               ) : (
                 /* Running or Paused: Circular progress ring + countdown clock */
-                <div className="flex flex-col items-center justify-center py-2">
-                  <div className="relative w-[228px] h-[228px] flex items-center justify-center">
-                    <svg
-                      viewBox="0 0 228 228"
-                      className="w-full h-full -rotate-90"
-                      aria-hidden="true"
-                    >
-                      <circle
-                        cx="114"
-                        cy="114"
-                        r={ringRadius}
-                        fill="none"
-                        stroke="var(--border-subtle)"
-                        strokeWidth="6"
-                      />
-                      <circle
-                        cx="114"
-                        cy="114"
-                        r={ringRadius}
-                        fill="none"
-                        stroke="var(--text-primary)"
-                        strokeWidth="6"
-                        strokeLinecap="round"
-                        strokeDasharray={ringCircumference}
-                        strokeDashoffset={ringOffset}
-                        className="transition-[stroke-dashoffset] duration-100 ease-linear"
-                      />
-                    </svg>
-
-                    <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-4">
-                      <div className="font-mono text-[40px] sm:text-[44px] font-bold tracking-tight tabular-nums leading-none text-[var(--text-primary)]">
-                        {formatCountdownClock(countdownDisplaySeconds)}
-                      </div>
-                      <div className="mt-2.5 inline-flex items-center gap-1.5 text-sm font-medium text-[var(--text-secondary)] tabular-nums">
-                        <Timer className="w-4 h-4 text-[var(--text-primary)]" strokeWidth={1.75} />
-                        <span>{formatTargetCompact(targetSeconds)}</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
+                <CountdownRingDisplay timer={timer} open={open} targetSeconds={targetSeconds} />
               )}
 
               {/* 2 Dynamic Pill Action Buttons ([Stop] | [Start / Pause / Resume]) */}
