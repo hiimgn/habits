@@ -46,7 +46,9 @@ export interface BackupPayload {
  */
 export function getEffectiveServerBaseUrl(configuredUrl: string): string | null {
   const trimmed = configuredUrl.trim().replace(/\/+$/, '');
-  if (trimmed) return trimmed;
+  if (trimmed) {
+    return /^https?:\/\//i.test(trimmed) ? trimmed : `http://${trimmed}`;
+  }
 
   if (typeof window === 'undefined') return null;
   const { protocol, hostname, port } = window.location;
