@@ -29,8 +29,10 @@ import {
   getMeasureIntensity,
   getMonthCalendarGrid,
   getQuitDayIntensity,
+  getQuitElapsedMs,
   getYearWeekColumns,
   isHabitGoalSatisfied,
+  isHabitQuitPaused,
   isTargetHabit,
   parseDateKey,
   type SkipMode,
@@ -39,8 +41,6 @@ import {
 import {
   formatElapsedAriaLabel,
   formatElapsedTwoLines,
-  getQuitElapsedMs,
-  isHabitQuitPaused,
 } from '@/lib/elapsed';
 import { isHabitCompletedInPeriod, isHabitNamePillDimmed } from '@/lib/grouping';
 import { displayHabitUnit, useI18n } from '@/lib/i18n';

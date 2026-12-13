@@ -418,6 +418,7 @@ interface WeekDateStripProps {
   prevWeekDays: ReturnType<typeof getMondayWeekDays>;
   weekDays: ReturnType<typeof getMondayWeekDays>;
   nextWeekDays: ReturnType<typeof getMondayWeekDays>;
+  isSwipingHorizontalRef: React.MutableRefObject<boolean>;
   onSelectDateKey: (dateKey: string) => void;
 }
 
@@ -428,6 +429,7 @@ const WeekDateStrip = memo(function WeekDateStrip({
   prevWeekDays,
   weekDays,
   nextWeekDays,
+  isSwipingHorizontalRef,
   onSelectDateKey,
 }: WeekDateStripProps) {
   const weekStripRef = useRef<HTMLDivElement | null>(null);
@@ -503,9 +505,11 @@ const WeekDateStrip = memo(function WeekDateStrip({
           if (Math.abs(dx) < 7 && Math.abs(dy) < 7) return;
           if (Math.abs(dx) > Math.abs(dy)) {
             dragAxisRef.current = 'x';
+            isSwipingHorizontalRef.current = true;
             swipedRef.current = true;
           } else {
             dragAxisRef.current = 'y';
+            isSwipingHorizontalRef.current = false;
             return;
           }
         }
@@ -518,6 +522,7 @@ const WeekDateStrip = memo(function WeekDateStrip({
         const axis = dragAxisRef.current;
         swipeStartRef.current = null;
         dragAxisRef.current = null;
+        isSwipingHorizontalRef.current = false;
         if (axis !== 'x' || !start) {
           setDragOffsetPx(0);
           return;
@@ -530,6 +535,7 @@ const WeekDateStrip = memo(function WeekDateStrip({
         const hadDrag = dragAxisRef.current === 'x';
         swipeStartRef.current = null;
         dragAxisRef.current = null;
+        isSwipingHorizontalRef.current = false;
         if (hadDrag) {
           finishWeekSwipe(dragOffsetPx);
         } else {
@@ -692,6 +698,7 @@ export const HabitsView = memo(function HabitsView({
 
   // Pull-to-refresh state (Home touch pull when at scroll top)
   const ptrStartRef = useRef<{ x: number; y: number; active: boolean } | null>(null);
+  const weekSwipingHorizontalRef = useRef(false);
   const [pullPx, setPullPx] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -957,7 +964,7 @@ export const HabitsView = memo(function HabitsView({
       }}
       onTouchMove={(e) => {
         const start = ptrStartRef.current;
-        if (!start || refreshing || dragAxisRef.current === 'x') return;
+        if (!start || refreshing || weekSwipingHorizontalRef.current) return;
         const touch = e.touches[0];
         if (!touch) return;
         const dy = touch.clientY - start.y;
@@ -1126,6 +1133,7 @@ export const HabitsView = memo(function HabitsView({
           prevWeekDays={prevWeekDays}
           weekDays={weekDays}
           nextWeekDays={nextWeekDays}
+          isSwipingHorizontalRef={weekSwipingHorizontalRef}
           onSelectDateKey={onSelectDateKey}
         />
 
