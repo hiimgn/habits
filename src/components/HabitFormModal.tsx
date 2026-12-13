@@ -1222,6 +1222,8 @@ export function HabitFormBody({
     { value: 'workout_strength', label: t('hcSourceWorkoutStrength') },
     { value: 'workout_running', label: t('hcSourceWorkoutRunning') },
     { value: 'steps', label: t('hcSourceSteps') },
+    { value: 'calories', label: t('hcSourceCalories') },
+    { value: 'distance', label: t('hcSourceDistance') },
     { value: 'sleep', label: t('hcSourceSleep') },
   ];
 

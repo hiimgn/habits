@@ -1,3 +1,4 @@
+import type { HealthConnectAutoSource } from '@/integrations/types';
 import type { Lang, TKey } from '@/lib/i18n';
 import type { HabitDraft, HabitGoalType, HabitSection, HabitType } from '@/types/habit';
 
@@ -8,6 +9,7 @@ export interface Suggestion {
   section: HabitSection;
   target: number;
   goalType?: HabitGoalType;
+  healthAutoSource?: HealthConnectAutoSource;
 }
 
 export interface SuggestionRow {
@@ -35,6 +37,7 @@ function makeSuggestion(
   viUnit: string,
   enUnit: string,
   goalType: HabitGoalType = 'positive',
+  healthAutoSource?: HealthConnectAutoSource,
 ): Suggestion {
   return {
     label: { vi: viLabel, en: enLabel },
@@ -43,6 +46,7 @@ function makeSuggestion(
     section,
     target,
     goalType,
+    healthAutoSource,
   };
 }
 
@@ -61,6 +65,7 @@ export function toHabitDraft(item: Suggestion, lang: Lang): HabitDraft {
     timerDefaultMode: 'stopwatch',
     timerDefaultCountdownSeconds: 15 * 60,
     reminders: [],
+    healthAutoSource: item.healthAutoSource,
   };
 }
 
@@ -150,10 +155,10 @@ export const SUGGESTION_SECTIONS: SuggestionSection[] = [
     rows: [
       {
         items: [
-          makeSuggestion('Bước chân', 'Steps', 'count', 'daily', 8000, 'bước', 'steps'),
+          makeSuggestion('Bước chân', 'Steps', 'count', 'daily', 8000, 'bước', 'steps', 'positive', 'steps'),
           makeSuggestion('Đi bộ', 'Walk', 'timer', 'daily', 30, 'phút', 'min'),
-          makeSuggestion('Quãng đường', 'Distance', 'count', 'daily', 3, 'km', 'km'),
-          makeSuggestion('Calo tiêu thụ', 'Calories Burned', 'count', 'daily', 500, 'kcal', 'kcal'),
+          makeSuggestion('Quãng đường', 'Distance', 'count', 'daily', 3, 'km', 'km', 'positive', 'distance'),
+          makeSuggestion('Calo tiêu thụ', 'Calories Burned', 'count', 'daily', 500, 'kcal', 'kcal', 'positive', 'calories'),
         ],
       },
     ],

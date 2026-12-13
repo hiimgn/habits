@@ -83,6 +83,8 @@ export type HealthConnectAutoSource =
   | 'workout_strength'
   | 'workout_running'
   | 'steps'
+  | 'calories'
+  | 'distance'
   | 'sleep';
 
 export type HealthConnectAvailability =

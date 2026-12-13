@@ -284,3 +284,60 @@ test('mergeHealthConnectCache preserves prior months and computeHealthPeriodSumm
   assert.equal(novSummary.strengthCount, 1);
   assert.equal(novSummary.avgDailySteps, 7000);
 });
+
+test('reconcileHealthConnectEntries supports calories & distance and soft-deletes stale source entries on switch', () => {
+  const kcalHabit = makeHabit({
+    id: 'h-kcal',
+    name: 'Calo tiêu thụ',
+    type: 'count',
+    target: 500,
+    unit: 'kcal',
+    healthAutoSource: 'calories',
+  });
+  const distHabit = makeHabit({
+    id: 'h-dist',
+    name: 'Quãng đường',
+    type: 'count',
+    target: 5,
+    unit: 'km',
+    healthAutoSource: 'distance',
+  });
+  const staleWorkoutEntry = {
+    id: 'hc:h-kcal:2026-12-12:workout',
+    habitId: 'h-kcal',
+    dateKey: '2026-12-12',
+    kind: 'progress' as const,
+    value: 1,
+    note: 'COROS · Chạy trong nhà · 36 phút',
+    occurredAt: '2026-12-12T18:00:00.000Z',
+    updatedAt: '2026-12-12T18:00:00.000Z',
+    deletedAt: null,
+  };
+  const res = reconcileHealthConnectEntries({
+    habits: [kcalHabit, distHabit],
+    existingEntries: [staleWorkoutEntry],
+    data: {
+      workouts: [],
+      daily: [
+        {
+          dateKey: '2026-12-12',
+          steps: 8200,
+          activeCaloriesKcal: 485,
+          distanceMeters: 6240,
+          sourceProviderId: 'healthConnect',
+        },
+      ],
+      sleep: [],
+      stress: [],
+    },
+    nowIso: '2026-12-13T10:00:00.000Z',
+    lang: 'vi',
+  });
+
+  const deletedStale = res.entriesToUpsert.find((e) => e.id === 'hc:h-kcal:2026-12-12:workout');
+  assert.equal(deletedStale?.deletedAt, '2026-12-13T10:00:00.000Z');
+  const kcalEntry = res.entriesToUpsert.find((e) => e.id === 'hc:h-kcal:2026-12-12:calories');
+  assert.equal(kcalEntry?.value, 485);
+  const distEntry = res.entriesToUpsert.find((e) => e.id === 'hc:h-dist:2026-12-12:distance');
+  assert.equal(distEntry?.value, 6.2);
+});

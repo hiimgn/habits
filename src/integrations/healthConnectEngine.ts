@@ -259,6 +259,25 @@ function matchesWorkoutSource(workout: Workout, source: HealthConnectAutoSource)
   }
 }
 
+function getExpectedEntrySuffix(source: HealthConnectAutoSource): string | null {
+  switch (source) {
+    case 'workout_any':
+    case 'workout_strength':
+    case 'workout_running':
+      return ':workout';
+    case 'steps':
+      return ':steps';
+    case 'calories':
+      return ':calories';
+    case 'distance':
+      return ':distance';
+    case 'sleep':
+      return ':sleep';
+    default:
+      return null;
+  }
+}
+
 function roundToOneDecimal(value: number): number {
   return Math.round(value * 10) / 10;
 }
@@ -346,6 +365,25 @@ export function reconcileHealthConnectEntries({
 
   for (const habit of activeLinkedHabits) {
     const source = habit.healthAutoSource!;
+    const expectedSuffix = getExpectedEntrySuffix(source);
+    if (expectedSuffix) {
+      const habitHcPrefix = `${HEALTH_CONNECT_ENTRY_PREFIX}${habit.id}:`;
+      for (const existing of existingEntries) {
+        if (
+          !existing.deletedAt &&
+          existing.habitId === habit.id &&
+          existing.id.startsWith(habitHcPrefix) &&
+          !existing.id.endsWith(expectedSuffix)
+        ) {
+          entriesToUpsert.push({
+            ...existing,
+            deletedAt: nowIso,
+            updatedAt: nowIso,
+          });
+          affectedHabitIds.add(habit.id);
+        }
+      }
+    }
 
     if (
       source === 'workout_any' ||
@@ -411,6 +449,62 @@ export function reconcileHealthConnectEntries({
             lang === 'vi'
               ? `Health Connect · ${Math.round(day.steps).toLocaleString('vi-VN')} bước`
               : `Health Connect · ${Math.round(day.steps).toLocaleString('en-US')} steps`,
+          hasTime: false,
+          occurredAt: `${day.dateKey}T23:59:00.000Z`,
+          updatedAt: nowIso,
+          deletedAt: null,
+        });
+      }
+      continue;
+    }
+
+    if (source === 'calories') {
+      for (const day of data.daily ?? []) {
+        const rawKcal =
+          day.activeCaloriesKcal && day.activeCaloriesKcal > 0
+            ? day.activeCaloriesKcal
+            : day.totalCaloriesKcal ?? 0;
+        const kcal = Math.round(rawKcal);
+        if (kcal <= 0) continue;
+        const entryId = `${HEALTH_CONNECT_ENTRY_PREFIX}${habit.id}:${day.dateKey}:calories`;
+        queueIfChanged({
+          id: entryId,
+          habitId: habit.id,
+          dateKey: day.dateKey,
+          kind: 'progress',
+          value: kcal,
+          note:
+            lang === 'vi'
+              ? `Health Connect · ${kcal.toLocaleString('vi-VN')} kcal`
+              : `Health Connect · ${kcal.toLocaleString('en-US')} kcal`,
+          hasTime: false,
+          occurredAt: `${day.dateKey}T23:59:00.000Z`,
+          updatedAt: nowIso,
+          deletedAt: null,
+        });
+      }
+      continue;
+    }
+
+    if (source === 'distance') {
+      const unitNorm = (habit.unit ?? '').trim().toLowerCase();
+      const useMeters = unitNorm === 'm' || unitNorm === 'mét' || unitNorm === 'meter' || unitNorm === 'meters';
+      for (const day of data.daily ?? []) {
+        const meters = day.distanceMeters ?? 0;
+        if (meters <= 0) continue;
+        const value = useMeters ? Math.round(meters) : roundToOneDecimal(meters / 1000);
+        if (value <= 0) continue;
+        const kmLabel = roundToOneDecimal(meters / 1000);
+        const entryId = `${HEALTH_CONNECT_ENTRY_PREFIX}${habit.id}:${day.dateKey}:distance`;
+        queueIfChanged({
+          id: entryId,
+          habitId: habit.id,
+          dateKey: day.dateKey,
+          kind: 'progress',
+          value,
+          note: useMeters
+            ? `Health Connect · ${Math.round(meters)} m`
+            : `Health Connect · ${kmLabel} km`,
           hasTime: false,
           occurredAt: `${day.dateKey}T23:59:00.000Z`,
           updatedAt: nowIso,
