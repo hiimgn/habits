@@ -14,7 +14,6 @@ import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
 import androidx.health.connect.client.request.AggregateGroupByPeriodRequest
-import androidx.health.connect.client.request.AggregateRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import com.getcapacitor.JSArray
@@ -56,6 +55,7 @@ class HealthConnectPlugin : Plugin() {
 
     private val pluginScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var permissionLauncher: ActivityResultLauncher<Set<String>>? = null
+    @Volatile
     private var pendingPermissionCall: PluginCall? = null
 
     private val exercisePermission = HealthPermission.getReadPermission(ExerciseSessionRecord::class)
@@ -101,6 +101,8 @@ class HealthConnectPlugin : Plugin() {
 
     override fun handleOnDestroy() {
         super.handleOnDestroy()
+        pendingPermissionCall?.reject("Plugin destroyed before permission request completed.")
+        pendingPermissionCall = null
         pluginScope.cancel()
     }
 
@@ -136,7 +138,7 @@ class HealthConnectPlugin : Plugin() {
 
         pluginScope.launch {
             try {
-                val client = HealthConnectClient.getOrCreate(ctx)
+                val client = HealthConnectClient.getOrCreate(ctx.applicationContext)
                 val granted = client.permissionController.getGrantedPermissions()
                 call.resolve(buildPermissionResult(granted))
             } catch (ex: Exception) {
@@ -256,13 +258,28 @@ class HealthConnectPlugin : Plugin() {
             ZoneId.systemDefault()
         }
 
+        val startDate = try {
+            LocalDate.parse(startDateKey, DateTimeFormatter.ISO_LOCAL_DATE)
+        } catch (_: Exception) {
+            call.reject("Invalid startDateKey (expected YYYY-MM-DD).")
+            return
+        }
+        val endDate = try {
+            LocalDate.parse(endDateKey, DateTimeFormatter.ISO_LOCAL_DATE)
+        } catch (_: Exception) {
+            call.reject("Invalid endDateKey (expected YYYY-MM-DD).")
+            return
+        }
+        if (endDate.isBefore(startDate)) {
+            call.reject("endDateKey must not be before startDateKey.")
+            return
+        }
+
         pluginScope.launch {
             try {
-                val client = HealthConnectClient.getOrCreate(ctx)
+                val client = HealthConnectClient.getOrCreate(ctx.applicationContext)
                 val granted = client.permissionController.getGrantedPermissions()
 
-                val startDate = LocalDate.parse(startDateKey, DateTimeFormatter.ISO_LOCAL_DATE)
-                val endDate = LocalDate.parse(endDateKey, DateTimeFormatter.ISO_LOCAL_DATE)
                 val startLocalDateTime = startDate.atStartOfDay()
                 val endLocalDateTime = endDate.plusDays(1).atStartOfDay()
                 val startInstant = startLocalDateTime.atZone(zoneId).toInstant()
@@ -412,7 +429,12 @@ class HealthConnectPlugin : Plugin() {
                                     ?.inMeters
                                     ?.roundToLong()
 
-                            if (steps <= 0L && activeKcal <= 0 && (distanceMeters ?: 0L) <= 0L) {
+                            if (
+                                steps <= 0L &&
+                                activeKcal <= 0 &&
+                                (totalKcal ?: 0) <= 0 &&
+                                (distanceMeters ?: 0L) <= 0L
+                            ) {
                                 continue
                             }
 
@@ -601,6 +623,7 @@ class HealthConnectPlugin : Plugin() {
                 ReadRecordsRequest(
                     recordType = recordType,
                     timeRangeFilter = timeRangeFilter,
+                    pageSize = 5000,
                     pageToken = pageToken,
                 ),
             )

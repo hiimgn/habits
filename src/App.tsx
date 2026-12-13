@@ -819,6 +819,7 @@ export function App() {
         }
         return { ok: false, message };
       } finally {
+        lastHealthAutoSyncMsRef.current = Date.now();
         healthSyncRunningRef.current = false;
         setHealthConnectSyncing(false);
       }
@@ -837,10 +838,17 @@ export function App() {
       }
       const { availability, hasCoreRead } = await refreshHealthConnectStatus();
       if (cancelled) return;
+      const lastSyncedIso = settingsRef.current.integrationStates?.healthConnect?.lastSyncedAt;
+      const lastSyncedMs = lastSyncedIso ? Date.parse(lastSyncedIso) : NaN;
+      const recentlySynced = Number.isFinite(lastSyncedMs) && Date.now() - lastSyncedMs < 5 * 60 * 1000;
+      if (recentlySynced) {
+        lastHealthAutoSyncMsRef.current = lastSyncedMs;
+      }
       if (
         availability === 'available' &&
         hasCoreRead &&
-        settingsRef.current.healthConnectAutoSync !== false
+        settingsRef.current.healthConnectAutoSync !== false &&
+        !recentlySynced
       ) {
         void syncHealthConnectNow({ days: 14, silent: true });
       }

@@ -33,6 +33,7 @@ Thumbs.db
 android/.gradle/
 android/build/
 android/app/build/
+android/app/src/main/assets/public/
 android/capacitor-cordova-android-plugins/build/
 android/local.properties
 *.jks
