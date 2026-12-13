@@ -1,5 +1,6 @@
 package local.habits.mono
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -61,9 +62,21 @@ class HealthConnectPlugin : Plugin() {
     @Volatile
     private var pendingPermissionCall: PluginCall? = null
     @Volatile
+    private var cachedClient: HealthConnectClient? = null
+    @Volatile
     private var cachedGrantedPermissions: Set<String>? = null
     @Volatile
     private var cachedPermissionsAtMs: Long = 0L
+
+    private fun getOrCreateClient(ctx: Context): HealthConnectClient {
+        cachedClient?.let { return it }
+        synchronized(this) {
+            cachedClient?.let { return it }
+            val created = HealthConnectClient.getOrCreate(ctx.applicationContext)
+            cachedClient = created
+            return created
+        }
+    }
 
     private val exercisePermission = HealthPermission.getReadPermission(ExerciseSessionRecord::class)
     private val stepsPermission = HealthPermission.getReadPermission(StepsRecord::class)
@@ -147,7 +160,7 @@ class HealthConnectPlugin : Plugin() {
 
         pluginScope.launch {
             try {
-                val client = HealthConnectClient.getOrCreate(ctx.applicationContext)
+                val client = getOrCreateClient(ctx)
                 val granted = getGrantedPermissionsCached(client)
                 call.resolve(buildPermissionResult(granted))
             } catch (ex: Exception) {
@@ -287,7 +300,7 @@ class HealthConnectPlugin : Plugin() {
         pluginScope.launch {
             readMutex.withLock {
                 try {
-                    val client = HealthConnectClient.getOrCreate(ctx.applicationContext)
+                    val client = getOrCreateClient(ctx)
                     val granted = getGrantedPermissionsCached(client)
 
                     val startLocalDateTime = startDate.atStartOfDay()
@@ -565,10 +578,16 @@ class HealthConnectPlugin : Plugin() {
         client: HealthConnectClient,
         recordType: kotlin.reflect.KClass<T>,
         timeRangeFilter: TimeRangeFilter,
+        maxPages: Int = 5,
     ): List<T> {
         val all = mutableListOf<T>()
+        val seenTokens = HashSet<String>()
         var pageToken: String? = null
-        do {
+        var pagesRead = 0
+        // Health Connect IPC on Android 12/13+ can return an empty string "" instead of null
+        // for response.pageToken on the final page; checking only `!= null` causes an infinite
+        // tight IPC loop that immediately exhausts Health Connect's rate-limit quota.
+        while (pagesRead < maxPages) {
             val response = client.readRecords(
                 ReadRecordsRequest(
                     recordType = recordType,
@@ -578,8 +597,17 @@ class HealthConnectPlugin : Plugin() {
                 ),
             )
             all.addAll(response.records)
-            pageToken = response.pageToken
-        } while (pageToken != null)
+            pagesRead += 1
+            val nextToken = response.pageToken
+            if (
+                nextToken.isNullOrBlank() ||
+                response.records.isEmpty() ||
+                !seenTokens.add(nextToken)
+            ) {
+                break
+            }
+            pageToken = nextToken
+        }
         return all
     }
 
