@@ -18,9 +18,9 @@ Toàn bộ cơ sở dữ liệu nằm trong **1 file duy nhất `habits.sqlite`*
 3. (Khuyên dùng ở KTX) Đặt mã bảo vệ trong `environment`:
    ```yaml
    environment:
-     - SYNC_PIN=1606
+     - SYNC_PIN=thay-bang-chuoi-dai-cua-ban
    ```
-   *(Để tránh bạn cùng mạng Wi-Fi KTX truy cập cổng `1606` xem dữ liệu).*
+   *(Để tránh bạn cùng mạng Wi-Fi KTX truy cập cổng `1606` xem dữ liệu. Đừng dùng `1606` hay số ngắn.)*
 4. Trong giao diện web OMV -> **Services -> Compose -> Files** -> tạo/import `docker-compose.yml` và bấm **Up**.
 
 ### Cách B: Chạy nhanh qua SSH trên OMV
@@ -43,6 +43,17 @@ Dự án đã cấu hình sẵn **Capacitor Android** (`android/`) và bật `us
 2. Vào tab **Actions** trên GitHub -> chọn workflow **Build Android APK (S20 FE)** -> bấm **Run workflow** (hoặc nó tự chạy khi bạn push).
 3. Chờ khoảng 2–3 phút, tải file **`Habits-S20FE-debug`** ở mục **Artifacts**, giải nén lấy `app-debug.apk`.
 4. Chép sang S20 FE (hoặc tải thẳng trên điện thoại) và cài đặt.
+
+### Khóa ký APK (làm một lần, để cập nhật app không mất dữ liệu)
+1. Trên máy tính có Java, chạy:
+   ```bash
+   keytool -genkeypair -keystore debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+   ```
+2. Đổi sang base64. PowerShell: `[Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\debug.keystore"))`
+3. Trên GitHub: **Settings -> Secrets and variables -> Actions -> New repository secret**, tên `DEBUG_KEYSTORE_BASE64`, dán chuỗi vừa tạo.
+4. Giữ file `debug.keystore` ở nơi an toàn, không commit vào repo.
+
+> Nếu máy đang cài bản APK cũ (ký bằng khóa khác), hãy **Xuất file sao lưu** trước, gỡ app, cài bản mới rồi nhập lại file.
 
 ### Kết nối S20 FE với NAS OMV
 1. Mở app **Habits** trên S20 FE -> vào tab **Cài đặt** (biểu tượng bánh răng/thanh trượt góc dưới cùng bên phải).

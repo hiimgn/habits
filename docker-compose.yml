@@ -9,7 +9,7 @@ services:
       - PORT=1606
       - DB_PATH=/data/habits.sqlite
       - TZ=Asia/Ho_Chi_Minh
-      # Đặt mã PIN nếu muốn chặn người lạ trong cùng Wi-Fi KTX (ví dụ: 1606)
+      # Nên đặt chuỗi dài, khó đoán (từ 12 ký tự). Để trống thì ai cùng Wi-Fi cũng đọc/ghi được dữ liệu.
       - SYNC_PIN=
     volumes:
       # Trên OpenMediaVault (OMV), thay ./data bằng đường dẫn thật trên ổ Data của bạn

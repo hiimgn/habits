@@ -86,9 +86,8 @@ habits/
 ---
 
 ## 5. Hạn chế hiện tại & Việc có thể phát triển tiếp
-- **Health Connect:** Chưa tích hợp plugin native Health Connect trên Android; các mục trong nhóm *Sức khỏe* ở trang *Thói quen mới* hiện hoạt động theo cơ chế nhập tay.
+- **Đồng bộ:** Danh sách tự tạo (`customLists`), cài đặt, bộ hẹn giờ đang chạy và cache Health Connect chỉ nằm trên từng máy.
 - **Biểu mẫu tạo thói quen nhiều bước:** Hiện dùng hộp thoại `HabitFormModal` (gọn trên cả Web & Mobile); nếu muốn có thể nâng cấp thành giao diện nhiều bước toàn màn hình (chọn màu riêng cho từng thói quen, tần suất theo tuần/tháng, bộ chọn giờ bắt đầu từ bỏ dạng cuộn).
-- **Thông báo nhắc nhở (Local Notifications):** Chưa cài plugin `@capacitor/local-notifications` để đẩy thông báo nhắc nhở trên Android khi app đóng.
 - **Kích thước bundle JS:** Bản build Vite hiện tại (~522 kB) có cảnh báo chunk > 500 kB; có thể tách chunk (`manualChunks` / `React.lazy`) nếu cần tối ưu thêm tốc độ tải.
 
 ---

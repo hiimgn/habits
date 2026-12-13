@@ -7,6 +7,7 @@ import {
   collectUpgradedMeasureEntriesV1ToV2,
   collectUpgradedMeasureEntriesV2ToV3,
 } from '@/lib/measureRecords';
+import { SEED_UPDATED_AT, restampUntouchedSeeds } from '@/lib/seedSync';
 import { normalizeThemeMode, saveCachedThemeMode } from '@/lib/theme';
 import type { ActiveTimerState, AppSettings, Habit, HabitEntry } from '@/types/habit';
 
@@ -76,6 +77,22 @@ class HabitsDatabase extends Dexie {
         if (upgrades.length > 0) {
           await entriesTable.bulkPut(upgrades);
         }
+      });
+    this.version(5)
+      .stores({
+        habits: 'id, section, sortOrder, updatedAt, deletedAt',
+        entries: 'id, habitId, dateKey, kind, updatedAt, deletedAt',
+        meta: 'key',
+      })
+      .upgrade(async (tx) => {
+        const habitsTable = tx.table<Habit, string>('habits');
+        const entriesTable = tx.table<HabitEntry, string>('entries');
+        const restamped = restampUntouchedSeeds(
+          await habitsTable.toArray(),
+          await entriesTable.toArray(),
+        );
+        await habitsTable.bulkPut(restamped.habits);
+        await entriesTable.bulkPut(restamped.entries);
       });
   }
 }
@@ -254,7 +271,7 @@ export function saveLastCountdownSeconds(seconds: number): void {
 function buildSeedRecords(now: Date): { habits: Habit[]; entries: HabitEntry[] } {
   const todayKey = getEffectiveDateKey(now, 0);
   const weekDays = getMondayWeekDays(todayKey);
-  // Use an earlier updatedAt timestamp so real server data or edits always win in sync.
+  // Demo records carry SEED_UPDATED_AT so real server data or edits always win in sync.
   const seedTs = new Date(now.getTime() - 7 * 86400 * 1000).toISOString();
   const quitStartIso = new Date(now.getTime() - (10 * 3600 + 8 * 60 + 11) * 1000).toISOString();
 
@@ -272,7 +289,7 @@ function buildSeedRecords(now: Date): { habits: Habit[]; entries: HabitEntry[] }
       sortOrder: 0,
       archived: false,
       createdAt: seedTs,
-      updatedAt: seedTs,
+      updatedAt: SEED_UPDATED_AT,
       deletedAt: null,
     },
     {
@@ -288,7 +305,7 @@ function buildSeedRecords(now: Date): { habits: Habit[]; entries: HabitEntry[] }
       sortOrder: 1,
       archived: false,
       createdAt: seedTs,
-      updatedAt: seedTs,
+      updatedAt: SEED_UPDATED_AT,
       deletedAt: null,
     },
     {
@@ -303,7 +320,7 @@ function buildSeedRecords(now: Date): { habits: Habit[]; entries: HabitEntry[] }
       sortOrder: 2,
       archived: false,
       createdAt: seedTs,
-      updatedAt: seedTs,
+      updatedAt: SEED_UPDATED_AT,
       deletedAt: null,
     },
   ];
@@ -321,7 +338,7 @@ function buildSeedRecords(now: Date): { habits: Habit[]; entries: HabitEntry[] }
       value: 1,
       note: offset === 1 ? 'Chạy bộ quanh sân KTX 30 phút' : '',
       occurredAt: `${dk}T18:00:00.000Z`,
-      updatedAt: seedTs,
+      updatedAt: SEED_UPDATED_AT,
       deletedAt: null,
     });
   }
@@ -339,7 +356,7 @@ function buildSeedRecords(now: Date): { habits: Habit[]; entries: HabitEntry[] }
       value: mins,
       note: idx === 1 ? 'Ôn tập Cấu trúc dữ liệu & Giải thuật' : '',
       occurredAt: `${wd.dateKey}T21:00:00.000Z`,
-      updatedAt: seedTs,
+      updatedAt: SEED_UPDATED_AT,
       deletedAt: null,
     });
   });
@@ -355,7 +372,7 @@ function buildSeedRecords(now: Date): { habits: Habit[]; entries: HabitEntry[] }
     note: 'Làm đồ án môn học hơi trễ, hôm nay ngủ sớm lại',
     previousQuitStart: new Date(now.getTime() - 4 * 86400 * 1000).toISOString(),
     occurredAt: quitStartIso,
-    updatedAt: seedTs,
+    updatedAt: SEED_UPDATED_AT,
     deletedAt: null,
   });
 

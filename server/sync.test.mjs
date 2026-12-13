@@ -510,3 +510,31 @@ test('OMV sync preserves Task priority, note, completedAt, completedDateKey, and
 });
 
 
+
+test('sync reports a stable database id and the sequence before writing', async () => {
+  const { dir, dbPath } = makeTempDbPath('server-id');
+  const call = async (habits) => {
+    const srv = createHabitsServer({ port: 0, host: '127.0.0.1', dbPath, syncPin: '' });
+    const { port } = await srv.start();
+    try {
+      const res = await fetch(`http://127.0.0.1:${port}/api/sync`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sinceSeq: 0, habits, entries: [] }),
+      });
+      return await res.json();
+    } finally {
+      await srv.close();
+    }
+  };
+  try {
+    const first = await call([{ id: 'h1', updatedAt: '2026-12-01T00:00:00.000Z' }]);
+    const second = await call([]);
+    assert.ok(first.serverId);
+    assert.equal(second.serverId, first.serverId);
+    assert.equal(first.baseSeq, 0);
+    assert.equal(second.baseSeq, 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

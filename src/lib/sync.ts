@@ -10,6 +10,7 @@ import type { AppSettings, Habit, HabitEntry, HabitType } from '@/types/habit';
 const META_LAST_SEQ = 'last_server_seq';
 const META_LAST_PUSH_AT = 'last_push_at';
 const META_LAST_SYNCED_AT = 'last_synced_at';
+const META_SERVER_ID = 'last_server_id';
 const HEALTH_TIMEOUT_MS = 5000;
 const SYNC_TIMEOUT_MS = 15000;
 
@@ -23,6 +24,9 @@ let activeSyncPromise: Promise<{
 export interface SyncResponse {
   ok: boolean;
   serverSeq: number;
+  serverId?: string;
+  /** Server sequence before this request's records were written. */
+  baseSeq?: number;
   habits: Habit[];
   entries: HabitEntry[];
 }
@@ -228,6 +232,16 @@ async function runSyncWithServer(
     throw new Error('Phản hồi đồng bộ từ server không hợp lệ.');
   }
 
+  // A recreated or rolled-back server database makes our watermarks meaningless: start over.
+  if (!forceFull) {
+    const knownId = (await db.meta.get(META_SERVER_ID))?.value;
+    const replaced = Boolean(knownId && data.serverId && knownId !== data.serverId);
+    const rolledBack = (data.baseSeq ?? data.serverSeq) < sinceSeq;
+    if (replaced || rolledBack) {
+      return runSyncWithServer(settings, true);
+    }
+  }
+
   const { mergedHabits, mergedEntries } = await mergeRecordsIntoLocal(
     data.habits || [],
     data.entries || [],
@@ -237,6 +251,7 @@ async function runSyncWithServer(
     { key: META_LAST_SEQ, value: String(data.serverSeq) },
     { key: META_LAST_PUSH_AT, value: requestTimestamp },
     { key: META_LAST_SYNCED_AT, value: requestTimestamp },
+    ...(data.serverId ? [{ key: META_SERVER_ID, value: data.serverId }] : []),
   ]);
 
   return {

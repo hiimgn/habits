@@ -56,6 +56,10 @@ function initDatabase(dbPath) {
 
     INSERT OR IGNORE INTO meta(key, value) VALUES ('server_seq', '0');
   `);
+  // Identifies this database, so clients can tell when it was recreated.
+  db.prepare("INSERT OR IGNORE INTO meta(key, value) VALUES ('server_id', ?)").run(
+    crypto.randomUUID(),
+  );
   return db;
 }
 
@@ -218,6 +222,7 @@ export function createHabitsServer(options = {}) {
   const setSeqStmt = db.prepare(
     "INSERT INTO meta(key, value) VALUES ('server_seq', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
   );
+  const serverId = db.prepare("SELECT value FROM meta WHERE key = 'server_id'").get().value;
   const getHabitUpdatedStmt = db.prepare('SELECT updated_at FROM habits WHERE id = ?');
   const upsertHabitStmt = db.prepare(`
     INSERT INTO habits(id, payload, updated_at, server_seq)
@@ -329,6 +334,7 @@ export function createHabitsServer(options = {}) {
         try {
           db.exec('BEGIN IMMEDIATE');
           let seq = Number(getSeqStmt.get()?.value || 0);
+          const baseSeq = seq;
 
           for (const h of incomingHabits) {
             if (!h || typeof h.id !== 'string' || typeof h.updatedAt !== 'string') continue;
@@ -362,6 +368,8 @@ export function createHabitsServer(options = {}) {
 
           sendJson(res, 200, {
             ok: true,
+            serverId,
+            baseSeq,
             serverSeq: seq,
             habits: changedHabits,
             entries: changedEntries,

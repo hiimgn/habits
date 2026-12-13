@@ -288,9 +288,9 @@ test('Case 7: Goodness & neutral delta semantics (weight always neutral, negativ
 test('Case 8: Average group averages multiple logs per day & computes weight period change cleanly', () => {
   const weightHabit = makeHabit({ type: 'weight', target: 65, unit: 'kg', createdAt: '2026-11-01T00:00:00.000Z' });
   const entries = [
-    makeEntry({ kind: 'measure', dateKey: '2026-12-02', occurredAt: '2026-12-02T07:00:00.000Z', value: 70 }),
-    makeEntry({ kind: 'measure', dateKey: '2026-12-02', occurredAt: '2026-12-02T20:00:00.000Z', value: 72 }), // day avg = 71, NOT 142
-    makeEntry({ kind: 'measure', dateKey: '2026-12-08', occurredAt: '2026-12-08T08:00:00.000Z', value: 68 }),
+    makeEntry({ kind: 'measure', dateKey: '2026-12-02', occurredAt: '2026-12-02T07:00:00', value: 70 }),
+    makeEntry({ kind: 'measure', dateKey: '2026-12-02', occurredAt: '2026-12-02T20:00:00', value: 72 }), // day avg = 71, NOT 142
+    makeEntry({ kind: 'measure', dateKey: '2026-12-08', occurredAt: '2026-12-08T08:00:00', value: 68 }),
   ];
 
   const stats = computeHabitPeriodStats(weightHabit, entries, {

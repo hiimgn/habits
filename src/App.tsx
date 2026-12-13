@@ -532,6 +532,24 @@ export function App() {
     };
   }, [reloadFromDb]);
 
+  // Android keeps the app alive in the background, so also auto-sync when it returns to the foreground.
+  useEffect(() => {
+    if (!ready) return;
+    const handleResume = async () => {
+      if (document.visibilityState !== 'visible') return;
+      try {
+        const current = await loadSettings();
+        if (!current.autoSync || getEffectiveServerBaseUrl(current.serverUrl) === null) return;
+        await syncWithServer(current, false);
+        await reloadFromDb();
+      } catch {
+        // Silently stay offline when away from dorm LAN.
+      }
+    };
+    document.addEventListener('visibilitychange', handleResume);
+    return () => document.removeEventListener('visibilitychange', handleResume);
+  }, [ready, reloadFromDb]);
+
   // Aligned 1-minute tick for >= 1 day Quit counters; 1s live clocks are isolated in leaf components
   // (FloatingLiveTimerPill, TimerDrawer clocks, and LiveQuitSubtitle in HabitCard).
   useEffect(() => {
