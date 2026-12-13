@@ -1,6 +1,10 @@
 apply plugin: 'com.android.application'
 apply plugin: 'org.jetbrains.kotlin.android'
 
+def ciRunNumber = System.getenv("ANDROID_VERSION_CODE")
+def resolvedVersionCode = (ciRunNumber != null && ciRunNumber.isInteger()) ? (100 + ciRunNumber.toInteger()) : 1
+def resolvedVersionName = (ciRunNumber != null && ciRunNumber.isInteger()) ? "1.0.${ciRunNumber}" : "1.0"
+
 android {
     namespace "local.habits.mono"
     compileSdk rootProject.ext.compileSdkVersion
@@ -8,8 +12,8 @@ android {
         applicationId "local.habits.mono"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode resolvedVersionCode
+        versionName resolvedVersionName
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -20,8 +24,23 @@ android {
     kotlinOptions {
         jvmTarget = '21'
     }
+    signingConfigs {
+        debug {
+            def fixedKeystore = rootProject.file("signing.keystore")
+            if (fixedKeystore.exists()) {
+                storeFile fixedKeystore
+                storePassword "android"
+                keyAlias "androiddebugkey"
+                keyPassword "android"
+            }
+        }
+    }
     buildTypes {
+        debug {
+            signingConfig signingConfigs.debug
+        }
         release {
+            signingConfig signingConfigs.debug
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

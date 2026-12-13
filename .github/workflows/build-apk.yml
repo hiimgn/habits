@@ -45,11 +45,15 @@ jobs:
             echo "::warning::DEBUG_KEYSTORE_BASE64 is not set; this APK cannot update an installed one."
           else
             mkdir -p "$HOME/.android"
-            printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$HOME/.android/debug.keystore"
+            printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "android/signing.keystore"
+            cp "android/signing.keystore" "$HOME/.android/debug.keystore"
+            keytool -list -keystore "android/signing.keystore" -storepass android -alias androiddebugkey
           fi
 
       - name: Build Debug APK
         working-directory: android
+        env:
+          ANDROID_VERSION_CODE: ${{ github.run_number }}
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug
