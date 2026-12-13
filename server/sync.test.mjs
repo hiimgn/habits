@@ -139,7 +139,7 @@ test('SYNC_PIN blocks unauthorized LAN clients with 401 and allows matching head
   try {
     const health = await (await fetch(`${baseUrl}/api/health`)).json();
     assert.equal(health.pinRequired, true);
-    assert.equal(health.pinValid, false);
+    assert.equal('pinValid' in health, false);
 
     const noPinRes = await fetch(`${baseUrl}/api/sync`, {
       method: 'POST',

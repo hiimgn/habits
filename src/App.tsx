@@ -369,6 +369,34 @@ export function App() {
     }, 3000);
   }, []);
 
+  const upsertLocalHabits = useCallback((updated: Habit[]) => {
+    if (updated.length === 0) return;
+    setHabits((prev) => {
+      const byId = new Map(updated.map((h) => [h.id, normalizeHabitRecord(h)]));
+      const next = prev.map((h) => byId.get(h.id) ?? h);
+      for (const h of updated) {
+        if (!prev.some((p) => p.id === h.id)) {
+          next.push(byId.get(h.id)!);
+        }
+      }
+      return next;
+    });
+  }, []);
+
+  const upsertLocalEntries = useCallback((updated: HabitEntry[]) => {
+    if (updated.length === 0) return;
+    setEntries((prev) => {
+      const byId = new Map(updated.map((e) => [e.id, e]));
+      const next = prev.map((e) => byId.get(e.id) ?? e);
+      for (const e of updated) {
+        if (!prev.some((p) => p.id === e.id)) {
+          next.push(e);
+        }
+      }
+      return next;
+    });
+  }, []);
+
   const reloadFromDb = useCallback(async () => {
     const [allHabits, allEntries, loadedSettings, lastSyncedAt] = await Promise.all([
       db.habits.toArray(),
@@ -848,7 +876,7 @@ export function App() {
 
         if (reconciled.entriesToUpsert.length > 0) {
           await db.entries.bulkPut(reconciled.entriesToUpsert);
-          await reloadFromDb();
+          upsertLocalEntries(reconciled.entriesToUpsert);
         }
 
         const nextSettings: AppSettings = {
@@ -905,7 +933,7 @@ export function App() {
         setHealthConnectSyncing(false);
       }
     },
-    [reloadFromDb, showToast],
+    [upsertLocalEntries, showToast],
   );
 
   // Load cached Health Connect monthly stats + verify availability & run auto-sync on startup / foreground resume.
@@ -1455,20 +1483,22 @@ export function App() {
       .map((h) => ({ ...h, deletedAt: nowIso, updatedAt: nowIso }));
     if (updates.length === 0) return;
     await db.habits.bulkPut(updates);
-    await reloadFromDb();
+    upsertLocalHabits(updates);
   };
 
   const handleArchiveHabit = async (habit: Habit) => {
     const nowIso = new Date().toISOString();
-    await db.habits.put({ ...habit, archived: true, updatedAt: nowIso });
-    await reloadFromDb();
+    const updated = { ...habit, archived: true, updatedAt: nowIso };
+    await db.habits.put(updated);
+    upsertLocalHabits([updated]);
     showToast(t('toastArchived', { name: habit.name }));
   };
 
   const handleDeleteHabit = async (habit: Habit) => {
     const nowIso = new Date().toISOString();
-    await db.habits.put({ ...habit, deletedAt: nowIso, updatedAt: nowIso });
-    await reloadFromDb();
+    const updated = { ...habit, deletedAt: nowIso, updatedAt: nowIso };
+    await db.habits.put(updated);
+    upsertLocalHabits([updated]);
     showToast(t('toastDeleted', { name: habit.name }));
   };
 
@@ -1484,8 +1514,9 @@ export function App() {
       return false;
     }
     const nowIso = new Date().toISOString();
-    await db.habits.put({ ...habit, archived: false, updatedAt: nowIso });
-    await reloadFromDb();
+    const updated = { ...habit, archived: false, updatedAt: nowIso };
+    await db.habits.put(updated);
+    upsertLocalHabits([updated]);
     showToast(t('toastRestoredHabit', { name: habit.name }));
     return true;
   };
@@ -1511,7 +1542,7 @@ export function App() {
       deletedAt: null,
     };
     await db.entries.put(entry);
-    await reloadFromDb();
+    upsertLocalEntries([entry]);
   };
 
   const toggleDayProgress = async (habit: Habit, dateKey: string) => {
@@ -1545,13 +1576,12 @@ export function App() {
         return;
       }
       if (currentTotal >= effectiveTarget - 1e-6) {
-        await db.entries.bulkPut(
-          dayEntries.map((e) => ({ ...e, deletedAt: nowIso, updatedAt: nowIso })),
-        );
+        const deleted = dayEntries.map((e) => ({ ...e, deletedAt: nowIso, updatedAt: nowIso }));
+        await db.entries.bulkPut(deleted);
+        upsertLocalEntries(deleted);
       } else {
         await addProgressEntry(habit, dateKey, habit.target > 0 ? habit.target : 1);
       }
-      await reloadFromDb();
       return;
     }
 
@@ -1561,10 +1591,9 @@ export function App() {
     }
 
     if (currentTotal >= effectiveTarget - 1e-6 && (stepAmt === 1 || (isHoursHabit && (habit.stepAmount ?? 1) <= 1))) {
-      await db.entries.bulkPut(
-        dayEntries.map((e) => ({ ...e, deletedAt: nowIso, updatedAt: nowIso })),
-      );
-      await reloadFromDb();
+      const deleted = dayEntries.map((e) => ({ ...e, deletedAt: nowIso, updatedAt: nowIso }));
+      await db.entries.bulkPut(deleted);
+      upsertLocalEntries(deleted);
     } else {
       const addVal =
         (habit.stepAmount ?? 1) > 1
@@ -2173,12 +2202,12 @@ export function App() {
         dayRolloverHour: settings.dayRolloverHour,
       });
       await db.entries.put(entry);
-      await reloadFromDb();
+      upsertLocalEntries([entry]);
       showToast(t('toastSavedNote'));
       return;
     }
     const nowIso = new Date().toISOString();
-    await db.entries.put({
+    const entry: HabitEntry = {
       id: createId(),
       habitId,
       dateKey,
@@ -2188,8 +2217,9 @@ export function App() {
       occurredAt: nowIso,
       updatedAt: nowIso,
       deletedAt: null,
-    });
-    await reloadFromDb();
+    };
+    await db.entries.put(entry);
+    upsertLocalEntries([entry]);
     showToast(t('toastSavedNote'));
   };
 
@@ -2197,8 +2227,9 @@ export function App() {
     const existing = entries.find((e) => e.id === entryId);
     if (!existing) return;
     const nowIso = new Date().toISOString();
-    await db.entries.put({ ...existing, deletedAt: nowIso, updatedAt: nowIso });
-    await reloadFromDb();
+    const deleted = { ...existing, deletedAt: nowIso, updatedAt: nowIso };
+    await db.entries.put(deleted);
+    upsertLocalEntries([deleted]);
   };
 
   const handleSaveFreeNote = async (payload: JournalNoteSavePayload) => {
@@ -2206,37 +2237,37 @@ export function App() {
     if (payload.entryId) {
       const existing = entries.find((e) => e.id === payload.entryId);
       if (!existing) return;
-      await db.entries.put(
-        updateFreeNote(
-          existing,
-          {
-            note: payload.note,
-            occurredAt: payload.occurredAt,
-            dateKey: payload.dateKey,
-            hasTime: payload.hasTime,
-          },
-          now,
-        ),
-      );
-    } else {
-      await db.entries.put(
-        createFreeNote({
-          id: createId(),
+      const updated = updateFreeNote(
+        existing,
+        {
           note: payload.note,
-          dateKey: payload.dateKey,
-          dayRolloverHour: settings.dayRolloverHour,
           occurredAt: payload.occurredAt,
+          dateKey: payload.dateKey,
           hasTime: payload.hasTime,
-          now,
-        }),
+        },
+        now,
       );
+      await db.entries.put(updated);
+      upsertLocalEntries([updated]);
+    } else {
+      const created = createFreeNote({
+        id: createId(),
+        note: payload.note,
+        dateKey: payload.dateKey,
+        dayRolloverHour: settings.dayRolloverHour,
+        occurredAt: payload.occurredAt,
+        hasTime: payload.hasTime,
+        now,
+      });
+      await db.entries.put(created);
+      upsertLocalEntries([created]);
     }
-    await reloadFromDb();
   };
 
   const handleDeleteFreeNote = async (entry: HabitEntry) => {
-    await db.entries.put(softDeleteFreeNote(entry));
-    await reloadFromDb();
+    const deleted = softDeleteFreeNote(entry);
+    await db.entries.put(deleted);
+    upsertLocalEntries([deleted]);
   };
 
   const handleSkipDay = async (
@@ -2267,7 +2298,7 @@ export function App() {
       deletedAt: null,
     });
     await db.entries.bulkPut(updates);
-    await reloadFromDb();
+    upsertLocalEntries(updates);
     showToast(t('toastSkippedDay', { date: formatFullDate(dateKey, settings.language) }));
   };
 
@@ -2424,13 +2455,14 @@ export function App() {
                 onSelectHabit={(h) => setDetailHabitId(h.id)}
                 onQuickAction={handleQuickAction}
                 onRefresh={async () => {
-                  await reloadFromDb();
                   if (getEffectiveServerBaseUrl(settings.serverUrl) !== null) {
                     try {
                       await handleManualSync(false);
                     } catch {
                       // Stay offline gracefully on refresh
                     }
+                  } else {
+                    await reloadFromDb();
                   }
                 }}
               />

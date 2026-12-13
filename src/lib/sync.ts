@@ -10,6 +10,15 @@ import type { AppSettings, Habit, HabitEntry, HabitType } from '@/types/habit';
 const META_LAST_SEQ = 'last_server_seq';
 const META_LAST_PUSH_AT = 'last_push_at';
 const META_LAST_SYNCED_AT = 'last_synced_at';
+const HEALTH_TIMEOUT_MS = 5000;
+const SYNC_TIMEOUT_MS = 15000;
+
+let activeSyncPromise: Promise<{
+  serverSeq: number;
+  pushed: number;
+  pulled: number;
+  syncedAt: string;
+}> | null = null;
 
 export interface SyncResponse {
   ok: boolean;
@@ -73,13 +82,14 @@ export async function checkServerConnection(
     const res = await fetch(`${baseUrl}/api/health`, {
       method: 'GET',
       headers: buildHeaders(settings.syncPin),
+      signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS),
     });
     if (!res.ok) {
       return { ok: false, pinRequired: false, error: `HTTP ${res.status}` };
     }
-    const data = (await res.json()) as { ok: boolean; pinRequired?: boolean; pinValid?: boolean };
-    if (data.pinRequired && settings.syncPin.trim() && data.pinValid === false) {
-      return { ok: false, pinRequired: true, error: 'Sai mã PIN đồng bộ' };
+    const data = (await res.json()) as { ok: boolean; pinRequired?: boolean };
+    if (data.pinRequired && !settings.syncPin.trim()) {
+      return { ok: false, pinRequired: true, error: 'Chưa nhập mã PIN đồng bộ' };
     }
     return { ok: Boolean(data.ok), pinRequired: Boolean(data.pinRequired) };
   } catch (err) {
@@ -96,6 +106,10 @@ export async function mergeRecordsIntoLocal(
   incomingHabits: Habit[],
   incomingEntries: HabitEntry[],
 ): Promise<{ mergedHabits: number; mergedEntries: number }> {
+  if (incomingHabits.length === 0 && incomingEntries.length === 0) {
+    return { mergedHabits: 0, mergedEntries: 0 };
+  }
+
   let mergedHabits = 0;
   let mergedEntries = 0;
 
@@ -103,12 +117,20 @@ export async function mergeRecordsIntoLocal(
   const rolloverHour = settings.dayRolloverHour ?? 0;
 
   await db.transaction('rw', db.habits, db.entries, async () => {
-    for (const rawHabit of incomingHabits) {
-      const h = normalizeHabitRecord(rawHabit);
-      const existing = await db.habits.get(h.id);
-      if (!existing || h.updatedAt >= existing.updatedAt) {
-        await db.habits.put(h);
-        mergedHabits += 1;
+    if (incomingHabits.length > 0) {
+      const normalizedHabits = incomingHabits.map(normalizeHabitRecord);
+      const existingHabits = await db.habits.bulkGet(normalizedHabits.map((h) => h.id));
+      const habitsToPut: Habit[] = [];
+      for (let i = 0; i < normalizedHabits.length; i += 1) {
+        const h = normalizedHabits[i];
+        const existing = existingHabits[i];
+        if (!existing || h.updatedAt > existing.updatedAt) {
+          habitsToPut.push(h);
+          mergedHabits += 1;
+        }
+      }
+      if (habitsToPut.length > 0) {
+        await db.habits.bulkPut(habitsToPut);
       }
     }
 
@@ -118,12 +140,22 @@ export async function mergeRecordsIntoLocal(
       habitTypeById.set(h.id, h.type);
     }
 
-    for (const rawEntry of incomingEntries) {
-      const e = normalizeLegacyMeasureRecord(rawEntry, habitTypeById.get(rawEntry.habitId));
-      const existing = await db.entries.get(e.id);
-      if (!existing || e.updatedAt >= existing.updatedAt) {
-        await db.entries.put(e);
-        mergedEntries += 1;
+    if (incomingEntries.length > 0) {
+      const normalizedEntries = incomingEntries.map((rawEntry) =>
+        normalizeLegacyMeasureRecord(rawEntry, habitTypeById.get(rawEntry.habitId)),
+      );
+      const existingEntries = await db.entries.bulkGet(normalizedEntries.map((e) => e.id));
+      const entriesToPut: HabitEntry[] = [];
+      for (let i = 0; i < normalizedEntries.length; i += 1) {
+        const e = normalizedEntries[i];
+        const existing = existingEntries[i];
+        if (!existing || e.updatedAt > existing.updatedAt) {
+          entriesToPut.push(e);
+          mergedEntries += 1;
+        }
+      }
+      if (entriesToPut.length > 0) {
+        await db.entries.bulkPut(entriesToPut);
       }
     }
 
@@ -143,8 +175,7 @@ export async function mergeRecordsIntoLocal(
   return { mergedHabits, mergedEntries };
 }
 
-/** Run two-way incremental sync with NAS server on port 1606. */
-export async function syncWithServer(
+async function runSyncWithServer(
   settings: AppSettings,
   forceFull = false,
 ): Promise<{ serverSeq: number; pushed: number; pulled: number; syncedAt: string }> {
@@ -159,17 +190,17 @@ export async function syncWithServer(
   const sinceSeq = seqMeta ? Number(seqMeta.value) || 0 : 0;
   const lastPushAt = pushMeta?.value || '';
 
-  const allHabits = await db.habits.toArray();
-  const allEntries = await db.entries.toArray();
-
-  const dirtyHabits = lastPushAt
-    ? allHabits.filter((h) => h.updatedAt >= lastPushAt)
-    : allHabits;
-  const dirtyEntries = lastPushAt
-    ? allEntries.filter((e) => e.updatedAt >= lastPushAt)
-    : allEntries;
-
+  // Capture watermark before querying Dexie so concurrent edits aren't skipped.
   const requestTimestamp = new Date().toISOString();
+
+  const [dirtyHabits, dirtyEntries] = await Promise.all([
+    lastPushAt
+      ? db.habits.where('updatedAt').aboveOrEqual(lastPushAt).toArray()
+      : db.habits.toArray(),
+    lastPushAt
+      ? db.entries.where('updatedAt').aboveOrEqual(lastPushAt).toArray()
+      : db.entries.toArray(),
+  ]);
 
   const res = await fetch(`${baseUrl}/api/sync`, {
     method: 'POST',
@@ -179,16 +210,24 @@ export async function syncWithServer(
       habits: dirtyHabits,
       entries: dirtyEntries,
     }),
+    signal: AbortSignal.timeout(SYNC_TIMEOUT_MS),
   });
 
   if (res.status === 401) {
     throw new Error('Sai hoặc thiếu mã PIN đồng bộ (xem biến SYNC_PIN trên OMV).');
+  }
+  if (res.status === 429) {
+    throw new Error('Thử sai mã PIN quá nhiều lần. Vui lòng đợi vài phút rồi thử lại.');
   }
   if (!res.ok) {
     throw new Error(`Lỗi đồng bộ từ server (${res.status})`);
   }
 
   const data = (await res.json()) as SyncResponse;
+  if (!data?.ok || typeof data.serverSeq !== 'number' || !Number.isFinite(data.serverSeq)) {
+    throw new Error('Phản hồi đồng bộ từ server không hợp lệ.');
+  }
+
   const { mergedHabits, mergedEntries } = await mergeRecordsIntoLocal(
     data.habits || [],
     data.entries || [],
@@ -206,6 +245,20 @@ export async function syncWithServer(
     pulled: mergedHabits + mergedEntries,
     syncedAt: requestTimestamp,
   };
+}
+
+/** Run two-way incremental sync with NAS server on port 1606 (single-flight mutex). */
+export async function syncWithServer(
+  settings: AppSettings,
+  forceFull = false,
+): Promise<{ serverSeq: number; pushed: number; pulled: number; syncedAt: string }> {
+  if (activeSyncPromise) {
+    return activeSyncPromise;
+  }
+  activeSyncPromise = runSyncWithServer(settings, forceFull).finally(() => {
+    activeSyncPromise = null;
+  });
+  return activeSyncPromise;
 }
 
 export async function getLastSyncedAt(): Promise<string | null> {
