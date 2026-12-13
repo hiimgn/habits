@@ -533,15 +533,21 @@ export function App() {
   }, [reloadFromDb]);
 
   // Android keeps the app alive in the background, so also auto-sync when it returns to the foreground.
+  const lastLanResumeSyncMsRef = useRef(0);
   useEffect(() => {
     if (!ready) return;
     const handleResume = async () => {
       if (document.visibilityState !== 'visible') return;
+      if (Date.now() - lastLanResumeSyncMsRef.current < 30_000) return;
+      lastLanResumeSyncMsRef.current = Date.now();
       try {
         const current = await loadSettings();
         if (!current.autoSync || getEffectiveServerBaseUrl(current.serverUrl) === null) return;
-        await syncWithServer(current, false);
-        await reloadFromDb();
+        const res = await syncWithServer(current, false);
+        setSyncStatus((prev) => ({ ...prev, lastSyncedAt: res.syncedAt }));
+        if (res.pulled > 0) {
+          await reloadFromDb();
+        }
       } catch {
         // Silently stay offline when away from dorm LAN.
       }

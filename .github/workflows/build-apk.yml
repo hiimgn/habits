@@ -45,7 +45,7 @@ jobs:
             echo "::warning::DEBUG_KEYSTORE_BASE64 is not set; this APK cannot update an installed one."
           else
             mkdir -p "$HOME/.android"
-            echo "$DEBUG_KEYSTORE_BASE64" | base64 -d > "$HOME/.android/debug.keystore"
+            printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$HOME/.android/debug.keystore"
           fi
 
       - name: Build Debug APK
