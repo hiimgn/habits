@@ -872,8 +872,13 @@ export function App() {
       healthSyncRunningRef.current = true;
       setHealthConnectSyncing(true);
       try {
-        const days = options?.days ?? 14;
         const curSettings = settingsRef.current;
+        const lastSyncedIso = curSettings.integrationStates?.healthConnect?.lastSyncedAt;
+        const lastSyncedMs = lastSyncedIso ? Date.parse(lastSyncedIso) : NaN;
+        const incrementalDays = Number.isFinite(lastSyncedMs)
+          ? Math.max(2, Math.min(14, Math.ceil((Date.now() - lastSyncedMs) / 86_400_000) + 1))
+          : 14;
+        const days = options?.days ?? incrementalDays;
         const endDateKey = getEffectiveDateKey(new Date(), curSettings.dayRolloverHour);
         const startDateKey = addDays(endDateKey, -Math.max(1, days - 1));
         const data = await readHealthConnectRange({ startDateKey, endDateKey });
@@ -946,12 +951,20 @@ export function App() {
           err instanceof Error
             ? err.message
             : translate(settingsRef.current.language, 'toastSyncFailed');
+        // Back off auto-sync extra time when Health Connect reports rate-limit quota exhaustion.
+        if (/quota|rate limit/i.test(message)) {
+          lastHealthAutoSyncMsRef.current = Date.now() + 15 * 60 * 1000;
+        } else {
+          lastHealthAutoSyncMsRef.current = Date.now();
+        }
         if (!options?.silent) {
           showToast(message);
         }
         return { ok: false, message };
       } finally {
-        lastHealthAutoSyncMsRef.current = Date.now();
+        if (lastHealthAutoSyncMsRef.current < Date.now()) {
+          lastHealthAutoSyncMsRef.current = Date.now();
+        }
         healthSyncRunningRef.current = false;
         setHealthConnectSyncing(false);
       }
@@ -972,7 +985,7 @@ export function App() {
       if (cancelled) return;
       const lastSyncedIso = settingsRef.current.integrationStates?.healthConnect?.lastSyncedAt;
       const lastSyncedMs = lastSyncedIso ? Date.parse(lastSyncedIso) : NaN;
-      const recentlySynced = Number.isFinite(lastSyncedMs) && Date.now() - lastSyncedMs < 5 * 60 * 1000;
+      const recentlySynced = Number.isFinite(lastSyncedMs) && Date.now() - lastSyncedMs < 15 * 60 * 1000;
       if (recentlySynced) {
         lastHealthAutoSyncMsRef.current = lastSyncedMs;
       }
@@ -982,21 +995,27 @@ export function App() {
         settingsRef.current.healthConnectAutoSync !== false &&
         !recentlySynced
       ) {
-        void syncHealthConnectNow({ days: 14, silent: true });
+        void syncHealthConnectNow({ silent: true });
       }
     })();
 
     const handleVisibility = () => {
       if (document.visibilityState !== 'visible') return;
+      if (
+        settingsRef.current.healthConnectAutoSync === false ||
+        Date.now() - lastHealthAutoSyncMsRef.current < 15 * 60 * 1000
+      ) {
+        return;
+      }
       void (async () => {
         const { availability, hasCoreRead } = await refreshHealthConnectStatus();
         if (
           availability === 'available' &&
           hasCoreRead &&
           settingsRef.current.healthConnectAutoSync !== false &&
-          Date.now() - lastHealthAutoSyncMsRef.current >= 5 * 60 * 1000
+          Date.now() - lastHealthAutoSyncMsRef.current >= 15 * 60 * 1000
         ) {
-          void syncHealthConnectNow({ days: 14, silent: true });
+          void syncHealthConnectNow({ silent: true });
         }
       })();
     };
@@ -1048,8 +1067,8 @@ export function App() {
     };
     setSettings(nextSettings);
     await saveSettings(nextSettings);
-    // Initial sync reads the past 30 days to populate both habits and Monthly Stats immediately.
-    const syncRes = await syncHealthConnectNow({ days: 30, silent: false });
+    // Initial sync reads the past 14 days via lightweight session + daily aggregate queries.
+    const syncRes = await syncHealthConnectNow({ days: 14, silent: false });
     return {
       ok: true,
       message: syncRes.message || t('hcConnectedToast'),
@@ -2649,7 +2668,7 @@ export function App() {
             onSendTestNotification={handleSendTestNotification}
             onConnectHealthConnect={handleConnectHealthConnect}
             onDisconnectHealthConnect={handleDisconnectHealthConnect}
-            onSyncHealthConnect={() => syncHealthConnectNow({ days: 14, silent: false })}
+            onSyncHealthConnect={() => syncHealthConnectNow({ silent: false })}
             onOpenHealthConnectSettings={handleOpenHealthConnectSettings}
             onManualSync={handleManualSync}
             onExportJson={handleExportJson}

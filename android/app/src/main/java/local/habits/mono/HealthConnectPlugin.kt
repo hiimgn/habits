@@ -27,6 +27,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -54,9 +56,14 @@ class HealthConnectPlugin : Plugin() {
     )
 
     private val pluginScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val readMutex = Mutex()
     private var permissionLauncher: ActivityResultLauncher<Set<String>>? = null
     @Volatile
     private var pendingPermissionCall: PluginCall? = null
+    @Volatile
+    private var cachedGrantedPermissions: Set<String>? = null
+    @Volatile
+    private var cachedPermissionsAtMs: Long = 0L
 
     private val exercisePermission = HealthPermission.getReadPermission(ExerciseSessionRecord::class)
     private val stepsPermission = HealthPermission.getReadPermission(StepsRecord::class)
@@ -88,6 +95,8 @@ class HealthConnectPlugin : Plugin() {
         try {
             val contract = PermissionController.createRequestPermissionResultContract()
             permissionLauncher = hostActivity.registerForActivityResult(contract) { granted ->
+                cachedGrantedPermissions = granted
+                cachedPermissionsAtMs = System.currentTimeMillis()
                 val call = pendingPermissionCall
                 pendingPermissionCall = null
                 if (call != null) {
@@ -139,7 +148,7 @@ class HealthConnectPlugin : Plugin() {
         pluginScope.launch {
             try {
                 val client = HealthConnectClient.getOrCreate(ctx.applicationContext)
-                val granted = client.permissionController.getGrantedPermissions()
+                val granted = getGrantedPermissionsCached(client)
                 call.resolve(buildPermissionResult(granted))
             } catch (ex: Exception) {
                 call.reject("Failed to check Health Connect permissions: ${ex.message}", ex)
@@ -276,186 +285,147 @@ class HealthConnectPlugin : Plugin() {
         }
 
         pluginScope.launch {
-            try {
-                val client = HealthConnectClient.getOrCreate(ctx.applicationContext)
-                val granted = client.permissionController.getGrantedPermissions()
+            readMutex.withLock {
+                try {
+                    val client = HealthConnectClient.getOrCreate(ctx.applicationContext)
+                    val granted = getGrantedPermissionsCached(client)
 
-                val startLocalDateTime = startDate.atStartOfDay()
-                val endLocalDateTime = endDate.plusDays(1).atStartOfDay()
-                val startInstant = startLocalDateTime.atZone(zoneId).toInstant()
-                val endInstant = endLocalDateTime.atZone(zoneId).toInstant()
+                    val startLocalDateTime = startDate.atStartOfDay()
+                    val endLocalDateTime = endDate.plusDays(1).atStartOfDay()
+                    val startInstant = startLocalDateTime.atZone(zoneId).toInstant()
+                    val endInstant = endLocalDateTime.atZone(zoneId).toInstant()
 
-                val workoutsArray = JSArray()
-                val dailyArray = JSArray()
-                val sleepArray = JSArray()
+                    val workoutsArray = JSArray()
+                    val dailyArray = JSArray()
+                    val sleepArray = JSArray()
+                    val dailyDistanceByDate = HashMap<String, Long>()
 
-                if (granted.contains(exercisePermission)) {
-                    val sessions = readAllRecords(
-                        client,
-                        ExerciseSessionRecord::class,
-                        TimeRangeFilter.between(startInstant, endInstant),
-                    )
-                    // Bulk-read distance & active calories once for the whole range instead of calling
-                    // client.aggregate() per workout session, which trips Health Connect rate-limit quotas.
-                    val distanceRecords = if (sessions.isNotEmpty() && granted.contains(distancePermission)) {
+                    val dailyMetrics = mutableSetOf<androidx.health.connect.client.aggregate.AggregateMetric<*>>()
+                    if (granted.contains(stepsPermission)) {
+                        dailyMetrics.add(StepsRecord.COUNT_TOTAL)
+                    }
+                    if (granted.contains(activeCaloriesPermission)) {
+                        dailyMetrics.add(ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL)
+                    }
+                    if (granted.contains(totalCaloriesPermission)) {
+                        dailyMetrics.add(TotalCaloriesBurnedRecord.ENERGY_TOTAL)
+                    }
+                    if (granted.contains(distancePermission)) {
+                        dailyMetrics.add(DistanceRecord.DISTANCE_TOTAL)
+                    }
+
+                    if (dailyMetrics.isNotEmpty()) {
                         try {
-                            readAllRecords(
-                                client,
-                                DistanceRecord::class,
-                                TimeRangeFilter.between(startInstant, endInstant),
-                            )
-                        } catch (_: Exception) {
-                            emptyList()
-                        }
-                    } else {
-                        emptyList()
-                    }
-                    val activeCaloriesRecords =
-                        if (sessions.isNotEmpty() && granted.contains(activeCaloriesPermission)) {
-                            try {
-                                readAllRecords(
-                                    client,
-                                    ActiveCaloriesBurnedRecord::class,
-                                    TimeRangeFilter.between(startInstant, endInstant),
-                                )
-                            } catch (_: Exception) {
-                                emptyList()
-                            }
-                        } else {
-                            emptyList()
-                        }
-
-                    for (session in sessions) {
-                        val startZone = session.startZoneOffset ?: zoneId.rules.getOffset(session.startTime)
-                        val sessionDateKey = session.startTime.atZone(zoneId).toLocalDate()
-                            .format(DateTimeFormatter.ISO_LOCAL_DATE)
-                        val durationSeconds = Duration.between(session.startTime, session.endTime)
-                            .seconds
-                            .coerceAtLeast(0L)
-
-                        val sessionOrigin = session.metadata.dataOrigin.packageName
-                        val item = JSObject()
-                        item.put("id", session.metadata.id)
-                        item.put("dateKey", sessionDateKey)
-                        item.put("startedAt", session.startTime.atOffset(startZone).toString())
-                        item.put("endedAt", session.endTime.atOffset(startZone).toString())
-                        item.put("durationSeconds", durationSeconds)
-                        item.put("sportType", mapExerciseType(session.exerciseType))
-                        item.put("exerciseTypeCode", session.exerciseType)
-                        if (!session.title.isNullOrBlank()) {
-                            item.put("title", session.title)
-                        }
-                        if (!session.notes.isNullOrBlank()) {
-                            item.put("notes", session.notes)
-                        }
-                        item.put("sourcePackage", sessionOrigin)
-                        item.put("sourceProviderId", "healthConnect")
-
-                        if (session.endTime.isAfter(session.startTime)) {
-                            if (distanceRecords.isNotEmpty()) {
-                                val meters = sumOverlappingMetric(
-                                    records = distanceRecords,
-                                    sessionStart = session.startTime,
-                                    sessionEnd = session.endTime,
-                                    preferredOrigin = sessionOrigin,
-                                    getStart = { it.startTime },
-                                    getEnd = { it.endTime },
-                                    getOrigin = { it.metadata.dataOrigin.packageName },
-                                    getValue = { it.distance.inMeters },
-                                )
-                                if (meters > 0.0) {
-                                    item.put("distanceMeters", meters.roundToLong())
-                                }
-                            }
-                            if (activeCaloriesRecords.isNotEmpty()) {
-                                val kcal = sumOverlappingMetric(
-                                    records = activeCaloriesRecords,
-                                    sessionStart = session.startTime,
-                                    sessionEnd = session.endTime,
-                                    preferredOrigin = sessionOrigin,
-                                    getStart = { it.startTime },
-                                    getEnd = { it.endTime },
-                                    getOrigin = { it.metadata.dataOrigin.packageName },
-                                    getValue = { it.energy.inKilocalories },
-                                )
-                                if (kcal > 0.0) {
-                                    item.put("caloriesKcal", kcal.roundToInt())
-                                }
-                            }
-                        }
-
-                        workoutsArray.put(item)
-                    }
-                }
-
-                val dailyMetrics = mutableSetOf<androidx.health.connect.client.aggregate.AggregateMetric<*>>()
-                if (granted.contains(stepsPermission)) {
-                    dailyMetrics.add(StepsRecord.COUNT_TOTAL)
-                }
-                if (granted.contains(activeCaloriesPermission)) {
-                    dailyMetrics.add(ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL)
-                }
-                if (granted.contains(totalCaloriesPermission)) {
-                    dailyMetrics.add(TotalCaloriesBurnedRecord.ENERGY_TOTAL)
-                }
-                if (granted.contains(distancePermission)) {
-                    dailyMetrics.add(DistanceRecord.DISTANCE_TOTAL)
-                }
-
-                if (dailyMetrics.isNotEmpty()) {
-                    try {
-                        val buckets = client.aggregateGroupByPeriod(
-                            AggregateGroupByPeriodRequest(
-                                metrics = dailyMetrics,
-                                timeRangeFilter = TimeRangeFilter.between(
-                                    startLocalDateTime,
-                                    endLocalDateTime,
+                            val buckets = client.aggregateGroupByPeriod(
+                                AggregateGroupByPeriodRequest(
+                                    metrics = dailyMetrics,
+                                    timeRangeFilter = TimeRangeFilter.between(
+                                        startLocalDateTime,
+                                        endLocalDateTime,
+                                    ),
+                                    timeRangeSlicer = Period.ofDays(1),
                                 ),
-                                timeRangeSlicer = Period.ofDays(1),
-                            ),
-                        )
-                        for (bucket in buckets) {
-                            val steps = bucket.result[StepsRecord.COUNT_TOTAL] ?: 0L
-                            val activeKcal =
-                                bucket.result[ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL]
-                                    ?.inKilocalories
-                                    ?.roundToInt() ?: 0
-                            val totalKcal =
-                                bucket.result[TotalCaloriesBurnedRecord.ENERGY_TOTAL]
-                                    ?.inKilocalories
-                                    ?.roundToInt()
-                            val distanceMeters =
-                                bucket.result[DistanceRecord.DISTANCE_TOTAL]
-                                    ?.inMeters
-                                    ?.roundToLong()
+                            )
+                            for (bucket in buckets) {
+                                val steps = bucket.result[StepsRecord.COUNT_TOTAL] ?: 0L
+                                val activeKcal =
+                                    bucket.result[ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL]
+                                        ?.inKilocalories
+                                        ?.roundToInt() ?: 0
+                                val totalKcal =
+                                    bucket.result[TotalCaloriesBurnedRecord.ENERGY_TOTAL]
+                                        ?.inKilocalories
+                                        ?.roundToInt()
+                                val distanceMeters =
+                                    bucket.result[DistanceRecord.DISTANCE_TOTAL]
+                                        ?.inMeters
+                                        ?.roundToLong()
 
-                            if (
-                                steps <= 0L &&
-                                activeKcal <= 0 &&
-                                (totalKcal ?: 0) <= 0 &&
-                                (distanceMeters ?: 0L) <= 0L
-                            ) {
-                                continue
-                            }
+                                if (
+                                    steps <= 0L &&
+                                    activeKcal <= 0 &&
+                                    (totalKcal ?: 0) <= 0 &&
+                                    (distanceMeters ?: 0L) <= 0L
+                                ) {
+                                    continue
+                                }
 
-                            val dayKey = bucket.startTime.toLocalDate()
-                                .format(DateTimeFormatter.ISO_LOCAL_DATE)
-                            val dayObj = JSObject()
-                            dayObj.put("dateKey", dayKey)
-                            dayObj.put("steps", steps)
-                            dayObj.put("activeCaloriesKcal", activeKcal)
-                            if (totalKcal != null && totalKcal > 0) {
-                                dayObj.put("totalCaloriesKcal", totalKcal)
+                                val dayKey = bucket.startTime.toLocalDate()
+                                    .format(DateTimeFormatter.ISO_LOCAL_DATE)
+                                val dayObj = JSObject()
+                                dayObj.put("dateKey", dayKey)
+                                dayObj.put("steps", steps)
+                                dayObj.put("activeCaloriesKcal", activeKcal)
+                                if (totalKcal != null && totalKcal > 0) {
+                                    dayObj.put("totalCaloriesKcal", totalKcal)
+                                }
+                                if (distanceMeters != null && distanceMeters > 0L) {
+                                    dayObj.put("distanceMeters", distanceMeters)
+                                    dailyDistanceByDate[dayKey] = distanceMeters
+                                }
+                                dayObj.put("sourceProviderId", "healthConnect")
+                                dailyArray.put(dayObj)
                             }
-                            if (distanceMeters != null && distanceMeters > 0L) {
-                                dayObj.put("distanceMeters", distanceMeters)
+                        } catch (ex: Exception) {
+                            if (ex.message?.contains("quota", ignoreCase = true) == true) {
+                                throw ex
                             }
-                            dayObj.put("sourceProviderId", "healthConnect")
-                            dailyArray.put(dayObj)
                         }
-                    } catch (_: Exception) {
                     }
-                }
+
+                    // Only read lightweight session records (ExerciseSessionRecord & SleepSessionRecord).
+                    // Never read raw DistanceRecord / ActiveCaloriesBurnedRecord pages, which contain tens of
+                    // thousands of wearable pedometer samples and exhaust Health Connect memory/request quotas.
+                    if (granted.contains(exercisePermission)) {
+                        val sessions = readAllRecords(
+                            client,
+                            ExerciseSessionRecord::class,
+                            TimeRangeFilter.between(startInstant, endInstant),
+                        )
+                        val runningCountByDate = HashMap<String, Int>()
+                        for (session in sessions) {
+                            if (mapExerciseType(session.exerciseType) == "running") {
+                                val dk = session.startTime.atZone(zoneId).toLocalDate()
+                                    .format(DateTimeFormatter.ISO_LOCAL_DATE)
+                                runningCountByDate[dk] = (runningCountByDate[dk] ?: 0) + 1
+                            }
+                        }
+
+                        for (session in sessions) {
+                            val startZone = session.startZoneOffset ?: zoneId.rules.getOffset(session.startTime)
+                            val sessionDateKey = session.startTime.atZone(zoneId).toLocalDate()
+                                .format(DateTimeFormatter.ISO_LOCAL_DATE)
+                            val durationSeconds = Duration.between(session.startTime, session.endTime)
+                                .seconds
+                                .coerceAtLeast(0L)
+                            val sportType = mapExerciseType(session.exerciseType)
+
+                            val item = JSObject()
+                            item.put("id", session.metadata.id)
+                            item.put("dateKey", sessionDateKey)
+                            item.put("startedAt", session.startTime.atOffset(startZone).toString())
+                            item.put("endedAt", session.endTime.atOffset(startZone).toString())
+                            item.put("durationSeconds", durationSeconds)
+                            item.put("sportType", sportType)
+                            item.put("exerciseTypeCode", session.exerciseType)
+                            if (!session.title.isNullOrBlank()) {
+                                item.put("title", session.title)
+                            }
+                            if (!session.notes.isNullOrBlank()) {
+                                item.put("notes", session.notes)
+                            }
+                            item.put("sourcePackage", session.metadata.dataOrigin.packageName)
+                            item.put("sourceProviderId", "healthConnect")
+                            if (sportType == "running" && runningCountByDate[sessionDateKey] == 1) {
+                                val dayMeters = dailyDistanceByDate[sessionDateKey]
+                                if (dayMeters != null && dayMeters > 0L) {
+                                    item.put("distanceMeters", dayMeters)
+                                }
+                            }
+
+                            workoutsArray.put(item)
+                        }
+                    }
 
                 if (granted.contains(sleepPermission)) {
                     val sleepStartInstant = startInstant.minus(Duration.ofHours(16))
@@ -563,52 +533,32 @@ class HealthConnectPlugin : Plugin() {
                     }
                 }
 
-                val payload = JSObject()
-                payload.put("workouts", workoutsArray)
-                payload.put("daily", dailyArray)
-                payload.put("sleep", sleepArray)
-                payload.put("stress", JSArray())
-                call.resolve(payload)
-            } catch (ex: Exception) {
-                call.reject("Failed to read Health Connect data: ${ex.message}", ex)
+                    val payload = JSObject()
+                    payload.put("workouts", workoutsArray)
+                    payload.put("daily", dailyArray)
+                    payload.put("sleep", sleepArray)
+                    payload.put("stress", JSArray())
+                    call.resolve(payload)
+                } catch (ex: Exception) {
+                    call.reject("Failed to read Health Connect data: ${ex.message}", ex)
+                }
             }
         }
     }
 
-    private fun <T> sumOverlappingMetric(
-        records: List<T>,
-        sessionStart: Instant,
-        sessionEnd: Instant,
-        preferredOrigin: String,
-        getStart: (T) -> Instant,
-        getEnd: (T) -> Instant,
-        getOrigin: (T) -> String,
-        getValue: (T) -> Double,
-    ): Double {
-        val byOrigin = HashMap<String, Double>()
-        for (record in records) {
-            val recStart = getStart(record)
-            val recEnd = getEnd(record)
-            if (!recEnd.isAfter(sessionStart) || !recStart.isBefore(sessionEnd)) {
-                continue
-            }
-            val recMs = Duration.between(recStart, recEnd).toMillis()
-            val ratio = if (recMs <= 0L) {
-                if (!recStart.isBefore(sessionStart) && !recStart.isAfter(sessionEnd)) 1.0 else 0.0
-            } else {
-                val overlapStart = if (recStart.isAfter(sessionStart)) recStart else sessionStart
-                val overlapEnd = if (recEnd.isBefore(sessionEnd)) recEnd else sessionEnd
-                val overlapMs = Duration.between(overlapStart, overlapEnd).toMillis().coerceAtLeast(0L)
-                (overlapMs.toDouble() / recMs.toDouble()).coerceIn(0.0, 1.0)
-            }
-            if (ratio <= 0.0) continue
-            val value = getValue(record)
-            if (value <= 0.0) continue
-            val origin = getOrigin(record)
-            byOrigin[origin] = (byOrigin[origin] ?: 0.0) + value * ratio
+    private suspend fun getGrantedPermissionsCached(
+        client: HealthConnectClient,
+        maxAgeMs: Long = 60_000L,
+    ): Set<String> {
+        val now = System.currentTimeMillis()
+        val cached = cachedGrantedPermissions
+        if (cached != null && now - cachedPermissionsAtMs < maxAgeMs) {
+            return cached
         }
-        if (byOrigin.isEmpty()) return 0.0
-        return byOrigin[preferredOrigin] ?: byOrigin.values.maxOrNull() ?: 0.0
+        val fresh = client.permissionController.getGrantedPermissions()
+        cachedGrantedPermissions = fresh
+        cachedPermissionsAtMs = now
+        return fresh
     }
 
     private suspend fun <T : androidx.health.connect.client.records.Record> readAllRecords(
@@ -623,7 +573,7 @@ class HealthConnectPlugin : Plugin() {
                 ReadRecordsRequest(
                     recordType = recordType,
                     timeRangeFilter = timeRangeFilter,
-                    pageSize = 5000,
+                    pageSize = 500,
                     pageToken = pageToken,
                 ),
             )
