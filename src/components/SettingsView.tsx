@@ -9,7 +9,6 @@ import {
   CloudDownload,
   CloudUpload,
   Download,
-  KeyRound,
   RefreshCw,
   Trash2,
   Upload,
@@ -576,7 +575,7 @@ export function SettingsView({
       ? {
           title: t('omvPushConfirmTitle'),
           description: t('omvPushConfirmDesc'),
-          confirmLabel: t('omvPushOverwriteBtn'),
+          confirmLabel: t('omvPushConfirmBtn'),
           destructive: false,
           onConfirm: async () => {
             await onPushOverwriteServer();
@@ -587,7 +586,7 @@ export function SettingsView({
         ? {
             title: t('omvPullConfirmTitle'),
             description: t('omvPullConfirmDesc'),
-            confirmLabel: t('omvPullReplaceBtn'),
+            confirmLabel: t('omvPullConfirmBtn'),
             destructive: true,
             onConfirm: async () => {
               await onPullReplaceLocal();
@@ -891,9 +890,9 @@ export function SettingsView({
               </div>
 
               <div className="p-3.5 space-y-3">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-end">
                   <div>
-                    <label className="text-xs font-medium text-[var(--text-secondary)] block mb-1">
+                    <label className="text-xs font-medium text-[var(--text-secondary)] block mb-1 truncate">
                       {t('syncServerUrlLabel')}
                     </label>
                     <Input
@@ -904,7 +903,7 @@ export function SettingsView({
                     />
                   </div>
                   <div>
-                    <label className="text-xs font-medium text-[var(--text-secondary)] block mb-1">
+                    <label className="text-xs font-medium text-[var(--text-secondary)] block mb-1 truncate">
                       {t('syncPinLabel')}
                     </label>
                     <Input
@@ -919,6 +918,16 @@ export function SettingsView({
 
                 <div className="grid grid-cols-2 gap-2">
                   <Button
+                    variant="outline"
+                    size="md"
+                    onClick={handleTestPing}
+                    disabled={pinging}
+                    className="rounded-lg w-full bg-[var(--bg-surface)]"
+                  >
+                    <Wifi className="w-3.5 h-3.5" strokeWidth={1.75} />
+                    {t('testConnBtn')}
+                  </Button>
+                  <Button
                     variant="primary"
                     size="md"
                     onClick={() => onManualSync(false)}
@@ -930,16 +939,6 @@ export function SettingsView({
                       strokeWidth={1.75}
                     />
                     {t('syncNowBtn')}
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="md"
-                    onClick={handleTestPing}
-                    disabled={pinging}
-                    className="rounded-lg w-full bg-[var(--bg-surface)]"
-                  >
-                    <Wifi className="w-3.5 h-3.5" strokeWidth={1.75} />
-                    {t('testConnBtn')}
                   </Button>
                 </div>
 
@@ -978,56 +977,46 @@ export function SettingsView({
                 </button>
 
                 {omvAdvancedOpen ? (
-                  <div className="px-3.5 pb-3.5 pt-1 space-y-4 border-t border-[var(--border-subtle)]/60">
-                    {/* 1. Sync Full / One-Way Overwrite */}
+                  <div className="px-3.5 pb-3.5 pt-1 space-y-3.5 border-t border-[var(--border-subtle)]/60">
+                    {/* 1. One-Way Overwrite: Local | Cloud */}
                     <div className="space-y-2 pt-2">
-                      <div className="text-xs font-medium text-[var(--text-primary)]">
-                        {t('omvDirectionLabel')}
-                      </div>
-                      <p className="text-xs text-[var(--text-muted)] leading-relaxed">
-                        {t('omvDirectionHint')}
-                      </p>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-0.5">
+                      <SettingsHelpLabel
+                        label={t('omvDirectionLabel')}
+                        helpText={t('omvDirectionHint')}
+                        labelClassName="text-xs font-medium"
+                      />
+                      <div className="grid grid-cols-2 gap-2">
                         <Button
                           variant="outline"
                           size="sm"
                           disabled={syncStatus.state === 'syncing'}
                           onClick={() => setConfirmKind('push_overwrite')}
-                          className="rounded-lg h-9 px-3 bg-[var(--bg-surface)] justify-start"
+                          className="rounded-lg h-9 px-3 bg-[var(--bg-surface)] w-full"
                         >
                           <CloudUpload className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
-                          <span className="truncate">{t('omvPushOverwriteBtn')}</span>
+                          <span>{t('omvPushOverwriteBtn')}</span>
                         </Button>
                         <Button
                           variant="outline"
                           size="sm"
                           disabled={syncStatus.state === 'syncing'}
                           onClick={() => setConfirmKind('pull_replace')}
-                          className="rounded-lg h-9 px-3 bg-[var(--bg-surface)] justify-start"
+                          className="rounded-lg h-9 px-3 bg-[var(--bg-surface)] w-full"
                         >
                           <CloudDownload className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
-                          <span className="truncate">{t('omvPullReplaceBtn')}</span>
+                          <span>{t('omvPullReplaceBtn')}</span>
                         </Button>
                       </div>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        disabled={syncStatus.state === 'syncing'}
-                        onClick={() => onManualSync(true)}
-                        className="rounded-lg h-8 px-2.5 text-xs"
-                      >
-                        <RefreshCw className="w-3.5 h-3.5" strokeWidth={1.75} />
-                        {t('syncFullBtn')}
-                      </Button>
                     </div>
 
                     {/* 2. Change OMV Sync PIN */}
                     <div className="space-y-2 pt-3 border-t border-[var(--border-subtle)]/60">
-                      <div className="flex items-center gap-1.5 text-xs font-medium text-[var(--text-primary)]">
-                        <KeyRound className="w-3.5 h-3.5 text-[var(--text-muted)]" strokeWidth={1.75} />
-                        <span>{t('omvChangePinLabel')}</span>
-                      </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <SettingsHelpLabel
+                        label={t('omvChangePinLabel')}
+                        helpText={t('omvChangePinHint')}
+                        labelClassName="text-xs font-medium"
+                      />
+                      <div className="grid grid-cols-2 gap-2">
                         <Input
                           type="password"
                           value={currentPinInput}
