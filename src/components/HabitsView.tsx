@@ -1038,7 +1038,7 @@ export const HabitsView = memo(function HabitsView({
         onOpenSidebar={onOpenSidebar}
         sidebarOpen={sidebarOpen}
         title={headerTitle}
-        className="mb-3 lg:mb-4"
+        className="mb-2.5 lg:mb-4"
         actions={
           <IconButton
             variant="ghost"
@@ -1077,7 +1077,7 @@ export const HabitsView = memo(function HabitsView({
           </IconButton>
         }
         below={
-          <div className="hidden xl:flex items-center justify-end gap-3">
+          <div className="flex items-center justify-end gap-3">
             <SegmentedControl
               size="sm"
               fullWidth={false}
