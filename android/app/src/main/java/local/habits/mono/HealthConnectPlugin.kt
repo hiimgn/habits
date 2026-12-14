@@ -5,7 +5,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import androidx.activity.result.ActivityResultLauncher
-import androidx.health.connect.client.ExperimentalHealthConnectApi
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.HealthConnectFeatures
 import androidx.health.connect.client.PermissionController
@@ -90,7 +89,6 @@ class HealthConnectPlugin : Plugin() {
         HealthPermission.getReadPermission(TotalCaloriesBurnedRecord::class)
     private val historyPermission = HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY
 
-    @OptIn(ExperimentalHealthConnectApi::class)
     private fun isHistoryFeatureSupported(client: HealthConnectClient): Boolean {
         return try {
             client.features.getFeatureStatus(
