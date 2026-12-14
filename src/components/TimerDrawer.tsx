@@ -320,8 +320,9 @@ export function TimerDrawer({
   }, [open]);
 
   const activeMode = timer?.mode || 'stopwatch';
-  const activeHabitId = timer ? timer.habitId : selectedHabitId;
-  const selectedHabit = eligibleHabits.find((h) => h.id === activeHabitId) || null;
+  const rawHabitId = timer ? timer.habitId : selectedHabitId;
+  const selectedHabit = eligibleHabits.find((h) => h.id === rawHabitId) || null;
+  const activeHabitId = selectedHabit ? selectedHabit.id : '';
   const targetSeconds = timer?.targetSeconds ?? lastCountdownSeconds;
   const elapsedMs = getTimerElapsedMs(timer, Date.now());
   const isRunning = Boolean(timer?.startedAtMs);

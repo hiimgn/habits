@@ -120,7 +120,10 @@ export function buildHabitTotalsByDate(entries: HabitEntry[], habitId: string): 
   const totals = new Map<string, number>();
   for (const entry of entries) {
     if (entry.deletedAt || entry.habitId !== habitId || entry.kind !== 'progress') continue;
-    totals.set(entry.dateKey, Math.max(0, (totals.get(entry.dateKey) || 0) + entry.value));
+    totals.set(entry.dateKey, (totals.get(entry.dateKey) || 0) + entry.value);
+  }
+  for (const [dk, total] of totals.entries()) {
+    if (total < 0) totals.set(dk, 0);
   }
   return totals;
 }
@@ -896,7 +899,11 @@ export function calculateHabitStreaks(
   if (todaySkip !== 'fail') {
     let cursor = todayHit ? todayKey : addDays(todayKey, -1);
     for (let guard = 0; guard < 1200; guard += 1) {
-      if (habit.goalType === 'negative' && cursor < earliestKey && !totalsByDate.has(cursor)) {
+      if (
+        (habit.goalType === 'negative' || isPeriodBased) &&
+        cursor < earliestKey &&
+        !totalsByDate.has(cursor)
+      ) {
         break;
       }
       const dt = parseDateKey(cursor);
@@ -1032,7 +1039,11 @@ export function calculateHabitStreakAsOf(
   let activeWeekMisses = 0;
   let cursor = targetDateKey;
   for (let guard = 0; guard < 1200; guard += 1) {
-    if (habit.goalType === 'negative' && cursor < earliestKey && !totalsByDate.has(cursor)) {
+    if (
+      (habit.goalType === 'negative' || isPeriodBased) &&
+      cursor < earliestKey &&
+      !totalsByDate.has(cursor)
+    ) {
       break;
     }
     const dt = parseDateKey(cursor);
@@ -1306,7 +1317,9 @@ export function getQuitDaysOnDate(
       ? pauseMs
       : atMsRaw;
 
-  const resets = habitEntries.filter((e) => !e.deletedAt && e.kind === 'reset');
+  const resets = habitEntries.filter(
+    (e) => !e.deletedAt && e.habitId === habit.id && e.kind === 'reset',
+  );
   const candidateStarts: number[] = [];
 
   if (habit.quitStartedAt) {
@@ -1384,10 +1397,9 @@ export function getQuitNextMilestone(
   if (!hasStarted || habit.quitMilestonesEnabled === false) {
     return { label: null, percent: 0 };
   }
-  const enabledList =
-    habit.quitMilestones !== undefined
-      ? QUIT_MILESTONES.filter((m) => habit.quitMilestones!.includes(m.id))
-      : QUIT_MILESTONES;
+  const enabledList = Array.isArray(habit.quitMilestones)
+    ? QUIT_MILESTONES.filter((m) => habit.quitMilestones!.includes(m.id))
+    : QUIT_MILESTONES;
   if (enabledList.length === 0) {
     return { label: null, percent: 0 };
   }

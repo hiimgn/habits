@@ -331,7 +331,7 @@ export function getRestrictOnlyGroupProgress(
         snapshot?.dayRolloverHour ?? 0,
       );
     const used = getHabitPeriodTotal(habit, totalsByDate, selectedDateKey);
-    const limit = Math.max(0, habit.target);
+    const limit = Number.isFinite(habit.target) ? Math.max(0, habit.target) : 0;
     const remainingRatio =
       limit <= 0
         ? used <= 0

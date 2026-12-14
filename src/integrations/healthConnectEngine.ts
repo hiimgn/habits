@@ -396,8 +396,18 @@ export function reconcileHealthConnectEntries({
 
         const manualTotal = manualProgressByHabitDay.get(`${habit.id}|${dateKey}`) ?? 0;
         const isBinaryYesNoHabit = habit.type === 'count' && habit.target <= 1;
+        const entryId = `${HEALTH_CONNECT_ENTRY_PREFIX}${habit.id}:${dateKey}:workout`;
 
         if (isBinaryYesNoHabit && manualTotal >= habit.target) {
+          const prev = existingById.get(entryId);
+          if (prev && !prev.deletedAt) {
+            entriesToUpsert.push({
+              ...prev,
+              deletedAt: nowIso,
+              updatedAt: nowIso,
+            });
+            affectedHabitIds.add(habit.id);
+          }
           continue;
         }
 
@@ -417,7 +427,6 @@ export function reconcileHealthConnectEntries({
         }
 
         const latestWorkout = matching[matching.length - 1];
-        const entryId = `${HEALTH_CONNECT_ENTRY_PREFIX}${habit.id}:${dateKey}:workout`;
 
         queueIfChanged({
           id: entryId,
@@ -560,12 +569,17 @@ export function mergeHealthConnectCache(
   prev: HealthConnectCache | null | undefined,
   incoming: NormalizedData,
   syncedAt: string,
+  range?: { startDateKey: string; endDateKey: string },
 ): HealthConnectCache {
   const base = prev ?? createEmptyHealthConnectCache();
+  const inSyncedRange = (dateKey: string): boolean =>
+    Boolean(range && dateKey >= range.startDateKey && dateKey <= range.endDateKey);
 
   const workoutsById = new Map<string, Workout>();
   for (const w of base.workouts) {
-    workoutsById.set(w.id, w);
+    if (!inSyncedRange(w.dateKey)) {
+      workoutsById.set(w.id, w);
+    }
   }
   for (const w of incoming.workouts ?? []) {
     workoutsById.set(w.id, w);
@@ -573,7 +587,9 @@ export function mergeHealthConnectCache(
 
   const dailyByDate = new Map<string, DailyActivity>();
   for (const d of base.daily) {
-    dailyByDate.set(d.dateKey, d);
+    if (!inSyncedRange(d.dateKey)) {
+      dailyByDate.set(d.dateKey, d);
+    }
   }
   for (const d of incoming.daily ?? []) {
     dailyByDate.set(d.dateKey, d);
@@ -581,7 +597,9 @@ export function mergeHealthConnectCache(
 
   const sleepByDate = new Map<string, SleepDay>();
   for (const s of base.sleep) {
-    sleepByDate.set(s.dateKey, s);
+    if (!inSyncedRange(s.dateKey)) {
+      sleepByDate.set(s.dateKey, s);
+    }
   }
   for (const s of incoming.sleep ?? []) {
     sleepByDate.set(s.dateKey, s);

@@ -673,20 +673,26 @@ export function StatsView({
       title={t('reportTitle')}
       maxWidthClass="max-w-4xl"
       headerActions={
-        <IconButton
-          variant="surface-elevated"
-          size="sm"
-          onClick={handleShareReport}
-          aria-label={t('shareReportBtn')}
-          title={t('shareReportBtn')}
-        >
-          <Share className="w-4 h-4" strokeWidth={1.75} />
-        </IconButton>
+        activeHabits.length > 0 ? (
+          <IconButton
+            variant="surface-elevated"
+            size="sm"
+            onClick={handleShareReport}
+            aria-label={t('shareReportBtn')}
+            title={t('shareReportBtn')}
+          >
+            <Share className="w-4 h-4" strokeWidth={1.75} />
+          </IconButton>
+        ) : undefined
       }
-      primaryAction={{
-        label: t('saveImageBtn'),
-        onClick: handleSaveImage,
-      }}
+      primaryAction={
+        activeHabits.length > 0
+          ? {
+              label: t('saveImageBtn'),
+              onClick: handleSaveImage,
+            }
+          : undefined
+      }
     >
       {/* Habit filter bar (All habits overview OR individual habit) */}
       {activeHabits.length > 0 ? (
@@ -1004,15 +1010,17 @@ export function StatsView({
         </div>
       )}
 
-      <Button
-        variant="outline"
-        size="lg"
-        onClick={handleShareReport}
-        className="w-full"
-      >
-        <Share className="w-4 h-4 shrink-0" strokeWidth={1.75} />
-        <span>{t('shareReportBtn')}</span>
-      </Button>
+      {activeHabits.length > 0 ? (
+        <Button
+          variant="outline"
+          size="lg"
+          onClick={handleShareReport}
+          className="w-full"
+        >
+          <Share className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+          <span>{t('shareReportBtn')}</span>
+        </Button>
+      ) : null}
 
       {/* Nested Streak List when inspecting a habit inside StatsView */}
       {selectedHabit && singleHabitStats ? (

@@ -291,7 +291,7 @@ function buildResolvedHabitMaps(
       if (dk < earliestKey) earliestKey = dk;
 
       if (entry.kind === 'progress') {
-        totalsByDate.set(dk, Math.max(0, (totalsByDate.get(dk) || 0) + entry.value));
+        totalsByDate.set(dk, (totalsByDate.get(dk) || 0) + entry.value);
       } else if (entry.kind === 'note') {
         noteDates.add(dk);
       } else if (entry.kind === 'skip') {
@@ -319,6 +319,9 @@ function buildResolvedHabitMaps(
           latestMeasureRecByDate.set(dk, { occurredAt: measureIso, value: entry.value });
         }
       }
+    }
+    for (const [dk, total] of totalsByDate.entries()) {
+      if (total < 0) totalsByDate.set(dk, 0);
     }
   }
 
@@ -1834,6 +1837,11 @@ export function computeOverviewPeriodStats(
     }
     if (h.type === 'mood' || h.type === 'weight') {
       return m.measureAvgByDate.has(dk);
+    }
+    if (normalizeHabitGoalType(h.goalType) === 'negative') {
+      if (dk > todayKey || (dk < m.earliestKey && !m.totalsByDate.has(dk))) {
+        return false;
+      }
     }
     return isHabitGoalSatisfied(h, m.totalsByDate.get(dk) || 0);
   };

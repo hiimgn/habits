@@ -6,14 +6,14 @@ import {
   resolveTheme,
 } from './theme';
 
-test('normalizeThemeMode accepts dark, light, system and falls back to dark', () => {
+test('normalizeThemeMode accepts dark, light, system and falls back to system', () => {
   assert.equal(normalizeThemeMode('dark'), 'dark');
   assert.equal(normalizeThemeMode('light'), 'light');
   assert.equal(normalizeThemeMode('system'), 'system');
   assert.equal(normalizeThemeMode('oled'), 'dark');
-  assert.equal(normalizeThemeMode(''), 'dark');
-  assert.equal(normalizeThemeMode(undefined), 'dark');
-  assert.equal(normalizeThemeMode(null), 'dark');
+  assert.equal(normalizeThemeMode(''), 'system');
+  assert.equal(normalizeThemeMode(undefined), 'system');
+  assert.equal(normalizeThemeMode(null), 'system');
 });
 
 test('resolveTheme respects explicit modes and tracks OS preference in system mode', () => {

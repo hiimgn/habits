@@ -6,7 +6,6 @@ import {
   ChevronRight,
   Download,
   RefreshCw,
-  RotateCcw,
   Upload,
   Wifi,
 } from 'lucide-react';
@@ -76,7 +75,6 @@ interface SettingsViewProps {
   onExportJson: () => void;
   onImportJsonFile: (file: File) => void;
   onClearAllData: () => Promise<void> | void;
-  onRestoreDemoData: () => void;
 }
 
 const ROLLOVER_HOURS = [0, 1, 2, 3, 4, 5] as const;
@@ -364,7 +362,6 @@ export function SettingsView({
   onExportJson,
   onImportJsonFile,
   onClearAllData,
-  onRestoreDemoData,
 }: SettingsViewProps) {
   const { t } = useI18n();
   const [step, setStep] = useState(0);
@@ -827,10 +824,6 @@ export function SettingsView({
                 <Button variant="outline" onClick={() => fileInputRef.current?.click()}>
                   <Upload className="w-4 h-4" strokeWidth={1.75} />
                   {t('importJsonBtn')}
-                </Button>
-                <Button variant="outline" onClick={onRestoreDemoData}>
-                  <RotateCcw className="w-4 h-4" strokeWidth={1.75} />
-                  {t('restoreDemoBtn')}
                 </Button>
                 <input
                   ref={fileInputRef}

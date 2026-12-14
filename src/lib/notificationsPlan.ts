@@ -279,10 +279,9 @@ export function buildNotificationPlan({
     if (!Number.isFinite(startMs)) continue;
     const pausedMs = Math.max(0, habit.quitPausedMs || 0);
 
-    const enabledMilestones =
-      habit.quitMilestones !== undefined
-        ? QUIT_MILESTONES.filter((m) => habit.quitMilestones!.includes(m.id))
-        : QUIT_MILESTONES;
+    const enabledMilestones = Array.isArray(habit.quitMilestones)
+      ? QUIT_MILESTONES.filter((m) => habit.quitMilestones!.includes(m.id))
+      : QUIT_MILESTONES;
 
     for (const m of enabledMilestones) {
       const fireAtMs = startMs + pausedMs + m.seconds * 1000;

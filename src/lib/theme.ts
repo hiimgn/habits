@@ -27,7 +27,10 @@ export function normalizeThemeMode(value: unknown): ThemeMode {
   if (value === 'light' || value === 'system' || value === 'dark') {
     return value;
   }
-  return 'dark';
+  if (value === 'oled') {
+    return 'dark';
+  }
+  return 'system';
 }
 
 export function resolveTheme(mode: ThemeMode, systemPrefersDark: boolean): ResolvedTheme {
@@ -43,7 +46,7 @@ export function getThemeSystemBarColors(resolved: ResolvedTheme): SystemBarColor
   return { backgroundColor: '#0a0a0a', isLight: false };
 }
 
-export function loadCachedThemeMode(fallback: ThemeMode = 'dark'): ThemeMode {
+export function loadCachedThemeMode(fallback: ThemeMode = 'system'): ThemeMode {
   try {
     if (typeof localStorage === 'undefined') return fallback;
     const raw = localStorage.getItem(THEME_MODE_STORAGE_KEY);

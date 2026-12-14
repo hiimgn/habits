@@ -121,6 +121,12 @@ class HealthConnectPlugin : Plugin() {
         }
     }
 
+    override fun handleOnResume() {
+        super.handleOnResume()
+        cachedGrantedPermissions = null
+        cachedPermissionsAtMs = 0L
+    }
+
     override fun handleOnDestroy() {
         super.handleOnDestroy()
         pendingPermissionCall?.reject("Plugin destroyed before permission request completed.")
@@ -199,6 +205,9 @@ class HealthConnectPlugin : Plugin() {
             return
         }
 
+        cachedGrantedPermissions = null
+        cachedPermissionsAtMs = 0L
+
         hostActivity.runOnUiThread {
             try {
                 launcher.launch(allReadPermissions)
@@ -215,6 +224,9 @@ class HealthConnectPlugin : Plugin() {
             call.reject("Missing host Activity")
             return
         }
+
+        cachedGrantedPermissions = null
+        cachedPermissionsAtMs = 0L
 
         hostActivity.runOnUiThread {
             try {

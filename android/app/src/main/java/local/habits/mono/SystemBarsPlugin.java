@@ -39,8 +39,8 @@ public class SystemBarsPlugin extends Plugin {
 
     @PluginMethod
     public void setTheme(PluginCall call) {
-        String mode = normalizeMode(call.getString("mode", "dark"));
-        String resolvedTheme = call.getString("resolvedTheme", "dark");
+        String mode = normalizeMode(call.getString("mode", "system"));
+        String resolvedTheme = call.getString("resolvedTheme", null);
         String backgroundColor = call.getString("backgroundColor", null);
 
         Activity activity = getActivity();
@@ -127,7 +127,10 @@ public class SystemBarsPlugin extends Plugin {
         if ("light".equals(mode) || "system".equals(mode) || "dark".equals(mode)) {
             return mode;
         }
-        return "dark";
+        if ("oled".equals(mode)) {
+            return "dark";
+        }
+        return "system";
     }
 
     public static boolean isNightMode(Configuration config) {
@@ -136,7 +139,7 @@ public class SystemBarsPlugin extends Plugin {
 
     public static String loadThemeMode(Context context) {
         SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-        return normalizeMode(prefs.getString(KEY_THEME_MODE, "dark"));
+        return normalizeMode(prefs.getString(KEY_THEME_MODE, "system"));
     }
 
     public static void saveThemeMode(Context context, String mode) {

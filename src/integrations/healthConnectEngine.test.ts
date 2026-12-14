@@ -341,3 +341,96 @@ test('reconcileHealthConnectEntries supports calories & distance and soft-delete
   const distEntry = res.entriesToUpsert.find((e) => e.id === 'hc:h-dist:2026-12-12:distance');
   assert.equal(distEntry?.value, 6.2);
 });
+
+test('mergeHealthConnectCache prunes deleted workouts within range and reconcile soft-deletes overridden binary hc entry', () => {
+  const initialCache = mergeHealthConnectCache(
+    null,
+    {
+      workouts: [
+        {
+          id: 'nov-keep',
+          dateKey: '2026-11-20',
+          startedAt: '2026-11-20T18:00:00+07:00',
+          endedAt: '2026-11-20T19:00:00+07:00',
+          durationSeconds: 3600,
+          sportType: 'strength',
+          sourcePackage: 'com.hevy',
+          sourceProviderId: 'healthConnect',
+        },
+        {
+          id: 'dec-deleted',
+          dateKey: '2026-12-10',
+          startedAt: '2026-12-10T18:00:00+07:00',
+          endedAt: '2026-12-10T19:00:00+07:00',
+          durationSeconds: 3600,
+          sportType: 'running',
+          sourcePackage: 'com.yf.smart.coros',
+          sourceProviderId: 'healthConnect',
+        },
+      ],
+      daily: [],
+      sleep: [],
+      stress: [],
+    },
+    '2026-12-10T20:00:00.000Z',
+  );
+
+  const prunedCache = mergeHealthConnectCache(
+    initialCache,
+    { workouts: [], daily: [], sleep: [], stress: [] },
+    '2026-12-11T08:00:00.000Z',
+    { startDateKey: '2026-12-01', endDateKey: '2026-12-14' },
+  );
+  assert.equal(prunedCache.workouts.length, 1);
+  assert.equal(prunedCache.workouts[0].id, 'nov-keep');
+
+  const binaryHabit = makeHabit({ id: 'h-bin', target: 1, healthAutoSource: 'workout_any' });
+  const manualOverride: HabitEntry = {
+    id: 'm-1',
+    habitId: 'h-bin',
+    dateKey: '2026-12-10',
+    kind: 'progress',
+    value: 1,
+    note: 'Tập tại nhà',
+    occurredAt: '2026-12-10T07:00:00.000Z',
+    updatedAt: '2026-12-10T07:00:00.000Z',
+    deletedAt: null,
+  };
+  const existingHc: HabitEntry = {
+    id: 'hc:h-bin:2026-12-10:workout',
+    habitId: 'h-bin',
+    dateKey: '2026-12-10',
+    kind: 'progress',
+    value: 1,
+    note: 'Hevy · Kéo · 55 phút',
+    occurredAt: '2026-12-10T18:55:00.000Z',
+    updatedAt: '2026-12-10T19:00:00.000Z',
+    deletedAt: null,
+  };
+  const reconciled = reconcileHealthConnectEntries({
+    habits: [binaryHabit],
+    existingEntries: [manualOverride, existingHc],
+    data: {
+      workouts: [
+        {
+          id: 'hevy-1',
+          dateKey: '2026-12-10',
+          startedAt: '2026-12-10T18:00:00+07:00',
+          endedAt: '2026-12-10T18:55:00+07:00',
+          durationSeconds: 3300,
+          sportType: 'strength',
+          sourcePackage: 'com.hevy',
+          sourceProviderId: 'healthConnect',
+        },
+      ],
+      daily: [],
+      sleep: [],
+      stress: [],
+    },
+    nowIso: '2026-12-11T09:00:00.000Z',
+    lang: 'vi',
+  });
+  assert.equal(reconciled.entriesToUpsert.length, 1);
+  assert.equal(reconciled.entriesToUpsert[0].id, 'hc:h-bin:2026-12-10:workout');
+  assert.equal(reconciled.entriesToUpsert[0].deletedAt, '2026-12-11T09:00:00.000Z');
+});

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="vi" class="dark">
+<html lang="vi">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
@@ -20,9 +20,9 @@
     <script>
       (function () {
         try {
-          var mode = localStorage.getItem('habits_theme_mode_v1') || 'dark';
+          var mode = localStorage.getItem('habits_theme_mode_v1') || 'system';
           var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-          var resolved = mode === 'light' ? 'light' : mode === 'system' ? (prefersDark ? 'dark' : 'light') : 'dark';
+          var resolved = mode === 'light' ? 'light' : (mode === 'dark' || mode === 'oled') ? 'dark' : (prefersDark ? 'dark' : 'light');
           var root = document.documentElement;
           root.setAttribute('data-theme', resolved);
           root.classList.toggle('dark', resolved === 'dark');

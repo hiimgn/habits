@@ -66,7 +66,6 @@ import {
   loadHealthConnectCache,
   loadLastCountdownSeconds,
   loadSettings,
-  restoreDemoData,
   saveActiveTimer,
   saveDesktopSidebarOpen,
   saveHealthConnectCache,
@@ -855,6 +854,7 @@ export function App() {
           },
         },
       };
+      settingsRef.current = next;
       setSettings(next);
       await saveSettings(next);
     }
@@ -880,7 +880,10 @@ export function App() {
         const nowIso = new Date().toISOString();
 
         const currentCache = await loadHealthConnectCache();
-        const mergedCache = mergeHealthConnectCache(currentCache, data, nowIso);
+        const mergedCache = mergeHealthConnectCache(currentCache, data, nowIso, {
+          startDateKey,
+          endDateKey,
+        });
         await saveHealthConnectCache(mergedCache);
         setHealthConnectCache(mergedCache);
 
@@ -889,12 +892,13 @@ export function App() {
           db.entries.toArray(),
         ]);
         const normalizedHabits = latestHabits.map(normalizeHabitRecord);
+        const latestLang = settingsRef.current.language;
         const reconciled = reconcileHealthConnectEntries({
           habits: normalizedHabits,
           existingEntries: latestEntries,
           data,
           nowIso,
-          lang: curSettings.language,
+          lang: latestLang,
         });
 
         if (reconciled.entriesToUpsert.length > 0) {
@@ -902,16 +906,18 @@ export function App() {
           upsertLocalEntries(reconciled.entriesToUpsert);
         }
 
+        const latestSettings = settingsRef.current;
         const nextSettings: AppSettings = {
-          ...curSettings,
+          ...latestSettings,
           integrationStates: {
-            ...(curSettings.integrationStates ?? {}),
+            ...(latestSettings.integrationStates ?? {}),
             healthConnect: {
               status: 'connected',
               lastSyncedAt: nowIso,
             },
           },
         };
+        settingsRef.current = nextSettings;
         setSettings(nextSettings);
         await saveSettings(nextSettings);
         lastHealthAutoSyncMsRef.current = Date.now();
@@ -925,15 +931,15 @@ export function App() {
 
         const msg =
           reconciled.entriesToUpsert.length > 0
-            ? translate(curSettings.language, 'hcSyncUpdatedHabitsToast', {
+            ? translate(latestLang, 'hcSyncUpdatedHabitsToast', {
                 count: reconciled.entriesToUpsert.length,
               })
             : dedupedCount > 0 || daysWithActivity > 0
-              ? translate(curSettings.language, 'hcSyncSummaryToast', {
+              ? translate(latestLang, 'hcSyncSummaryToast', {
                   workouts: dedupedCount,
                   days: daysWithActivity,
                 })
-              : translate(curSettings.language, 'hcSyncUpToDateToast');
+              : translate(latestLang, 'hcSyncUpToDateToast');
 
         if (!options?.silent) {
           showToast(msg);
@@ -1060,6 +1066,7 @@ export function App() {
         },
       },
     };
+    settingsRef.current = nextSettings;
     setSettings(nextSettings);
     await saveSettings(nextSettings);
     // Initial sync reads the past 30 days via lightweight session + daily aggregate queries.
@@ -1083,6 +1090,7 @@ export function App() {
         },
       },
     };
+    settingsRef.current = nextSettings;
     setSettings(nextSettings);
     await saveSettings(nextSettings);
     showToast(t('hcDisconnectedToast'));
@@ -1097,7 +1105,8 @@ export function App() {
   }, []);
 
   const handleUpdateSettings = async (patch: Partial<AppSettings>) => {
-    const next = { ...settings, ...patch };
+    const next = { ...settingsRef.current, ...patch };
+    settingsRef.current = next;
     setSettings(next);
     await saveSettings(next);
     if (patch.dayRolloverHour !== undefined) {
@@ -1528,6 +1537,9 @@ export function App() {
     const updated = { ...habit, archived: true, updatedAt: nowIso };
     await db.habits.put(updated);
     upsertLocalHabits([updated]);
+    if (activeTimer?.habitId === habit.id) {
+      handleUpdateTimer({ ...activeTimer, habitId: '' });
+    }
     showToast(t('toastArchived', { name: habit.name }));
   };
 
@@ -1536,6 +1548,9 @@ export function App() {
     const updated = { ...habit, deletedAt: nowIso, updatedAt: nowIso };
     await db.habits.put(updated);
     upsertLocalHabits([updated]);
+    if (activeTimer?.habitId === habit.id) {
+      handleUpdateTimer({ ...activeTimer, habitId: '' });
+    }
     showToast(t('toastDeleted', { name: habit.name }));
   };
 
@@ -2670,14 +2685,10 @@ export function App() {
             onImportJsonFile={handleImportJsonFile}
             onClearAllData={async () => {
               await clearAllLocalData(true);
+              handleUpdateTimer(null);
               setHealthConnectCache(createEmptyHealthConnectCache());
               await reloadFromDb();
               showToast(t('toastCleared'));
-            }}
-            onRestoreDemoData={async () => {
-              await restoreDemoData();
-              await reloadFromDb();
-              showToast(t('toastRestored'));
             }}
           />
 
@@ -2915,7 +2926,9 @@ export function App() {
               minute,
               note,
             }) => {
-              const h = habits.find((item) => item.id === habitId);
+              const h = habits.find(
+                (item) => item.id === habitId && !item.deletedAt && !item.archived,
+              );
               if (!h) return;
               const [y, m, d] = dateKey.split('-').map(Number);
               const dt = includeTime
