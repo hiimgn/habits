@@ -538,3 +538,126 @@ test('sync reports a stable database id and the sequence before writing', async 
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('POST /api/pin updates OMV SYNC_PIN with scrypt hash and persists across server restarts', async () => {
+  const { dir, dbPath } = makeTempDbPath('pin-change');
+  let srv = createHabitsServer({ port: 0, host: '127.0.0.1', dbPath, syncPin: 'initPin123' });
+  let { port } = await srv.start();
+  let baseUrl = `http://127.0.0.1:${port}`;
+
+  try {
+    // Wrong currentPin rejected with 401
+    const badRes = await fetch(`${baseUrl}/api/pin`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ currentPin: 'wrong', newPin: 'newStrongPin456' }),
+    });
+    assert.equal(badRes.status, 401);
+
+    // Valid currentPin updates PIN immediately
+    const okRes = await fetch(`${baseUrl}/api/pin`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ currentPin: 'initPin123', newPin: 'newStrongPin456' }),
+    });
+    assert.equal(okRes.status, 200);
+
+    // Old env PIN no longer works
+    const oldPinSync = await fetch(`${baseUrl}/api/status`, {
+      headers: { 'x-sync-pin': 'initPin123' },
+    });
+    assert.equal(oldPinSync.status, 401);
+
+    // Restart server still passing old env syncPin -> SQLite scrypt PIN still wins
+    await srv.close();
+    srv = createHabitsServer({ port: 0, host: '127.0.0.1', dbPath, syncPin: 'initPin123' });
+    ({ port } = await srv.start());
+    baseUrl = `http://127.0.0.1:${port}`;
+
+    const newPinStatus = await fetch(`${baseUrl}/api/status`, {
+      headers: { 'x-sync-pin': 'newStrongPin456' },
+    });
+    assert.equal(newPinStatus.status, 200);
+    const statusJson = await newPinStatus.json();
+    assert.equal(statusJson.ok, true);
+  } finally {
+    await srv.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('POST /api/sync/overwrite backs up prior DB, rotates serverId, and blocks stale zombie pushes with 409', async () => {
+  const { dir, dbPath } = makeTempDbPath('overwrite-guard');
+  const srv = createHabitsServer({ port: 0, host: '127.0.0.1', dbPath, syncPin: 'secret1234' });
+  const { port } = await srv.start();
+  const baseUrl = `http://127.0.0.1:${port}`;
+  const headers = { 'Content-Type': 'application/json', 'x-sync-pin': 'secret1234' };
+
+  try {
+    // Device B populates initial server state
+    const initial = await (
+      await fetch(`${baseUrl}/api/sync`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          sinceSeq: 0,
+          habits: [{ id: 'h-old', name: 'Old', updatedAt: '2026-12-01T00:00:00.000Z', deletedAt: null }],
+          entries: [],
+        }),
+      })
+    ).json();
+    const oldServerId = initial.serverId;
+
+    // First-connect conflict guard triggers 409 when server already has active records
+    const firstConnectRes = await fetch(`${baseUrl}/api/sync`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        sinceSeq: 0,
+        firstConnectCheck: true,
+        habits: [{ id: 'h-phone', name: 'Phone', updatedAt: '2026-12-10T00:00:00.000Z', deletedAt: null }],
+        entries: [],
+      }),
+    });
+    assert.equal(firstConnectRes.status, 409);
+
+    // Device A chooses to overwrite OMV with its clean local snapshot
+    const overwriteRes = await fetch(`${baseUrl}/api/sync/overwrite`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        habits: [{ id: 'h-clean', name: 'Clean', updatedAt: '2026-12-14T00:00:00.000Z', deletedAt: null }],
+        entries: [],
+      }),
+    });
+    assert.equal(overwriteRes.status, 200);
+    const overwriteJson = await overwriteRes.json();
+    assert.notEqual(overwriteJson.serverId, oldServerId);
+    assert.ok(overwriteJson.backupFile && overwriteJson.backupFile.endsWith('.json'));
+    assert.equal(
+      fs.existsSync(path.join(dir, 'backups', overwriteJson.backupFile)),
+      true,
+    );
+
+    // Stale Device B background auto-sync sends old expectedServerId -> rejected with 409 before writing!
+    const zombiePushRes = await fetch(`${baseUrl}/api/sync`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        sinceSeq: 1,
+        expectedServerId: oldServerId,
+        habits: [{ id: 'h-zombie', name: 'Zombie', updatedAt: '2026-12-14T01:00:00.000Z', deletedAt: null }],
+        entries: [],
+      }),
+    });
+    assert.equal(zombiePushRes.status, 409);
+
+    // Verify server still strictly contains only 'h-clean'
+    const exported = await (await fetch(`${baseUrl}/api/export`, { headers })).json();
+    assert.equal(exported.habits.length, 1);
+    assert.equal(exported.habits[0].id, 'h-clean');
+  } finally {
+    await srv.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

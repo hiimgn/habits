@@ -10,6 +10,7 @@ export interface HealthConnectPermissionResult {
   granted: string[];
   allGranted: boolean;
   hasCoreRead: boolean;
+  hasHistoryRead?: boolean;
 }
 
 export interface HealthConnectAvailabilityResult {

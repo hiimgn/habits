@@ -14,12 +14,53 @@ const META_SERVER_ID = 'last_server_id';
 const HEALTH_TIMEOUT_MS = 5000;
 const SYNC_TIMEOUT_MS = 15000;
 
-let activeSyncPromise: Promise<{
-  serverSeq: number;
-  pushed: number;
-  pulled: number;
-  syncedAt: string;
-}> | null = null;
+let activeSyncPromise: Promise<unknown> | null = null;
+
+function withSyncLock<T>(task: () => Promise<T>): Promise<T> {
+  if (activeSyncPromise) {
+    return activeSyncPromise.then(() => task(), () => task());
+  }
+  const promise = task().finally(() => {
+    if (activeSyncPromise === promise) {
+      activeSyncPromise = null;
+    }
+  });
+  activeSyncPromise = promise;
+  return promise;
+}
+
+export type SyncConflictReason = 'server_replaced' | 'first_connect_both_non_empty';
+
+export class SyncConflictError extends Error {
+  readonly reason: SyncConflictReason;
+  readonly serverId: string;
+  readonly serverHabitCount: number;
+  readonly serverEntryCount: number;
+  readonly localHabitCount: number;
+  readonly localEntryCount: number;
+
+  constructor(params: {
+    reason: SyncConflictReason;
+    serverId: string;
+    serverHabitCount: number;
+    serverEntryCount: number;
+    localHabitCount: number;
+    localEntryCount: number;
+  }) {
+    super(
+      params.reason === 'server_replaced'
+        ? 'Dữ liệu trên OMV đã được thay thế từ một thiết bị khác.'
+        : 'Cả máy này và OMV đều đang có dữ liệu riêng.',
+    );
+    this.name = 'SyncConflictError';
+    this.reason = params.reason;
+    this.serverId = params.serverId;
+    this.serverHabitCount = params.serverHabitCount;
+    this.serverEntryCount = params.serverEntryCount;
+    this.localHabitCount = params.localHabitCount;
+    this.localEntryCount = params.localEntryCount;
+  }
+}
 
 export interface SyncResponse {
   ok: boolean;
@@ -34,6 +75,8 @@ export interface SyncResponse {
 export interface BackupPayload {
   version: 1;
   exportedAt: string;
+  serverId?: string;
+  serverSeq?: number;
   habits: Habit[];
   entries: HabitEntry[];
   healthConnectCache?: HealthConnectCache;
@@ -94,8 +137,21 @@ export async function checkServerConnection(
       return { ok: false, pinRequired: false, error: `HTTP ${res.status}` };
     }
     const data = (await res.json()) as { ok: boolean; pinRequired?: boolean };
-    if (data.pinRequired && !settings.syncPin.trim()) {
-      return { ok: false, pinRequired: true, error: 'Chưa nhập mã PIN đồng bộ' };
+    if (data.pinRequired) {
+      if (!settings.syncPin.trim()) {
+        return { ok: false, pinRequired: true, error: 'Chưa nhập mã PIN đồng bộ' };
+      }
+      const statusRes = await fetch(`${baseUrl}/api/status`, {
+        method: 'GET',
+        headers: buildHeaders(settings.syncPin),
+        signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS),
+      });
+      if (statusRes.status === 401) {
+        return { ok: false, pinRequired: true, error: 'Sai mã PIN đồng bộ' };
+      }
+      if (statusRes.status === 429) {
+        return { ok: false, pinRequired: true, error: 'Thử sai mã PIN quá nhiều lần, vui lòng đợi vài phút' };
+      }
     }
     return { ok: Boolean(data.ok), pinRequired: Boolean(data.pinRequired) };
   } catch (err) {
@@ -184,14 +240,17 @@ export async function mergeRecordsIntoLocal(
 async function runSyncWithServer(
   settings: AppSettings,
   forceFull = false,
+  options?: { ignoreConflict?: boolean },
 ): Promise<{ serverSeq: number; pushed: number; pulled: number; syncedAt: string }> {
   const baseUrl = getEffectiveServerBaseUrl(settings.serverUrl);
   if (baseUrl === null) {
     throw new Error('Vui lòng nhập địa chỉ IP NAS OMV (cổng 1606) trong Cài đặt.');
   }
 
-  const seqMeta = forceFull ? undefined : await db.meta.get(META_LAST_SEQ);
-  const pushMeta = forceFull ? undefined : await db.meta.get(META_LAST_PUSH_AT);
+  const ignoreConflict = Boolean(options?.ignoreConflict);
+  const knownId = (await db.meta.get(META_SERVER_ID))?.value || '';
+  const seqMeta = forceFull || ignoreConflict ? undefined : await db.meta.get(META_LAST_SEQ);
+  const pushMeta = forceFull || ignoreConflict ? undefined : await db.meta.get(META_LAST_PUSH_AT);
 
   const sinceSeq = seqMeta ? Number(seqMeta.value) || 0 : 0;
   const lastPushAt = pushMeta?.value || '';
@@ -208,6 +267,15 @@ async function runSyncWithServer(
       : db.entries.toArray(),
   ]);
 
+  let firstConnectCheck = false;
+  let localActiveHabitsCount = 0;
+  let localActiveEntriesCount = 0;
+  if (!ignoreConflict && !knownId) {
+    localActiveHabitsCount = dirtyHabits.filter((h) => !h.deletedAt).length;
+    localActiveEntriesCount = dirtyEntries.filter((e) => !e.deletedAt).length;
+    firstConnectCheck = localActiveHabitsCount > 0 || localActiveEntriesCount > 0;
+  }
+
   const res = await fetch(`${baseUrl}/api/sync`, {
     method: 'POST',
     headers: buildHeaders(settings.syncPin),
@@ -215,15 +283,40 @@ async function runSyncWithServer(
       sinceSeq,
       habits: dirtyHabits,
       entries: dirtyEntries,
+      ...(knownId && !ignoreConflict ? { expectedServerId: knownId } : {}),
+      ...(firstConnectCheck ? { firstConnectCheck: true } : {}),
     }),
     signal: AbortSignal.timeout(SYNC_TIMEOUT_MS),
   });
 
   if (res.status === 401) {
-    throw new Error('Sai hoặc thiếu mã PIN đồng bộ (xem biến SYNC_PIN trên OMV).');
+    throw new Error('Sai hoặc thiếu mã PIN đồng bộ.');
   }
   if (res.status === 429) {
     throw new Error('Thử sai mã PIN quá nhiều lần. Vui lòng đợi vài phút rồi thử lại.');
+  }
+  if (res.status === 409) {
+    const conflictData = (await res.json()) as {
+      error?: string;
+      serverId?: string;
+      activeHabitCount?: number;
+      activeEntryCount?: number;
+    };
+    const [allLocalHabits, allLocalEntries] = await Promise.all([
+      db.habits.toArray(),
+      db.entries.toArray(),
+    ]);
+    throw new SyncConflictError({
+      reason:
+        conflictData.error === 'FIRST_SYNC_CONFLICT'
+          ? 'first_connect_both_non_empty'
+          : 'server_replaced',
+      serverId: conflictData.serverId || '',
+      serverHabitCount: conflictData.activeHabitCount ?? 0,
+      serverEntryCount: conflictData.activeEntryCount ?? 0,
+      localHabitCount: allLocalHabits.filter((h) => !h.deletedAt).length,
+      localEntryCount: allLocalEntries.filter((e) => !e.deletedAt).length,
+    });
   }
   if (!res.ok) {
     throw new Error(`Lỗi đồng bộ từ server (${res.status})`);
@@ -234,13 +327,11 @@ async function runSyncWithServer(
     throw new Error('Phản hồi đồng bộ từ server không hợp lệ.');
   }
 
-  // A recreated or rolled-back server database makes our watermarks meaningless: start over.
-  if (!forceFull) {
-    const knownId = (await db.meta.get(META_SERVER_ID))?.value;
-    const replaced = Boolean(knownId && data.serverId && knownId !== data.serverId);
+  // A rolled-back server sequence makes incremental watermarks stale: resync full.
+  if (!forceFull && !ignoreConflict) {
     const rolledBack = (data.baseSeq ?? data.serverSeq) < sinceSeq;
-    if (replaced || rolledBack) {
-      return runSyncWithServer(settings, true);
+    if (rolledBack) {
+      return runSyncWithServer(settings, true, options);
     }
   }
 
@@ -268,14 +359,187 @@ async function runSyncWithServer(
 export async function syncWithServer(
   settings: AppSettings,
   forceFull = false,
+  options?: { ignoreConflict?: boolean },
 ): Promise<{ serverSeq: number; pushed: number; pulled: number; syncedAt: string }> {
-  if (activeSyncPromise) {
-    return activeSyncPromise;
-  }
-  activeSyncPromise = runSyncWithServer(settings, forceFull).finally(() => {
-    activeSyncPromise = null;
+  return withSyncLock(() => runSyncWithServer(settings, forceFull, options));
+}
+
+/** Push local records to OMV, completely replacing OMV data (server creates automatic backup + new serverId). */
+export async function pushLocalOverwriteServer(
+  settings: AppSettings,
+): Promise<{
+  serverSeq: number;
+  pushedHabits: number;
+  pushedEntries: number;
+  backupFile: string | null;
+  syncedAt: string;
+}> {
+  return withSyncLock(async () => {
+    const baseUrl = getEffectiveServerBaseUrl(settings.serverUrl);
+    if (baseUrl === null) {
+      throw new Error('Vui lòng nhập địa chỉ IP NAS OMV (cổng 1606) trong Cài đặt.');
+    }
+
+    const syncedAt = new Date().toISOString();
+    const [habits, entries] = await Promise.all([db.habits.toArray(), db.entries.toArray()]);
+
+    const res = await fetch(`${baseUrl}/api/sync/overwrite`, {
+      method: 'POST',
+      headers: buildHeaders(settings.syncPin),
+      body: JSON.stringify({ habits, entries }),
+      signal: AbortSignal.timeout(SYNC_TIMEOUT_MS),
+    });
+
+    if (res.status === 401) {
+      throw new Error('Sai hoặc thiếu mã PIN đồng bộ.');
+    }
+    if (res.status === 429) {
+      throw new Error('Thử sai mã PIN quá nhiều lần. Vui lòng đợi vài phút rồi thử lại.');
+    }
+    if (!res.ok) {
+      throw new Error(`Không thể ghi đè dữ liệu lên OMV (${res.status})`);
+    }
+
+    const data = (await res.json()) as {
+      ok: boolean;
+      serverId: string;
+      serverSeq: number;
+      pushedHabits: number;
+      pushedEntries: number;
+      backupFile?: string | null;
+    };
+    if (!data?.ok) {
+      throw new Error('Phản hồi từ server OMV không hợp lệ.');
+    }
+
+    await db.meta.bulkPut([
+      { key: META_LAST_SEQ, value: String(data.serverSeq) },
+      { key: META_LAST_PUSH_AT, value: syncedAt },
+      { key: META_LAST_SYNCED_AT, value: syncedAt },
+      { key: META_SERVER_ID, value: data.serverId },
+    ]);
+
+    return {
+      serverSeq: data.serverSeq,
+      pushedHabits: data.pushedHabits,
+      pushedEntries: data.pushedEntries,
+      backupFile: data.backupFile ?? null,
+      syncedAt,
+    };
   });
-  return activeSyncPromise;
+}
+
+/** Pull OMV snapshot and completely replace local IndexedDB habits & entries. */
+export async function pullServerReplaceLocal(
+  settings: AppSettings,
+): Promise<{ pulledHabits: number; pulledEntries: number; syncedAt: string }> {
+  return withSyncLock(async () => {
+    const baseUrl = getEffectiveServerBaseUrl(settings.serverUrl);
+    if (baseUrl === null) {
+      throw new Error('Vui lòng nhập địa chỉ IP NAS OMV (cổng 1606) trong Cài đặt.');
+    }
+
+    const res = await fetch(`${baseUrl}/api/export`, {
+      method: 'GET',
+      headers: buildHeaders(settings.syncPin),
+      signal: AbortSignal.timeout(SYNC_TIMEOUT_MS),
+    });
+
+    if (res.status === 401) {
+      throw new Error('Sai hoặc thiếu mã PIN đồng bộ.');
+    }
+    if (res.status === 429) {
+      throw new Error('Thử sai mã PIN quá nhiều lần. Vui lòng đợi vài phút rồi thử lại.');
+    }
+    if (!res.ok) {
+      throw new Error(`Không thể tải dữ liệu từ OMV (${res.status})`);
+    }
+
+    const payload = (await res.json()) as BackupPayload;
+    if (!payload || !Array.isArray(payload.habits) || !Array.isArray(payload.entries)) {
+      throw new Error('Dữ liệu tải về từ OMV không hợp lệ.');
+    }
+
+    const syncedAt = new Date().toISOString();
+    const rolloverHour = settings.dayRolloverHour ?? 0;
+    const rawHabits = payload.habits.map(normalizeHabitRecord);
+    const habitTypeById = new Map<string, HabitType>();
+    for (const h of rawHabits) {
+      habitTypeById.set(h.id, h.type);
+    }
+    const rawEntries = payload.entries.map((e) =>
+      normalizeLegacyMeasureRecord(e, habitTypeById.get(e.habitId)),
+    );
+    const journalUpgrades = collectJournalV4Upgrades(rawHabits, rawEntries);
+    const entriesById = new Map<string, HabitEntry>();
+    for (const e of rawEntries) entriesById.set(e.id, e);
+    for (const u of journalUpgrades) entriesById.set(u.id, u);
+    const finalEntries = Array.from(entriesById.values());
+    const finalHabits = normalizeTasksWithEntries(rawHabits, finalEntries, rolloverHour);
+
+    await db.transaction('rw', db.habits, db.entries, db.meta, async () => {
+      await db.habits.clear();
+      await db.entries.clear();
+      if (finalHabits.length > 0) {
+        await db.habits.bulkPut(finalHabits);
+      }
+      if (finalEntries.length > 0) {
+        await db.entries.bulkPut(finalEntries);
+      }
+      await db.meta.bulkPut([
+        { key: META_LAST_SEQ, value: String(payload.serverSeq ?? 0) },
+        { key: META_LAST_PUSH_AT, value: syncedAt },
+        { key: META_LAST_SYNCED_AT, value: syncedAt },
+        ...(payload.serverId ? [{ key: META_SERVER_ID, value: payload.serverId }] : []),
+      ]);
+    });
+
+    return {
+      pulledHabits: finalHabits.filter((h) => !h.deletedAt).length,
+      pulledEntries: finalEntries.filter((e) => !e.deletedAt).length,
+      syncedAt,
+    };
+  });
+}
+
+/** Change the active OMV SYNC_PIN stored in the server SQLite database. */
+export async function changeServerSyncPin(
+  settings: AppSettings,
+  currentPin: string,
+  newPin: string,
+): Promise<void> {
+  const baseUrl = getEffectiveServerBaseUrl(settings.serverUrl);
+  if (baseUrl === null) {
+    throw new Error('Vui lòng nhập địa chỉ IP NAS OMV (cổng 1606) trước khi đổi mã PIN.');
+  }
+
+  const trimmedNew = newPin.trim();
+  if (trimmedNew.length < 4) {
+    throw new Error('Mã PIN mới phải có ít nhất 4 ký tự.');
+  }
+
+  const res = await fetch(`${baseUrl}/api/pin`, {
+    method: 'POST',
+    headers: buildHeaders(currentPin),
+    body: JSON.stringify({
+      currentPin: currentPin.trim(),
+      newPin: trimmedNew,
+    }),
+    signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS),
+  });
+
+  if (res.status === 401) {
+    throw new Error('Mã PIN hiện tại không đúng.');
+  }
+  if (res.status === 400) {
+    throw new Error('Mã PIN mới không hợp lệ (tối thiểu 4 ký tự).');
+  }
+  if (res.status === 429) {
+    throw new Error('Thử sai mã PIN quá nhiều lần. Vui lòng đợi vài phút.');
+  }
+  if (!res.ok) {
+    throw new Error(`Không thể đổi mã PIN trên OMV (${res.status})`);
+  }
 }
 
 export async function getLastSyncedAt(): Promise<string | null> {

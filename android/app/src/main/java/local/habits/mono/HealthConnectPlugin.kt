@@ -5,7 +5,9 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import androidx.activity.result.ActivityResultLauncher
+import androidx.health.connect.client.ExperimentalHealthConnectApi
 import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.HealthConnectFeatures
 import androidx.health.connect.client.PermissionController
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
@@ -86,6 +88,18 @@ class HealthConnectPlugin : Plugin() {
         HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class)
     private val totalCaloriesPermission =
         HealthPermission.getReadPermission(TotalCaloriesBurnedRecord::class)
+    private val historyPermission = HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY
+
+    @OptIn(ExperimentalHealthConnectApi::class)
+    private fun isHistoryFeatureSupported(client: HealthConnectClient): Boolean {
+        return try {
+            client.features.getFeatureStatus(
+                HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_HISTORY,
+            ) == HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
+        } catch (_: Exception) {
+            false
+        }
+    }
 
     private val allReadPermissions: Set<String> = setOf(
         exercisePermission,
@@ -208,9 +222,16 @@ class HealthConnectPlugin : Plugin() {
         cachedGrantedPermissions = null
         cachedPermissionsAtMs = 0L
 
+        val client = getOrCreateClient(ctx)
+        val permissionsToRequest = if (isHistoryFeatureSupported(client)) {
+            allReadPermissions + historyPermission
+        } else {
+            allReadPermissions
+        }
+
         hostActivity.runOnUiThread {
             try {
-                launcher.launch(allReadPermissions)
+                launcher.launch(permissionsToRequest)
             } catch (ex: Exception) {
                 pendingPermissionCall = null
                 call.reject("Unable to launch Health Connect permissions: ${ex.message}", ex)
@@ -314,11 +335,31 @@ class HealthConnectPlugin : Plugin() {
                 try {
                     val client = getOrCreateClient(ctx)
                     val granted = getGrantedPermissionsCached(client)
+                    val hasHistory = granted.contains(historyPermission)
 
-                    val startLocalDateTime = startDate.atStartOfDay()
+                    val rawStartInstant = startDate.atStartOfDay().atZone(zoneId).toInstant()
+                    val endInstant = endDate.plusDays(1).atStartOfDay().atZone(zoneId).toInstant()
+                    val minAllowedInstant = if (hasHistory) {
+                        Instant.EPOCH
+                    } else {
+                        Instant.now().minus(Duration.ofDays(29)).minus(Duration.ofHours(23))
+                    }
+                    val startInstant = if (rawStartInstant.isBefore(minAllowedInstant)) {
+                        minAllowedInstant
+                    } else {
+                        rawStartInstant
+                    }
+                    if (!endInstant.isAfter(startInstant)) {
+                        val emptyPayload = JSObject()
+                        emptyPayload.put("workouts", JSArray())
+                        emptyPayload.put("daily", JSArray())
+                        emptyPayload.put("sleep", JSArray())
+                        emptyPayload.put("stress", JSArray())
+                        call.resolve(emptyPayload)
+                        return@withLock
+                    }
+                    val startLocalDateTime = startInstant.atZone(zoneId).toLocalDate().atStartOfDay()
                     val endLocalDateTime = endDate.plusDays(1).atStartOfDay()
-                    val startInstant = startLocalDateTime.atZone(zoneId).toInstant()
-                    val endInstant = endLocalDateTime.atZone(zoneId).toInstant()
 
                     val workoutsArray = JSArray()
                     val dailyArray = JSArray()
@@ -630,10 +671,12 @@ class HealthConnectPlugin : Plugin() {
         }
         val allGranted = granted.containsAll(allReadPermissions)
         val hasCoreRead = coreReadPermissions.any { granted.contains(it) }
+        val hasHistoryRead = granted.contains(historyPermission)
         val result = JSObject()
         result.put("granted", grantedArr)
         result.put("allGranted", allGranted)
         result.put("hasCoreRead", hasCoreRead)
+        result.put("hasHistoryRead", hasHistoryRead)
         return result
     }
 

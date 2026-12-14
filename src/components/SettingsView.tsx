@@ -1,11 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  Activity,
   AlertTriangle,
   CheckCircle2,
+  ChevronDown,
   ChevronRight,
+  CloudDownload,
+  CloudUpload,
   Download,
+  KeyRound,
   RefreshCw,
+  Trash2,
   Upload,
   Wifi,
 } from 'lucide-react';
@@ -61,7 +67,9 @@ interface SettingsViewProps {
   notificationPermission: AppNotificationPermission;
   exactAlarmStatus: ExactAlarmStatus;
   healthConnectAvailability: HealthConnectAvailability;
+  healthConnectHasHistoryRead: boolean;
   healthConnectSyncing: boolean;
+  workoutImporting: boolean;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
   onToggleNotifications: (enabled: boolean) => void;
   onRequestNotificationPermission: () => void;
@@ -69,9 +77,13 @@ interface SettingsViewProps {
   onSendTestNotification: () => void;
   onConnectHealthConnect: () => Promise<{ ok: boolean; message?: string }>;
   onDisconnectHealthConnect: () => Promise<void>;
-  onSyncHealthConnect: () => Promise<{ ok: boolean; message?: string }>;
+  onSyncHealthConnect: (days?: number) => Promise<{ ok: boolean; message?: string }>;
   onOpenHealthConnectSettings: () => Promise<void>;
+  onImportWorkoutHistoryFiles: (files: FileList) => Promise<{ ok: boolean; message?: string }>;
   onManualSync: (forceFull?: boolean) => void;
+  onPushOverwriteServer: () => Promise<void>;
+  onPullReplaceLocal: () => Promise<void>;
+  onChangeServerPin: (currentPin: string, newPin: string) => Promise<void>;
   onExportJson: () => void;
   onImportJsonFile: (file: File) => void;
   onClearAllData: () => Promise<void> | void;
@@ -105,25 +117,27 @@ function getStatusBadgeMeta(
     case 'connected':
       return {
         label: t('integrationStatusConnected'),
-        badgeClass: 'border-[var(--success)]/35 bg-[var(--success)]/12 text-[var(--success)]',
+        badgeClass: 'border-[var(--success)]/35 bg-[var(--success)]/10 text-[var(--success)]',
         dotClass: 'bg-[var(--success)]',
       };
     case 'error':
       return {
         label: t('integrationStatusError'),
-        badgeClass: 'border-[var(--destructive)]/40 bg-[var(--destructive)]/12 text-[var(--destructive)]',
+        badgeClass:
+          'border-[var(--destructive)]/40 bg-[var(--destructive)]/10 text-[var(--destructive)]',
         dotClass: 'bg-[var(--destructive)]',
       };
     case 'comingSoon':
       return {
         label: t('integrationStatusComingSoon'),
-        badgeClass: 'border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-[var(--text-muted)]',
+        badgeClass: 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)]',
         dotClass: null,
       };
     default:
       return {
         label: t('integrationStatusDisconnected'),
-        badgeClass: 'border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-[var(--text-secondary)]',
+        badgeClass:
+          'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]',
         dotClass: 'bg-[var(--text-muted)]',
       };
   }
@@ -136,7 +150,7 @@ function StatusBadge({ status }: { status: IntegrationStatus }) {
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium whitespace-nowrap shrink-0',
+        'inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-medium whitespace-nowrap shrink-0',
         meta.badgeClass,
       )}
     >
@@ -161,12 +175,12 @@ function SettingsHelpLabel({
   labelClassName,
 }: {
   label: string;
-  helpText: string;
+  helpText?: string;
   htmlFor?: string;
   labelClassName?: string;
 }) {
   const baseTextClass = cn(
-    'text-sm font-medium text-[var(--text-primary)] leading-snug',
+    'text-[13.5px] font-medium text-[var(--text-primary)] leading-snug',
     labelClassName,
   );
   return (
@@ -178,15 +192,23 @@ function SettingsHelpLabel({
       ) : (
         <span className={baseTextClass}>{label}</span>
       )}
-      <HelpBubble helpText={helpText} ariaLabel={label} />
+      {helpText ? <HelpBubble helpText={helpText} ariaLabel={label} /> : null}
+    </div>
+  );
+}
+
+function SettingsSectionHeader({ title, trailing }: { title: string; trailing?: React.ReactNode }) {
+  return (
+    <div className="flex items-center justify-between gap-2 px-1">
+      <h3 className="text-xs font-medium text-[var(--text-muted)] tracking-tight">{title}</h3>
+      {trailing}
     </div>
   );
 }
 
 /**
- * Compact right-aligned pill Select whose width hugs the longest option label
- * in its own list via a zero-height CSS Grid sizer, preventing width jumps when
- * changing selection across languages.
+ * Compact shadcn-style rectangular Select (`rounded-lg`) whose width hugs the
+ * longest option label in its own list via a zero-height CSS Grid sizer.
  */
 function SettingsSnugSelect({
   id,
@@ -213,7 +235,7 @@ function SettingsSnugSelect({
         id={id}
         aria-label={ariaLabel}
         className={cn(
-          'w-auto shrink-0 gap-2 pl-4 pr-3 [&>span]:flex-none [&>span]:overflow-visible [&>span]:text-clip',
+          'w-auto min-h-[34px] h-[34px] rounded-lg after:rounded-lg bg-[var(--bg-surface)] shrink-0 gap-2 pl-3 pr-2.5 text-[13px] [&>span]:flex-none [&>span]:overflow-visible [&>span]:text-clip',
           tabularNums && 'tabular-nums',
           triggerClassName,
         )}
@@ -233,13 +255,13 @@ function SettingsSnugSelect({
           ))}
         </span>
       </SelectTrigger>
-      <SelectContent className="min-w-0">
+      <SelectContent className="min-w-0 rounded-xl">
         {options.map((opt) => (
           <SelectItem
             key={opt.value}
             value={opt.value}
             disabled={opt.disabled}
-            className={tabularNums ? 'tabular-nums' : undefined}
+            className={cn('rounded-lg text-[13px]', tabularNums && 'tabular-nums')}
           >
             {opt.label}
           </SelectItem>
@@ -249,18 +271,29 @@ function SettingsSnugSelect({
   );
 }
 
-function DangerZoneConfirmDialog({
-  open,
+type ConfirmActionKind = 'clear_all' | 'push_overwrite' | 'pull_replace' | null;
+
+function SettingsConfirmDialog({
+  kind,
+  title,
+  description,
+  confirmLabel,
+  destructive = true,
   onCancel,
   onConfirm,
 }: {
-  open: boolean;
+  kind: ConfirmActionKind;
+  title: string;
+  description: string;
+  confirmLabel: string;
+  destructive?: boolean;
   onCancel: () => void;
   onConfirm: () => Promise<void> | void;
 }) {
   const { t } = useI18n();
   const sheetContainer = useAppSheetContainer();
   const [submitting, setSubmitting] = useState(false);
+  const open = kind !== null;
 
   useBackStack({
     enabled: open,
@@ -278,45 +311,54 @@ function DangerZoneConfirmDialog({
     <div
       role="alertdialog"
       aria-modal="true"
-      aria-labelledby="settings-danger-dialog-title"
-      aria-describedby="settings-danger-dialog-desc"
+      aria-labelledby="settings-confirm-dialog-title"
+      aria-describedby="settings-confirm-dialog-desc"
       onClick={(e) => {
         if (e.target === e.currentTarget && !submitting) onCancel();
       }}
       className="absolute inset-0 z-40 flex items-center justify-center p-4 bg-[var(--backdrop-scrim)] backdrop-blur-xs rounded-t-3xl sm:rounded-2xl"
     >
-      <div className="w-full max-w-xs rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-2xl space-y-4">
+      <div className="w-full max-w-sm rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-2xl space-y-4">
         <div className="flex items-start gap-3">
-          <div className="w-9 h-9 rounded-full bg-[var(--destructive)]/12 border border-[var(--destructive)]/30 flex items-center justify-center shrink-0 mt-0.5">
-            <AlertTriangle className="w-4 h-4 text-[var(--destructive)]" strokeWidth={1.75} />
+          <div
+            className={cn(
+              'w-9 h-9 rounded-lg border flex items-center justify-center shrink-0 mt-0.5',
+              destructive
+                ? 'bg-[var(--destructive)]/10 border-[var(--destructive)]/30 text-[var(--destructive)]'
+                : 'bg-[var(--bg-surface-2)] border-[var(--border-subtle)] text-[var(--text-primary)]',
+            )}
+          >
+            <AlertTriangle className="w-4 h-4" strokeWidth={1.75} />
           </div>
-          <div className="space-y-1.5 min-w-0">
+          <div className="space-y-1 min-w-0">
             <h3
-              id="settings-danger-dialog-title"
-              className="text-base font-semibold text-[var(--text-primary)] leading-snug"
+              id="settings-confirm-dialog-title"
+              className="text-[15px] font-semibold text-[var(--text-primary)] leading-snug"
             >
-              {t('dangerZoneConfirmTitle')}
+              {title}
             </h3>
             <p
-              id="settings-danger-dialog-desc"
+              id="settings-confirm-dialog-desc"
               className="text-[13px] text-[var(--text-muted)] leading-relaxed"
             >
-              {t('dangerZoneConfirmDesc')}
+              {description}
             </p>
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-2.5">
-          <button
-            type="button"
+        <div className="grid grid-cols-2 gap-2">
+          <Button
+            variant="outline"
+            size="md"
             disabled={submitting}
             onClick={onCancel}
-            className="min-h-[44px] px-3 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-[13px] font-medium text-[var(--text-primary)] hover:border-[var(--border-strong)] disabled:opacity-45 cursor-pointer transition-colors"
+            className="rounded-lg w-full"
           >
             {t('cancel')}
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant={destructive ? 'destructive' : 'primary'}
+            size="md"
             disabled={submitting}
             onClick={async () => {
               setSubmitting(true);
@@ -326,10 +368,10 @@ function DangerZoneConfirmDialog({
                 setSubmitting(false);
               }
             }}
-            className="min-h-[44px] px-3 rounded-full border border-[var(--destructive)]/45 bg-[var(--destructive)]/12 text-[13px] font-semibold text-[var(--destructive)] hover:bg-[var(--destructive)]/18 disabled:opacity-45 cursor-pointer transition-colors"
+            className="rounded-lg w-full"
           >
-            {t('dangerZoneConfirmBtn')}
-          </button>
+            {confirmLabel}
+          </Button>
         </div>
       </div>
     </div>,
@@ -348,7 +390,9 @@ export function SettingsView({
   notificationPermission,
   exactAlarmStatus,
   healthConnectAvailability,
+  healthConnectHasHistoryRead,
   healthConnectSyncing,
+  workoutImporting,
   onUpdateSettings,
   onToggleNotifications,
   onRequestNotificationPermission,
@@ -358,7 +402,11 @@ export function SettingsView({
   onDisconnectHealthConnect,
   onSyncHealthConnect,
   onOpenHealthConnectSettings,
+  onImportWorkoutHistoryFiles,
   onManualSync,
+  onPushOverwriteServer,
+  onPullReplaceLocal,
+  onChangeServerPin,
   onExportJson,
   onImportJsonFile,
   onClearAllData,
@@ -366,18 +414,27 @@ export function SettingsView({
   const { t } = useI18n();
   const [step, setStep] = useState(0);
   const [selectedProviderId, setSelectedProviderId] = useState<string | null>(null);
-  const [confirmClearOpen, setConfirmClearOpen] = useState(false);
-  const [pingResult, setPingResult] = useState<string>('');
+  const [confirmKind, setConfirmKind] = useState<ConfirmActionKind>(null);
+  const [omvAdvancedOpen, setOmvAdvancedOpen] = useState(false);
+  const [currentPinInput, setCurrentPinInput] = useState('');
+  const [newPinInput, setNewPinInput] = useState('');
+  const [pinSaving, setPinSaving] = useState(false);
+  const [pingResult, setPingResult] = useState<{ text: string; isError: boolean } | null>(null);
   const [pinging, setPinging] = useState(false);
   const [providerBusy, setProviderBusy] = useState(false);
   const [providerMsg, setProviderMsg] = useState<{ text: string; isError: boolean } | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const workoutInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!open) {
       setStep(0);
       setSelectedProviderId(null);
-      setConfirmClearOpen(false);
+      setConfirmKind(null);
+      setOmvAdvancedOpen(false);
+      setCurrentPinInput('');
+      setNewPinInput('');
+      setPingResult(null);
       setProviderMsg(null);
     }
   }, [open]);
@@ -387,13 +444,38 @@ export function SettingsView({
 
   const handleTestPing = async () => {
     setPinging(true);
-    setPingResult(t('testingConnMsg'));
+    setPingResult({ text: t('testingConnMsg'), isError: false });
     const res = await checkServerConnection(settings);
     setPinging(false);
     if (res.ok) {
-      setPingResult(res.pinRequired ? t('connOkPin') : t('connOk'));
+      setPingResult({
+        text: res.pinRequired ? t('connOkPin') : t('connOk'),
+        isError: false,
+      });
     } else {
-      setPingResult(t('connErr', { err: res.error || t('networkErr') }));
+      setPingResult({
+        text: t('connErr', { err: res.error || t('networkErr') }),
+        isError: true,
+      });
+    }
+  };
+
+  const handleSubmitPinChange = async () => {
+    if (pinSaving) return;
+    setPinSaving(true);
+    setPingResult(null);
+    try {
+      await onChangeServerPin(currentPinInput || settings.syncPin, newPinInput);
+      setCurrentPinInput('');
+      setNewPinInput('');
+      setPingResult({ text: t('omvPinUpdatedToast'), isError: false });
+    } catch (err) {
+      setPingResult({
+        text: err instanceof Error ? err.message : t('toastSyncFailed'),
+        isError: true,
+      });
+    } finally {
+      setPinSaving(false);
     }
   };
 
@@ -432,9 +514,14 @@ export function SettingsView({
     }
   };
 
-  const handleProviderSyncNow = async (provider: IntegrationProvider) => {
+  const handleProviderSyncNow = async (provider: IntegrationProvider, days = 30) => {
     const currentStatus = getEffectiveProviderStatus(provider, settings.integrationStates);
-    if (currentStatus === 'comingSoon' || currentStatus !== 'connected' || providerBusy || healthConnectSyncing) {
+    if (
+      currentStatus === 'comingSoon' ||
+      currentStatus !== 'connected' ||
+      providerBusy ||
+      healthConnectSyncing
+    ) {
       return;
     }
 
@@ -442,7 +529,7 @@ export function SettingsView({
     setProviderMsg(null);
     try {
       if (provider.id === 'healthConnect') {
-        const res = await onSyncHealthConnect();
+        const res = await onSyncHealthConnect(days);
         if (res.message) {
           setProviderMsg({ text: res.message, isError: !res.ok });
         }
@@ -454,6 +541,15 @@ export function SettingsView({
       });
     } finally {
       setProviderBusy(false);
+    }
+  };
+
+  const handleWorkoutFileSelected = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    setProviderMsg(null);
+    const res = await onImportWorkoutHistoryFiles(files);
+    if (res.message && step === 1) {
+      setProviderMsg({ text: res.message, isError: !res.ok });
     }
   };
 
@@ -475,13 +571,47 @@ export function SettingsView({
     label: `0${h}:00`,
   }));
 
+  const confirmDialogProps =
+    confirmKind === 'push_overwrite'
+      ? {
+          title: t('omvPushConfirmTitle'),
+          description: t('omvPushConfirmDesc'),
+          confirmLabel: t('omvPushOverwriteBtn'),
+          destructive: false,
+          onConfirm: async () => {
+            await onPushOverwriteServer();
+            setConfirmKind(null);
+          },
+        }
+      : confirmKind === 'pull_replace'
+        ? {
+            title: t('omvPullConfirmTitle'),
+            description: t('omvPullConfirmDesc'),
+            confirmLabel: t('omvPullReplaceBtn'),
+            destructive: true,
+            onConfirm: async () => {
+              await onPullReplaceLocal();
+              setConfirmKind(null);
+            },
+          }
+        : {
+            title: t('dangerZoneConfirmTitle'),
+            description: t('dangerZoneConfirmDesc'),
+            confirmLabel: t('dangerZoneConfirmBtn'),
+            destructive: true,
+            onConfirm: async () => {
+              await onClearAllData();
+              setConfirmKind(null);
+            },
+          };
+
   return (
     <AppSheet
       open={open}
       onClose={onClose}
       size="form"
       title={t('settingsTitle')}
-      titleClassName="text-[22px] sm:text-2xl font-bold tracking-[-0.025em]"
+      titleClassName="text-xl sm:text-[22px] font-bold tracking-[-0.02em]"
       maxWidthClass="max-w-lg"
       step={step}
       onStepChange={(nextStep) => {
@@ -502,13 +632,37 @@ export function SettingsView({
         },
       ]}
     >
+      {/* Shared hidden file inputs */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".json,application/json"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) onImportJsonFile(file);
+          e.target.value = '';
+        }}
+      />
+      <input
+        ref={workoutInputRef}
+        type="file"
+        multiple
+        accept=".csv,.fit,.tcx,.zip,text/csv,application/zip"
+        className="hidden"
+        onChange={(e) => {
+          void handleWorkoutFileSelected(e.target.files);
+          e.target.value = '';
+        }}
+      />
+
       {step === 0 ? (
-        <div className="pb-2">
-          <div className="divide-y divide-[var(--border-subtle)]">
-            {/* Nhóm 1: Giao diện, Ngôn ngữ, Giờ sang ngày mới */}
-            <div className="pt-1.5 pb-5 space-y-3.5">
-              {/* Giao diện */}
-              <div className="flex items-center justify-between gap-3 min-h-[44px]">
+        <div className="space-y-5 pb-2">
+          {/* Section 1: Chung */}
+          <section className="space-y-2">
+            <SettingsSectionHeader title={t('settingsGroupGeneral')} />
+            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)]/35 divide-y divide-[var(--border-subtle)]">
+              <div className="px-3.5 py-2.5 min-h-[48px] flex items-center justify-between gap-3">
                 <SettingsHelpLabel
                   htmlFor="settings-theme-select"
                   label={t('themeLabel')}
@@ -523,8 +677,7 @@ export function SettingsView({
                 />
               </div>
 
-              {/* Ngôn ngữ */}
-              <div className="flex items-center justify-between gap-3 min-h-[44px]">
+              <div className="px-3.5 py-2.5 min-h-[48px] flex items-center justify-between gap-3">
                 <SettingsHelpLabel
                   htmlFor="settings-lang-select"
                   label={t('languageCardTitle')}
@@ -539,8 +692,7 @@ export function SettingsView({
                 />
               </div>
 
-              {/* Giờ sang ngày mới */}
-              <div className="flex items-center justify-between gap-3 min-h-[44px]">
+              <div className="px-3.5 py-2.5 min-h-[48px] flex items-center justify-between gap-3">
                 <SettingsHelpLabel
                   htmlFor="settings-rollover-select"
                   label={t('rolloverTitle')}
@@ -556,9 +708,8 @@ export function SettingsView({
                 />
               </div>
 
-              {/* Thông báo */}
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-between gap-3 min-h-[44px]">
+              <div className="px-3.5 py-2.5 space-y-2.5">
+                <div className="min-h-[32px] flex items-center justify-between gap-3">
                   <SettingsHelpLabel
                     label={t('notificationsTitle')}
                     helpText={t('notificationsDesc')}
@@ -571,34 +722,36 @@ export function SettingsView({
                 </div>
 
                 {settings.notificationsEnabled !== false ? (
-                  <div className="space-y-2">
+                  <div className="space-y-2 pt-0.5">
                     {notificationPermission === 'granted' ? (
-                      <div className="flex items-center justify-between gap-3 min-h-[36px]">
+                      <div className="flex items-center justify-between gap-3">
                         <span className="text-xs text-[var(--text-muted)] tabular-nums">
                           {activeReminderCount > 0
                             ? t('notificationsActiveCount', { count: activeReminderCount })
                             : t('notificationsNoneScheduled')}
                         </span>
-                        <button
-                          type="button"
+                        <Button
+                          variant="outline"
+                          size="sm"
                           onClick={onSendTestNotification}
-                          className="min-h-[36px] h-9 px-3.5 shrink-0 whitespace-nowrap rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-xs font-medium text-[var(--text-primary)] hover:border-[var(--border-strong)] active:bg-foreground/10 transition-colors cursor-pointer"
+                          className="rounded-lg h-7 px-2.5 text-xs bg-[var(--bg-surface)]"
                         >
                           {t('notificationsTestBtn')}
-                        </button>
+                        </Button>
                       </div>
                     ) : notificationPermission === 'prompt' ? (
-                      <div className="flex items-center justify-between gap-3 min-h-[36px]">
+                      <div className="flex items-center justify-between gap-3">
                         <span className="text-xs text-[var(--text-muted)] leading-snug">
                           {t('notificationsPermPromptHint')}
                         </span>
-                        <button
-                          type="button"
+                        <Button
+                          variant="outline"
+                          size="sm"
                           onClick={onRequestNotificationPermission}
-                          className="min-h-[36px] h-9 px-3.5 shrink-0 whitespace-nowrap rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-xs font-medium text-[var(--text-primary)] hover:border-[var(--border-strong)] active:bg-foreground/10 transition-colors cursor-pointer"
+                          className="rounded-lg h-7 px-2.5 text-xs bg-[var(--bg-surface)]"
                         >
                           {t('notificationsGrantBtn')}
-                        </button>
+                        </Button>
                       </div>
                     ) : notificationPermission === 'denied' ? (
                       <p className="text-xs text-[var(--text-muted)] leading-snug">
@@ -611,135 +764,121 @@ export function SettingsView({
                     )}
 
                     {notificationPermission === 'granted' && exactAlarmStatus === 'denied' ? (
-                      <div className="flex items-center justify-between gap-3 min-h-[36px]">
+                      <div className="flex items-center justify-between gap-3">
                         <span className="text-xs text-[var(--text-muted)] leading-snug">
                           {t('notificationsExactAlarmHint')}
                         </span>
-                        <button
-                          type="button"
+                        <Button
+                          variant="outline"
+                          size="sm"
                           onClick={onOpenExactAlarmSettings}
-                          className="min-h-[36px] h-9 px-3.5 shrink-0 whitespace-nowrap rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-xs font-medium text-[var(--text-primary)] hover:border-[var(--border-strong)] active:bg-foreground/10 transition-colors cursor-pointer"
+                          className="rounded-lg h-7 px-2.5 text-xs bg-[var(--bg-surface)]"
                         >
                           {t('notificationsExactAlarmBtn')}
-                        </button>
+                        </Button>
                       </div>
                     ) : null}
                   </div>
                 ) : null}
               </div>
             </div>
+          </section>
 
-            {/* Nhóm 2: Kết nối */}
-            <div className="py-5 space-y-4">
-              <div className="text-[15px] font-semibold tracking-[-0.01em] text-[var(--text-primary)] leading-snug">
-                {t('connectionsSectionTitle')}
-              </div>
-
-              <div className="space-y-2.5">
-                {providers.map((provider) => {
-                  const status = getEffectiveProviderStatus(provider, settings.integrationStates);
-                  return (
-                    <button
-                      key={provider.id}
-                      type="button"
-                      onClick={() => handleOpenProvider(provider.id)}
-                      className="w-full min-h-[48px] flex items-center justify-between gap-3 text-left rounded-xl px-2.5 -mx-2.5 py-2 hover:bg-foreground/5 active:bg-foreground/10 transition-colors cursor-pointer"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="text-sm font-medium text-[var(--text-primary)] truncate">
-                          {provider.name}
-                        </div>
-                        <p className="text-[13px] text-[var(--text-muted)] leading-snug line-clamp-2 mt-0.5">
-                          {getProviderDescription(provider, t)}
-                        </p>
+          {/* Section 2: Kết nối */}
+          <section className="space-y-2">
+            <SettingsSectionHeader title={t('connectionsSectionTitle')} />
+            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)]/35 divide-y divide-[var(--border-subtle)] overflow-hidden">
+              {providers.map((provider) => {
+                const status = getEffectiveProviderStatus(provider, settings.integrationStates);
+                return (
+                  <button
+                    key={provider.id}
+                    type="button"
+                    onClick={() => handleOpenProvider(provider.id)}
+                    className="w-full px-3.5 py-3 flex items-center justify-between gap-3 text-left hover:bg-foreground/[0.04] active:bg-foreground/[0.07] transition-colors cursor-pointer"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[13.5px] font-medium text-[var(--text-primary)] truncate">
+                        {provider.name}
                       </div>
+                      <p className="text-xs text-[var(--text-muted)] leading-snug line-clamp-2 mt-0.5">
+                        {getProviderDescription(provider, t)}
+                      </p>
+                    </div>
 
-                      <div className="flex items-center gap-2 shrink-0">
-                        <StatusBadge status={status} />
-                        <ChevronRight
-                          className="w-4 h-4 text-[var(--text-muted)] shrink-0"
-                          strokeWidth={1.75}
+                    <div className="flex items-center gap-2 shrink-0">
+                      <StatusBadge status={status} />
+                      <ChevronRight
+                        className="w-4 h-4 text-[var(--text-muted)] shrink-0"
+                        strokeWidth={1.75}
+                      />
+                    </div>
+                  </button>
+                );
+              })}
+
+              {providers.length > 1
+                ? METRIC_GROUPS.map((group) => {
+                    const connectedProviders = getConnectedProvidersForMetric(group, settings);
+                    const resolvedId = resolvePreferredMetricSource(group, settings);
+                    const hasSource = connectedProviders.length > 0 && Boolean(resolvedId);
+                    const sourceOptions: SnugSelectOption[] = hasSource
+                      ? connectedProviders.map((provider) => ({
+                          value: provider.id,
+                          label: provider.name,
+                        }))
+                      : [
+                          {
+                            value: '__no_source__',
+                            label: t('preferredSourceNoSource'),
+                            disabled: true,
+                          },
+                        ];
+
+                    return (
+                      <div
+                        key={group}
+                        className="px-3.5 py-2.5 min-h-[46px] flex items-center justify-between gap-3"
+                      >
+                        <span className="text-[13.5px] font-medium text-[var(--text-primary)] truncate">
+                          {getMetricLabel(group, t)}
+                        </span>
+                        <SettingsSnugSelect
+                          ariaLabel={getMetricLabel(group, t)}
+                          value={hasSource ? (resolvedId as string) : '__no_source__'}
+                          disabled={!hasSource}
+                          onValueChange={(nextProviderId) => {
+                            if (nextProviderId === '__no_source__') return;
+                            onUpdateSettings({
+                              preferredMetricSources: {
+                                ...(settings.preferredMetricSources ?? {}),
+                                [group]: nextProviderId,
+                              },
+                            });
+                          }}
+                          options={sourceOptions}
                         />
                       </div>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {providers.length > 1 ? (
-                <div className="pt-1 space-y-3">
-                  <div className="text-xs font-medium text-[var(--text-muted)]">
-                    {t('preferredSourcesTitle')}
-                  </div>
-
-                  <div className="space-y-3">
-                    {METRIC_GROUPS.map((group) => {
-                      const connectedProviders = getConnectedProvidersForMetric(group, settings);
-                      const resolvedId = resolvePreferredMetricSource(group, settings);
-                      const hasSource = connectedProviders.length > 0 && Boolean(resolvedId);
-                      const sourceOptions: SnugSelectOption[] = hasSource
-                        ? connectedProviders.map((provider) => ({
-                            value: provider.id,
-                            label: provider.name,
-                          }))
-                        : [
-                            {
-                              value: '__no_source__',
-                              label: t('preferredSourceNoSource'),
-                              disabled: true,
-                            },
-                          ];
-
-                      return (
-                        <div
-                          key={group}
-                          className="flex items-center justify-between gap-3 min-h-[44px]"
-                        >
-                          <span className="text-sm font-medium text-[var(--text-primary)] truncate">
-                            {getMetricLabel(group, t)}
-                          </span>
-
-                          <SettingsSnugSelect
-                            ariaLabel={getMetricLabel(group, t)}
-                            value={hasSource ? (resolvedId as string) : '__no_source__'}
-                            disabled={!hasSource}
-                            onValueChange={(nextProviderId) => {
-                              if (nextProviderId === '__no_source__') return;
-                              onUpdateSettings({
-                                preferredMetricSources: {
-                                  ...(settings.preferredMetricSources ?? {}),
-                                  [group]: nextProviderId,
-                                },
-                              });
-                            }}
-                            options={sourceOptions}
-                            triggerClassName="min-h-[40px] h-10 pl-3.5 pr-2.5 text-[13px]"
-                          />
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              ) : null}
+                    );
+                  })
+                : null}
             </div>
+          </section>
 
-            {/* Nhóm 3: Đồng bộ */}
-            <div className="py-5 space-y-3.5">
-              <div className="flex items-center justify-between gap-3">
-                <SettingsHelpLabel
-                  label={t('omvSyncCardTitle')}
-                  helpText={t('syncSectionDesc')}
-                  labelClassName="text-[15px] font-semibold tracking-[-0.01em]"
-                />
-                <div className="text-xs text-[var(--text-muted)] tabular-nums shrink-0">
+          {/* Section 3: Đồng bộ NAS OMV */}
+          <section className="space-y-2">
+            <SettingsSectionHeader
+              title={t('omvSyncCardTitle')}
+              trailing={
+                <span className="text-[11px] text-[var(--text-muted)] tabular-nums">
                   {omvFormattedTime
                     ? t('omvLastSyncedLabel', { time: omvFormattedTime })
                     : t('omvLastSyncedNever')}
-                </div>
-              </div>
-
-              {/* Tự động đồng bộ */}
-              <div className="flex items-center justify-between gap-3 min-h-[44px]">
+                </span>
+              }
+            />
+            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)]/35 divide-y divide-[var(--border-subtle)] overflow-hidden">
+              <div className="px-3.5 py-2.5 min-h-[48px] flex items-center justify-between gap-3">
                 <SettingsHelpLabel
                   label={t('autoSyncTitle')}
                   helpText={t('autoSyncDesc')}
@@ -751,117 +890,247 @@ export function SettingsView({
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <div>
-                  <label className="text-xs font-medium text-[var(--text-secondary)] block mb-1.5">
-                    {t('syncServerUrlLabel')}
-                  </label>
-                  <Input
-                    value={settings.serverUrl}
-                    onChange={(e) => onUpdateSettings({ serverUrl: e.target.value })}
-                    placeholder="http://192.168.1.50:1606"
-                  />
+              <div className="p-3.5 space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="text-xs font-medium text-[var(--text-secondary)] block mb-1">
+                      {t('syncServerUrlLabel')}
+                    </label>
+                    <Input
+                      value={settings.serverUrl}
+                      onChange={(e) => onUpdateSettings({ serverUrl: e.target.value })}
+                      placeholder="http://192.168.1.50:1606"
+                      className="rounded-lg h-9 px-3 bg-[var(--bg-surface)]"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-medium text-[var(--text-secondary)] block mb-1">
+                      {t('syncPinLabel')}
+                    </label>
+                    <Input
+                      type="password"
+                      value={settings.syncPin}
+                      onChange={(e) => onUpdateSettings({ syncPin: e.target.value })}
+                      placeholder={t('syncPinPlaceholder')}
+                      className="rounded-lg h-9 px-3 bg-[var(--bg-surface)]"
+                    />
+                  </div>
                 </div>
-                <div>
-                  <label className="text-xs font-medium text-[var(--text-secondary)] block mb-1.5">
-                    {t('syncPinLabel')}
-                  </label>
-                  <Input
-                    type="password"
-                    value={settings.syncPin}
-                    onChange={(e) => onUpdateSettings({ syncPin: e.target.value })}
-                    placeholder={t('syncPinPlaceholder')}
-                  />
+
+                <div className="grid grid-cols-2 gap-2">
+                  <Button
+                    variant="primary"
+                    size="md"
+                    onClick={() => onManualSync(false)}
+                    disabled={syncStatus.state === 'syncing'}
+                    className="rounded-lg w-full"
+                  >
+                    <RefreshCw
+                      className={cn('w-3.5 h-3.5', syncStatus.state === 'syncing' && 'animate-spin')}
+                      strokeWidth={1.75}
+                    />
+                    {t('syncNowBtn')}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="md"
+                    onClick={handleTestPing}
+                    disabled={pinging}
+                    className="rounded-lg w-full bg-[var(--bg-surface)]"
+                  >
+                    <Wifi className="w-3.5 h-3.5" strokeWidth={1.75} />
+                    {t('testConnBtn')}
+                  </Button>
                 </div>
+
+                {pingResult || syncStatus.message ? (
+                  <div
+                    className={cn(
+                      'rounded-lg border px-3 py-2 text-xs flex items-center gap-2 leading-snug',
+                      pingResult?.isError || syncStatus.state === 'error'
+                        ? 'border-[var(--destructive)]/35 bg-[var(--destructive)]/10 text-[var(--destructive)]'
+                        : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]',
+                    )}
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+                    <span className="min-w-0 break-words">
+                      {pingResult?.text || syncStatus.message}
+                    </span>
+                  </div>
+                ) : null}
               </div>
 
-              <div className="flex flex-wrap gap-2 pt-0.5">
-                <Button variant="secondary" onClick={handleTestPing} disabled={pinging}>
-                  <Wifi className="w-4 h-4" strokeWidth={1.75} />
-                  {t('testConnBtn')}
-                </Button>
-                <Button
-                  variant="primary"
-                  onClick={() => onManualSync(false)}
-                  disabled={syncStatus.state === 'syncing'}
-                >
-                  <RefreshCw
-                    className={cn('w-4 h-4', syncStatus.state === 'syncing' && 'animate-spin')}
-                    strokeWidth={1.75}
-                  />
-                  {t('syncNowBtn')}
-                </Button>
-                <Button
-                  variant="outline"
-                  onClick={() => onManualSync(true)}
-                  disabled={syncStatus.state === 'syncing'}
-                >
-                  {t('syncFullBtn')}
-                </Button>
-              </div>
-
-              {pingResult || syncStatus.message ? (
-                <div className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-inset)] px-4 py-2 text-xs text-[var(--text-secondary)] flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 shrink-0" strokeWidth={1.75} />
-                  <span>{pingResult || syncStatus.message}</span>
-                </div>
-              ) : null}
-            </div>
-
-            {/* Nhóm 4: Nhập, xuất & sao lưu (gồm cả Xóa toàn bộ dữ liệu) */}
-            <div className="py-5 space-y-4">
-              <SettingsHelpLabel
-                label={t('usbSectionTitle')}
-                helpText={t('usbSectionDesc')}
-                labelClassName="text-[15px] font-semibold tracking-[-0.01em]"
-              />
-
-              <div className="flex flex-wrap gap-2">
-                <Button variant="secondary" onClick={onExportJson}>
-                  <Download className="w-4 h-4" strokeWidth={1.75} />
-                  {t('exportJsonBtn')}
-                </Button>
-                <Button variant="outline" onClick={() => fileInputRef.current?.click()}>
-                  <Upload className="w-4 h-4" strokeWidth={1.75} />
-                  {t('importJsonBtn')}
-                </Button>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".json,application/json"
-                  className="hidden"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (file) onImportJsonFile(file);
-                    e.target.value = '';
-                  }}
-                />
-              </div>
-
-              <div className="pt-1 flex items-center justify-between gap-3 min-h-[44px]">
-                <div className="flex items-center gap-2 min-w-0">
-                  <AlertTriangle
-                    className="w-4 h-4 text-[var(--destructive)] shrink-0"
-                    strokeWidth={1.75}
-                  />
-                  <SettingsHelpLabel
-                    label={t('dangerZoneTitle')}
-                    helpText={t('dangerZoneDesc')}
-                  />
-                </div>
+              {/* Collapsible Advanced Sync Controls (One-way Overwrite + Change OMV PIN) */}
+              <div>
                 <button
                   type="button"
-                  onClick={() => setConfirmClearOpen(true)}
-                  className="min-h-[40px] h-10 px-4 shrink-0 whitespace-nowrap rounded-full border border-[var(--destructive)]/40 bg-[var(--destructive)]/10 text-[13px] font-medium text-[var(--destructive)] hover:bg-[var(--destructive)]/18 active:bg-[var(--destructive)]/22 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+                  onClick={() => setOmvAdvancedOpen((v) => !v)}
+                  className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-foreground/[0.03] transition-colors cursor-pointer"
                 >
-                  {t('dangerZoneConfirmBtn')}
+                  <span>{t('omvAdvancedToggle')}</span>
+                  <ChevronDown
+                    className={cn(
+                      'w-4 h-4 text-[var(--text-muted)] transition-transform duration-200',
+                      omvAdvancedOpen && 'rotate-180',
+                    )}
+                    strokeWidth={1.75}
+                  />
                 </button>
+
+                {omvAdvancedOpen ? (
+                  <div className="px-3.5 pb-3.5 pt-1 space-y-4 border-t border-[var(--border-subtle)]/60">
+                    {/* 1. Sync Full / One-Way Overwrite */}
+                    <div className="space-y-2 pt-2">
+                      <div className="text-xs font-medium text-[var(--text-primary)]">
+                        {t('omvDirectionLabel')}
+                      </div>
+                      <p className="text-xs text-[var(--text-muted)] leading-relaxed">
+                        {t('omvDirectionHint')}
+                      </p>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-0.5">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={syncStatus.state === 'syncing'}
+                          onClick={() => setConfirmKind('push_overwrite')}
+                          className="rounded-lg h-9 px-3 bg-[var(--bg-surface)] justify-start"
+                        >
+                          <CloudUpload className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+                          <span className="truncate">{t('omvPushOverwriteBtn')}</span>
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={syncStatus.state === 'syncing'}
+                          onClick={() => setConfirmKind('pull_replace')}
+                          className="rounded-lg h-9 px-3 bg-[var(--bg-surface)] justify-start"
+                        >
+                          <CloudDownload className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+                          <span className="truncate">{t('omvPullReplaceBtn')}</span>
+                        </Button>
+                      </div>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={syncStatus.state === 'syncing'}
+                        onClick={() => onManualSync(true)}
+                        className="rounded-lg h-8 px-2.5 text-xs"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5" strokeWidth={1.75} />
+                        {t('syncFullBtn')}
+                      </Button>
+                    </div>
+
+                    {/* 2. Change OMV Sync PIN */}
+                    <div className="space-y-2 pt-3 border-t border-[var(--border-subtle)]/60">
+                      <div className="flex items-center gap-1.5 text-xs font-medium text-[var(--text-primary)]">
+                        <KeyRound className="w-3.5 h-3.5 text-[var(--text-muted)]" strokeWidth={1.75} />
+                        <span>{t('omvChangePinLabel')}</span>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <Input
+                          type="password"
+                          value={currentPinInput}
+                          onChange={(e) => setCurrentPinInput(e.target.value)}
+                          placeholder={t('omvCurrentPinPlaceholder')}
+                          className="rounded-lg h-9 px-3 bg-[var(--bg-surface)]"
+                        />
+                        <Input
+                          type="password"
+                          value={newPinInput}
+                          onChange={(e) => setNewPinInput(e.target.value)}
+                          placeholder={t('omvNewPinPlaceholder')}
+                          className="rounded-lg h-9 px-3 bg-[var(--bg-surface)]"
+                        />
+                      </div>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        disabled={pinSaving || newPinInput.trim().length < 4}
+                        onClick={() => void handleSubmitPinChange()}
+                        className="rounded-lg h-8 px-3"
+                      >
+                        {t('omvChangePinBtn')}
+                      </Button>
+                    </div>
+                  </div>
+                ) : null}
               </div>
             </div>
-          </div>
+          </section>
 
-          {/* Dòng trạng thái offline cuối sheet */}
-          <p className="text-xs text-[var(--text-muted)] text-center pt-2 pb-1 tabular-nums">
+          {/* Section 4: Dữ liệu & Sao lưu */}
+          <section className="space-y-2">
+            <SettingsSectionHeader title={t('settingsGroupData')} />
+            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)]/35 divide-y divide-[var(--border-subtle)] overflow-hidden">
+              <button
+                type="button"
+                onClick={onExportJson}
+                className="w-full px-3.5 py-3 flex items-center justify-between gap-3 text-left hover:bg-foreground/[0.04] active:bg-foreground/[0.07] transition-colors cursor-pointer"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <Download className="w-4 h-4 text-[var(--text-secondary)] shrink-0" strokeWidth={1.75} />
+                  <span className="text-[13.5px] font-medium text-[var(--text-primary)] truncate">
+                    {t('exportJsonBtn')}
+                  </span>
+                </div>
+                <ChevronRight className="w-4 h-4 text-[var(--text-muted)] shrink-0" strokeWidth={1.75} />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="w-full px-3.5 py-3 flex items-center justify-between gap-3 text-left hover:bg-foreground/[0.04] active:bg-foreground/[0.07] transition-colors cursor-pointer"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <Upload className="w-4 h-4 text-[var(--text-secondary)] shrink-0" strokeWidth={1.75} />
+                  <span className="text-[13.5px] font-medium text-[var(--text-primary)] truncate">
+                    {t('importJsonBtn')}
+                  </span>
+                </div>
+                <ChevronRight className="w-4 h-4 text-[var(--text-muted)] shrink-0" strokeWidth={1.75} />
+              </button>
+
+              <button
+                type="button"
+                disabled={workoutImporting}
+                onClick={() => workoutInputRef.current?.click()}
+                className="w-full px-3.5 py-3 flex items-center justify-between gap-3 text-left hover:bg-foreground/[0.04] active:bg-foreground/[0.07] disabled:opacity-50 transition-colors cursor-pointer"
+              >
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <Activity
+                    className="w-4 h-4 text-[var(--text-secondary)] shrink-0 mt-0.5"
+                    strokeWidth={1.75}
+                  />
+                  <div className="min-w-0">
+                    <div className="text-[13.5px] font-medium text-[var(--text-primary)] truncate">
+                      {workoutImporting ? t('workoutImportBusy') : t('workoutImportTitle')}
+                    </div>
+                    <p className="text-xs text-[var(--text-muted)] leading-snug mt-0.5">
+                      .csv (Hevy) · .zip / .fit / .tcx (COROS)
+                    </p>
+                  </div>
+                </div>
+                <ChevronRight className="w-4 h-4 text-[var(--text-muted)] shrink-0" strokeWidth={1.75} />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setConfirmKind('clear_all')}
+                className="w-full px-3.5 py-3 flex items-center justify-between gap-3 text-left text-[var(--destructive)] hover:bg-[var(--destructive)]/[0.06] active:bg-[var(--destructive)]/10 transition-colors cursor-pointer"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <Trash2 className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+                  <span className="text-[13.5px] font-medium truncate">
+                    {t('dangerZoneTitle')}
+                  </span>
+                </div>
+                <ChevronRight className="w-4 h-4 opacity-70 shrink-0" strokeWidth={1.75} />
+              </button>
+            </div>
+          </section>
+
+          <p className="text-xs text-[var(--text-muted)] text-center pt-1 tabular-nums">
             {t('settingsOfflineStats', { habits: habitCount, entries: entryCount })}
           </p>
         </div>
@@ -889,26 +1158,46 @@ export function SettingsView({
             : null;
 
           return (
-            <div className="space-y-6 pt-2">
-              <div className="space-y-4 text-sm">
-                <div className="flex items-center justify-between gap-3 min-h-[36px]">
-                  <span className="text-sm font-medium text-[var(--text-secondary)]">
+            <div className="space-y-4 pt-1 pb-2">
+              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)]/35 divide-y divide-[var(--border-subtle)]">
+                <div className="px-3.5 py-2.5 min-h-[44px] flex items-center justify-between gap-3">
+                  <span className="text-[13.5px] font-medium text-[var(--text-secondary)]">
                     {t('providerStatusLabel')}
                   </span>
                   <StatusBadge status={status} />
                 </div>
 
-                <div className="flex items-center justify-between gap-3 min-h-[36px]">
-                  <span className="text-sm font-medium text-[var(--text-secondary)]">
+                <div className="px-3.5 py-2.5 min-h-[44px] flex items-center justify-between gap-3">
+                  <span className="text-[13.5px] font-medium text-[var(--text-secondary)]">
                     {t('providerLastSyncedLabel')}
                   </span>
-                  <span className="text-sm font-medium text-[var(--text-primary)] tabular-nums">
+                  <span className="text-[13.5px] font-medium text-[var(--text-primary)] tabular-nums">
                     {lastSyncClock ?? t('providerNotSynced')}
                   </span>
                 </div>
 
+                {isHealthConnect && isConnected && healthConnectAvailability === 'available' ? (
+                  <div className="px-3.5 py-2.5 min-h-[44px] flex items-center justify-between gap-3">
+                    <span className="text-[13.5px] font-medium text-[var(--text-secondary)]">
+                      {t('hcHistoryPermLabel')}
+                    </span>
+                    <span
+                      className={cn(
+                        'rounded-md border px-2 py-0.5 text-[11px] font-medium',
+                        healthConnectHasHistoryRead
+                          ? 'border-[var(--success)]/35 bg-[var(--success)]/10 text-[var(--success)]'
+                          : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)]',
+                      )}
+                    >
+                      {healthConnectHasHistoryRead
+                        ? t('hcHistoryPermGranted')
+                        : t('hcHistoryPermLimited')}
+                    </span>
+                  </div>
+                ) : null}
+
                 {isHealthConnect ? (
-                  <div className="flex items-center justify-between gap-3 min-h-[44px]">
+                  <div className="px-3.5 py-2.5 min-h-[46px] flex items-center justify-between gap-3">
                     <SettingsHelpLabel
                       label={t('hcAutoSyncTitle')}
                       helpText={t('hcAutoSyncDesc')}
@@ -921,15 +1210,15 @@ export function SettingsView({
                   </div>
                 ) : null}
 
-                <div className="space-y-2.5 pt-1">
-                  <div className="text-sm font-medium text-[var(--text-secondary)]">
+                <div className="px-3.5 py-3 space-y-2">
+                  <div className="text-xs font-medium text-[var(--text-muted)]">
                     {t('providerSupportedMetricsLabel')}
                   </div>
                   <div className="flex flex-wrap gap-1.5">
                     {selectedProvider.supportedMetrics.map((metric) => (
                       <span
                         key={metric}
-                        className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-3 py-1 text-xs font-medium text-[var(--text-secondary)]"
+                        className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)]"
                       >
                         {getMetricLabel(metric, t)}
                       </span>
@@ -939,46 +1228,48 @@ export function SettingsView({
               </div>
 
               {isComingSoon ? (
-                <p className="text-[13px] text-[var(--text-muted)] leading-relaxed">
+                <p className="text-xs text-[var(--text-muted)] leading-relaxed px-1">
                   {t('providerComingSoonHint')}
                 </p>
               ) : availabilityHint ? (
-                <p className="text-[13px] text-[var(--text-muted)] leading-relaxed">
+                <p className="text-xs text-[var(--text-muted)] leading-relaxed px-1">
                   {availabilityHint}
                 </p>
               ) : null}
 
               {providerMsg ? (
-                <p
+                <div
                   className={cn(
-                    'text-[13px] leading-relaxed',
-                    providerMsg.isError ? 'text-[var(--destructive)]' : 'text-[var(--text-secondary)]',
+                    'rounded-lg border px-3 py-2 text-xs leading-relaxed',
+                    providerMsg.isError
+                      ? 'border-[var(--destructive)]/35 bg-[var(--destructive)]/10 text-[var(--destructive)]'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-[var(--text-secondary)]',
                   )}
                 >
                   {providerMsg.text}
-                </p>
+                </div>
               ) : null}
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+              <div className="grid grid-cols-2 gap-2">
                 <Button
                   variant={isConnected ? 'outline' : 'primary'}
-                  size="lg"
+                  size="md"
                   disabled={!canConnectNow || isBusy}
-                  onClick={() => handleProviderConnectToggle(selectedProvider)}
-                  className="w-full"
+                  onClick={() => void handleProviderConnectToggle(selectedProvider)}
+                  className="rounded-lg w-full"
                 >
                   {isConnected ? t('providerDisconnectBtn') : t('providerConnectBtn')}
                 </Button>
 
                 <Button
                   variant="secondary"
-                  size="lg"
+                  size="md"
                   disabled={isComingSoon || !isConnected || isBusy}
-                  onClick={() => handleProviderSyncNow(selectedProvider)}
-                  className="w-full"
+                  onClick={() => void handleProviderSyncNow(selectedProvider, 30)}
+                  className="rounded-lg w-full"
                 >
                   <RefreshCw
-                    className={cn('w-4 h-4', isBusy && 'animate-spin')}
+                    className={cn('w-3.5 h-3.5', isBusy && 'animate-spin')}
                     strokeWidth={1.75}
                   />
                   {t('syncNowBtn')}
@@ -988,14 +1279,56 @@ export function SettingsView({
               {isHealthConnect &&
               (healthConnectAvailability === 'available' ||
                 healthConnectAvailability === 'update_required') ? (
-                <div className="pt-0.5">
-                  <button
-                    type="button"
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {isConnected ? (
+                    <Button
+                      variant="outline"
+                      size="md"
+                      disabled={isBusy}
+                      onClick={() => void handleProviderSyncNow(selectedProvider, 365)}
+                      className="rounded-lg w-full bg-[var(--bg-surface)]"
+                    >
+                      <RefreshCw
+                        className={cn('w-3.5 h-3.5', isBusy && 'animate-spin')}
+                        strokeWidth={1.75}
+                      />
+                      {t('hcSyncYearBtn')}
+                    </Button>
+                  ) : null}
+                  <Button
+                    variant="outline"
+                    size="md"
                     onClick={() => void onOpenHealthConnectSettings()}
-                    className="w-full min-h-[44px] px-4 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-[13px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+                    className={cn(
+                      'rounded-lg w-full bg-[var(--bg-surface)]',
+                      !isConnected && 'sm:col-span-2',
+                    )}
                   >
                     {t('hcManagePermissionsBtn')}
-                  </button>
+                  </Button>
+                </div>
+              ) : null}
+
+              {/* All-time Hevy / COROS file backfill card */}
+              {isHealthConnect ? (
+                <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)]/35 p-3.5 space-y-2.5">
+                  <div className="flex items-center gap-2 text-[13.5px] font-medium text-[var(--text-primary)]">
+                    <Activity className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.75} />
+                    <span>{t('workoutImportTitle')}</span>
+                  </div>
+                  <p className="text-xs text-[var(--text-muted)] leading-relaxed">
+                    {t('workoutImportDesc')}
+                  </p>
+                  <Button
+                    variant="secondary"
+                    size="md"
+                    disabled={workoutImporting}
+                    onClick={() => workoutInputRef.current?.click()}
+                    className="rounded-lg w-full"
+                  >
+                    <Upload className="w-3.5 h-3.5" strokeWidth={1.75} />
+                    {workoutImporting ? t('workoutImportBusy') : t('workoutImportBtn')}
+                  </Button>
                 </div>
               ) : null}
             </div>
@@ -1003,13 +1336,14 @@ export function SettingsView({
         })()
       ) : null}
 
-      <DangerZoneConfirmDialog
-        open={confirmClearOpen}
-        onCancel={() => setConfirmClearOpen(false)}
-        onConfirm={async () => {
-          await onClearAllData();
-          setConfirmClearOpen(false);
-        }}
+      <SettingsConfirmDialog
+        kind={confirmKind}
+        title={confirmDialogProps.title}
+        description={confirmDialogProps.description}
+        confirmLabel={confirmDialogProps.confirmLabel}
+        destructive={confirmDialogProps.destructive}
+        onCancel={() => setConfirmKind(null)}
+        onConfirm={confirmDialogProps.onConfirm}
       />
     </AppSheet>
   );

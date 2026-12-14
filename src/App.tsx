@@ -30,6 +30,7 @@ import {
   getHealthConnectAvailability,
   mergeHealthConnectCache,
   openHealthConnectSettings,
+  parseBrowserWorkoutHistoryFiles,
   readHealthConnectRange,
   reconcileHealthConnectEntries,
   requestHealthConnectPermissions,
@@ -123,10 +124,14 @@ import {
 } from '@/lib/measureRecords';
 import { addCustomMoodFactor, type AddMoodFactorResult } from '@/lib/mood';
 import {
+  SyncConflictError,
+  changeServerSyncPin,
   exportBackupPayload,
   getEffectiveServerBaseUrl,
   getLastSyncedAt,
   importBackupJsonText,
+  pullServerReplaceLocal,
+  pushLocalOverwriteServer,
   syncWithServer,
 } from '@/lib/sync';
 import {
@@ -350,6 +355,10 @@ export function App() {
     message: '',
     lastSyncedAt: null,
   });
+  const [syncConflict, setSyncConflict] = useState<SyncConflictError | null>(null);
+  const [syncConflictBusy, setSyncConflictBusy] = useState(false);
+  const syncConflictRef = useRef<SyncConflictError | null>(null);
+  syncConflictRef.current = syncConflict;
   const [toast, setToast] = useState<string | null>(null);
 
   const todayKey = getEffectiveDateKey(new Date(nowMs), settings.dayRolloverHour);
@@ -520,8 +529,11 @@ export function App() {
               lastSyncedAt: res.syncedAt,
             });
           }
-        } catch {
-          // Silently stay offline when away from dorm LAN.
+        } catch (err) {
+          if (!cancelled && err instanceof SyncConflictError) {
+            setSyncConflict(err);
+          }
+          // Otherwise silently stay offline when away from dorm LAN.
         }
       }
     })();
@@ -536,6 +548,7 @@ export function App() {
     if (!ready) return;
     const handleResume = async () => {
       if (document.visibilityState !== 'visible') return;
+      if (syncConflictRef.current) return;
       if (Date.now() - lastLanResumeSyncMsRef.current < 30_000) return;
       lastLanResumeSyncMsRef.current = Date.now();
       try {
@@ -546,8 +559,11 @@ export function App() {
         if (res.pulled > 0) {
           await reloadFromDb();
         }
-      } catch {
-        // Silently stay offline when away from dorm LAN.
+      } catch (err) {
+        if (err instanceof SyncConflictError) {
+          setSyncConflict(err);
+        }
+        // Otherwise silently stay offline when away from dorm LAN.
       }
     };
     document.addEventListener('visibilitychange', handleResume);
@@ -825,10 +841,12 @@ export function App() {
 
   const [healthConnectAvailability, setHealthConnectAvailability] =
     useState<HealthConnectAvailability>('web_unsupported');
+  const [healthConnectHasHistoryRead, setHealthConnectHasHistoryRead] = useState(false);
   const [healthConnectCache, setHealthConnectCache] = useState<HealthConnectCache>(
     createEmptyHealthConnectCache,
   );
   const [healthConnectSyncing, setHealthConnectSyncing] = useState(false);
+  const [workoutImporting, setWorkoutImporting] = useState(false);
   const healthSyncRunningRef = useRef(false);
   const lastHealthAutoSyncMsRef = useRef(0);
   const settingsRef = useRef<AppSettings>(settings);
@@ -838,9 +856,11 @@ export function App() {
     const avail = await getHealthConnectAvailability();
     setHealthConnectAvailability(avail.status);
     if (avail.status !== 'available') {
+      setHealthConnectHasHistoryRead(false);
       return { availability: avail.status, hasCoreRead: false };
     }
     const perm = await checkHealthConnectPermissions();
+    setHealthConnectHasHistoryRead(Boolean(perm.hasHistoryRead));
     const curSettings = settingsRef.current;
     const prevHcState = curSettings.integrationStates?.healthConnect;
     if (!perm.hasCoreRead && prevHcState?.status === 'connected') {
@@ -1047,6 +1067,7 @@ export function App() {
       return { ok: false, message: t('hcUnavailableHint') };
     }
     const perm = await requestHealthConnectPermissions();
+    setHealthConnectHasHistoryRead(Boolean(perm.hasHistoryRead));
     if (!perm.hasCoreRead) {
       return {
         ok: false,
@@ -1103,6 +1124,74 @@ export function App() {
       // Ignore if unable to launch Android settings intent
     }
   }, []);
+
+  const handleImportWorkoutHistoryFiles = useCallback(
+    async (files: FileList): Promise<{ ok: boolean; message?: string }> => {
+      if (!files || files.length === 0) return { ok: false };
+      setWorkoutImporting(true);
+      try {
+        const imported = await parseBrowserWorkoutHistoryFiles(files);
+        const curLang = settingsRef.current.language;
+        if (imported.workouts.length === 0) {
+          const emptyMsg = translate(curLang, 'workoutImportEmptyToast');
+          showToast(emptyMsg);
+          return { ok: false, message: emptyMsg };
+        }
+
+        const nowIso = new Date().toISOString();
+        const currentCache = await loadHealthConnectCache();
+        const mergedCache = mergeHealthConnectCache(
+          currentCache,
+          { workouts: imported.workouts, daily: [], sleep: [], stress: [] },
+          nowIso,
+        );
+        await saveHealthConnectCache(mergedCache);
+        setHealthConnectCache(mergedCache);
+
+        const [latestHabits, latestEntries] = await Promise.all([
+          db.habits.toArray(),
+          db.entries.toArray(),
+        ]);
+        const normalizedHabits = latestHabits.map(normalizeHabitRecord);
+        const reconciled = reconcileHealthConnectEntries({
+          habits: normalizedHabits,
+          existingEntries: latestEntries,
+          data: {
+            workouts: mergedCache.workouts,
+            daily: mergedCache.daily,
+            sleep: mergedCache.sleep,
+            stress: [],
+          },
+          nowIso,
+          lang: curLang,
+        });
+
+        if (reconciled.entriesToUpsert.length > 0) {
+          await db.entries.bulkPut(reconciled.entriesToUpsert);
+          upsertLocalEntries(reconciled.entriesToUpsert);
+        }
+
+        const msg = translate(curLang, 'workoutImportSuccessToast', {
+          workouts: imported.workouts.length,
+          hevy: imported.hevyCount,
+          coros: imported.corosCount,
+          entries: reconciled.entriesToUpsert.length,
+        });
+        showToast(msg);
+        return { ok: true, message: msg };
+      } catch (err) {
+        const msg =
+          err instanceof Error
+            ? err.message
+            : translate(settingsRef.current.language, 'toastImportErr');
+        showToast(msg);
+        return { ok: false, message: msg };
+      } finally {
+        setWorkoutImporting(false);
+      }
+    },
+    [showToast, upsertLocalEntries],
+  );
 
   const handleUpdateSettings = async (patch: Partial<AppSettings>) => {
     const next = { ...settingsRef.current, ...patch };
@@ -1255,12 +1344,40 @@ export function App() {
     return () => window.clearTimeout(timeoutId);
   }, [timerDrawerOpen, activeTimer, handleUpdateTimer]);
 
-  const handleManualSync = async (forceFull = false) => {
+  const handleManualSync = async (
+    forceFull = false,
+    options?: { ignoreConflict?: boolean },
+  ) => {
     setSyncStatus((prev) => ({ ...prev, state: 'syncing', message: t('toastSyncing') }));
     try {
-      const res = await syncWithServer(settings, forceFull);
+      const res = await syncWithServer(settingsRef.current, forceFull, options);
+      setSyncConflict(null);
       await reloadFromDb();
       const msg = t('toastSyncDone', { pushed: res.pushed, pulled: res.pulled });
+      setSyncStatus({ state: 'success', message: msg, lastSyncedAt: res.syncedAt });
+      showToast(msg);
+    } catch (err) {
+      if (err instanceof SyncConflictError) {
+        setSyncConflict(err);
+        setSyncStatus((prev) => ({ ...prev, state: 'idle', message: err.message }));
+        return;
+      }
+      const msg = err instanceof Error ? err.message : t('toastSyncFailed');
+      setSyncStatus((prev) => ({ ...prev, state: 'error', message: msg }));
+      showToast(msg);
+    }
+  };
+
+  const handlePushOverwriteServer = async () => {
+    setSyncStatus((prev) => ({ ...prev, state: 'syncing', message: t('toastSyncing') }));
+    try {
+      const res = await pushLocalOverwriteServer(settingsRef.current);
+      setSyncConflict(null);
+      await reloadFromDb();
+      const msg = t('omvPushSuccessToast', {
+        habits: res.pushedHabits,
+        entries: res.pushedEntries,
+      });
       setSyncStatus({ state: 'success', message: msg, lastSyncedAt: res.syncedAt });
       showToast(msg);
     } catch (err) {
@@ -1268,6 +1385,31 @@ export function App() {
       setSyncStatus((prev) => ({ ...prev, state: 'error', message: msg }));
       showToast(msg);
     }
+  };
+
+  const handlePullReplaceLocal = async () => {
+    setSyncStatus((prev) => ({ ...prev, state: 'syncing', message: t('toastSyncing') }));
+    try {
+      const res = await pullServerReplaceLocal(settingsRef.current);
+      setSyncConflict(null);
+      await reloadFromDb();
+      const msg = t('omvPullSuccessToast', {
+        habits: res.pulledHabits,
+        entries: res.pulledEntries,
+      });
+      setSyncStatus({ state: 'success', message: msg, lastSyncedAt: res.syncedAt });
+      showToast(msg);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : t('toastSyncFailed');
+      setSyncStatus((prev) => ({ ...prev, state: 'error', message: msg }));
+      showToast(msg);
+    }
+  };
+
+  const handleChangeServerPin = async (currentPin: string, newPin: string) => {
+    await changeServerSyncPin(settingsRef.current, currentPin, newPin);
+    await handleUpdateSettings({ syncPin: newPin.trim() });
+    showToast(t('omvPinUpdatedToast'));
   };
 
   const handleCreateCustomList = async (name: string): Promise<HabitList> => {
@@ -2468,9 +2610,11 @@ export function App() {
           <AppSidebar
             open={effectiveSidebarOpen}
             isDesktop={isDesktop}
+            viewMode={settings.viewMode}
             syncStatus={syncStatus}
             integrationStates={settings.integrationStates}
             onClose={() => setMobileSidebarOpen(false)}
+            onChangeViewMode={(viewMode) => void handleUpdateSettings({ viewMode })}
             onOpenStats={() => setStatsOpen(true)}
             onOpenArchived={() => setArchivedOpen(true)}
             onOpenSettings={() => setSettingsOpen(true)}
@@ -2670,7 +2814,9 @@ export function App() {
             notificationPermission={notificationPermission}
             exactAlarmStatus={exactAlarmStatus}
             healthConnectAvailability={healthConnectAvailability}
+            healthConnectHasHistoryRead={healthConnectHasHistoryRead}
             healthConnectSyncing={healthConnectSyncing}
+            workoutImporting={workoutImporting}
             onUpdateSettings={handleUpdateSettings}
             onToggleNotifications={handleToggleNotifications}
             onRequestNotificationPermission={handleRequestNotificationPermission}
@@ -2678,9 +2824,13 @@ export function App() {
             onSendTestNotification={handleSendTestNotification}
             onConnectHealthConnect={handleConnectHealthConnect}
             onDisconnectHealthConnect={handleDisconnectHealthConnect}
-            onSyncHealthConnect={() => syncHealthConnectNow({ days: 30, silent: false })}
+            onSyncHealthConnect={(days = 30) => syncHealthConnectNow({ days, silent: false })}
             onOpenHealthConnectSettings={handleOpenHealthConnectSettings}
+            onImportWorkoutHistoryFiles={handleImportWorkoutHistoryFiles}
             onManualSync={handleManualSync}
+            onPushOverwriteServer={handlePushOverwriteServer}
+            onPullReplaceLocal={handlePullReplaceLocal}
+            onChangeServerPin={handleChangeServerPin}
             onExportJson={handleExportJson}
             onImportJsonFile={handleImportJsonFile}
             onClearAllData={async () => {
@@ -2901,6 +3051,92 @@ export function App() {
             <p className="text-sm text-muted-foreground leading-relaxed">
               {t('timerReplaceConfirmDesc')}
             </p>
+          </AppSheet>
+
+          <AppSheet
+            open={Boolean(syncConflict)}
+            onClose={() => {
+              if (!syncConflictBusy) setSyncConflict(null);
+            }}
+            size="compact"
+            title={t('syncConflictTitle')}
+            maxWidthClass="max-w-md"
+            footer={
+              <div className="space-y-2">
+                <Button
+                  variant="primary"
+                  size="md"
+                  disabled={syncConflictBusy}
+                  onClick={async () => {
+                    setSyncConflictBusy(true);
+                    try {
+                      await handlePullReplaceLocal();
+                    } finally {
+                      setSyncConflictBusy(false);
+                    }
+                  }}
+                  className="rounded-lg w-full"
+                >
+                  {t('syncConflictUseServerBtn')}
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="md"
+                  disabled={syncConflictBusy}
+                  onClick={async () => {
+                    setSyncConflictBusy(true);
+                    try {
+                      await handleManualSync(true, { ignoreConflict: true });
+                    } finally {
+                      setSyncConflictBusy(false);
+                    }
+                  }}
+                  className="rounded-lg w-full"
+                >
+                  {t('syncConflictMergeBtn')}
+                </Button>
+                <Button
+                  variant="outline"
+                  size="md"
+                  disabled={syncConflictBusy}
+                  onClick={async () => {
+                    setSyncConflictBusy(true);
+                    try {
+                      await handlePushOverwriteServer();
+                    } finally {
+                      setSyncConflictBusy(false);
+                    }
+                  }}
+                  className="rounded-lg w-full"
+                >
+                  {t('syncConflictUseLocalBtn')}
+                </Button>
+              </div>
+            }
+          >
+            {syncConflict ? (
+              <div className="space-y-3">
+                <p className="text-[13px] text-muted-foreground leading-relaxed">
+                  {syncConflict.reason === 'server_replaced'
+                    ? t('syncConflictReplacedDesc')
+                    : t('syncConflictFirstDesc')}
+                </p>
+                <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)]/50 divide-y divide-[var(--border-subtle)] text-xs">
+                  <div className="px-3 py-2.5 font-medium text-[var(--text-primary)] tabular-nums">
+                    {t('syncConflictLocalSummary', {
+                      habits: syncConflict.localHabitCount,
+                      entries: syncConflict.localEntryCount,
+                    })}
+                  </div>
+                  <div className="px-3 py-2.5 font-medium text-[var(--text-primary)] tabular-nums">
+                    {t('syncConflictServerSummary', {
+                      habits: syncConflict.serverHabitCount,
+                      entries: syncConflict.serverEntryCount,
+                    })}
+                  </div>
+                </div>
+              </div>
+            ) : null}
           </AppSheet>
 
           <QuitResetModal

@@ -1,5 +1,15 @@
 import { useEffect } from 'react';
-import { Archive, BarChart3, RefreshCw, Settings2 } from 'lucide-react';
+import {
+  Archive,
+  BarChart3,
+  Columns3,
+  Grid3x3,
+  LayoutGrid,
+  Menu,
+  RefreshCw,
+  Settings2,
+} from 'lucide-react';
+import { SegmentedControl } from '@/components/app/SegmentedControl';
 import {
   SidebarFooter,
   SidebarGroup,
@@ -18,14 +28,16 @@ import { useBackStack } from '@/lib/backStack';
 import { formatTimeHHmm } from '@/lib/date';
 import { useI18n } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
-import type { SyncStatusInfo } from '@/types/habit';
+import type { SyncStatusInfo, ViewMode } from '@/types/habit';
 
 interface AppSidebarProps {
   open: boolean;
   isDesktop?: boolean;
+  viewMode: ViewMode;
   syncStatus: SyncStatusInfo;
   integrationStates?: Record<string, ProviderSyncState>;
   onClose: () => void;
+  onChangeViewMode: (next: ViewMode) => void;
   onOpenStats: () => void;
   onOpenArchived: () => void;
   onOpenSettings: () => void;
@@ -41,9 +53,11 @@ interface AppSidebarProps {
 export function AppSidebar({
   open,
   isDesktop = false,
+  viewMode,
   syncStatus,
   integrationStates,
   onClose,
+  onChangeViewMode,
   onOpenStats,
   onOpenArchived,
   onOpenSettings,
@@ -76,9 +90,66 @@ export function AppSidebar({
     action();
   };
 
+  const activeViewModeLabel =
+    viewMode === 'compact'
+      ? t('viewCompact')
+      : viewMode === 'monthly'
+        ? t('viewMonthly')
+        : viewMode === 'yearly'
+          ? t('viewYearly')
+          : t('viewWeekly');
+
   const sidebarBody = (
     <>
       <div className="space-y-3">
+        {/* Mobile & Tablet (< xl): Chế độ hiển thị thẻ (Thu gọn / Tuần / Tháng / Lưới cả năm) */}
+        <SidebarGroup className="xl:hidden">
+          <SidebarGroupLabel className="flex items-center justify-between gap-2">
+            <span>{t('viewModeLabel')}</span>
+            <span className="text-[11px] font-normal text-muted-foreground/80">
+              {activeViewModeLabel}
+            </span>
+          </SidebarGroupLabel>
+          <SidebarGroupContent className="px-2 pt-0.5">
+            <SegmentedControl
+              size="sm"
+              fullWidth
+              resetKey={open ? 'open' : 'closed'}
+              value={viewMode}
+              onValueChange={(next) => {
+                onChangeViewMode(next);
+                if (!isDesktop) onClose();
+              }}
+              options={[
+                {
+                  value: 'compact',
+                  icon: <Menu className="w-3.5 h-3.5" strokeWidth={1.75} />,
+                  ariaLabel: t('viewCompact'),
+                  title: t('viewCompact'),
+                },
+                {
+                  value: 'weekly',
+                  icon: <Columns3 className="w-3.5 h-3.5" strokeWidth={1.75} />,
+                  ariaLabel: t('viewWeekly'),
+                  title: t('viewWeekly'),
+                },
+                {
+                  value: 'monthly',
+                  icon: <LayoutGrid className="w-3.5 h-3.5" strokeWidth={1.75} />,
+                  ariaLabel: t('viewMonthly'),
+                  title: t('viewMonthly'),
+                },
+                {
+                  value: 'yearly',
+                  icon: <Grid3x3 className="w-3.5 h-3.5" strokeWidth={1.75} />,
+                  ariaLabel: t('viewYearly'),
+                  title: t('viewYearly'),
+                },
+              ]}
+            />
+          </SidebarGroupContent>
+        </SidebarGroup>
+
         {/* Group 1: Công cụ */}
         <SidebarGroup>
           <SidebarGroupLabel>{t('sidebarGroupTools')}</SidebarGroupLabel>

@@ -175,9 +175,9 @@ export function createHabitsServer(options = {}) {
   const dbPath =
     options.dbPath ?? process.env.DB_PATH ?? path.join(ROOT_DIR, 'data', 'habits.sqlite');
   const distDir = options.distDir ?? process.env.DIST_DIR ?? path.join(ROOT_DIR, 'dist');
-  const syncPin = (options.syncPin ?? process.env.SYNC_PIN ?? '').trim();
-  const expectedPinHash = syncPin
-    ? crypto.createHash('sha256').update(syncPin).digest()
+  const envSyncPin = (options.syncPin ?? process.env.SYNC_PIN ?? '').trim();
+  const envPinHash = envSyncPin
+    ? crypto.createHash('sha256').update(envSyncPin).digest()
     : null;
   const devVite = options.devVite ?? process.env.DEV_VITE === '1';
   let viteServer = null;
@@ -218,11 +218,15 @@ export function createHabitsServer(options = {}) {
 
   const db = initDatabase(dbPath);
 
+  const getMetaStmt = db.prepare('SELECT value FROM meta WHERE key = ?');
+  const setMetaStmt = db.prepare(
+    'INSERT INTO meta(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+  );
   const getSeqStmt = db.prepare("SELECT value FROM meta WHERE key = 'server_seq'");
   const setSeqStmt = db.prepare(
     "INSERT INTO meta(key, value) VALUES ('server_seq', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
   );
-  const serverId = db.prepare("SELECT value FROM meta WHERE key = 'server_id'").get().value;
+  let currentServerId = db.prepare("SELECT value FROM meta WHERE key = 'server_id'").get().value;
   const getHabitUpdatedStmt = db.prepare('SELECT updated_at FROM habits WHERE id = ?');
   const upsertHabitStmt = db.prepare(`
     INSERT INTO habits(id, payload, updated_at, server_seq)
@@ -249,11 +253,101 @@ export function createHabitsServer(options = {}) {
     'SELECT payload FROM entries WHERE server_seq > ? ORDER BY server_seq ASC',
   );
 
+  function loadStoredPinVerifier() {
+    try {
+      const row = getMetaStmt.get('sync_pin_scrypt');
+      if (!row?.value) return null;
+      const parsed = JSON.parse(row.value);
+      if (typeof parsed?.salt !== 'string' || typeof parsed?.hash !== 'string') return null;
+      const saltBuf = Buffer.from(parsed.salt, 'hex');
+      const hashBuf = Buffer.from(parsed.hash, 'hex');
+      if (saltBuf.length < 8 || hashBuf.length !== 32) return null;
+      return { saltBuf, hashBuf };
+    } catch {
+      return null;
+    }
+  }
+
+  let storedPinVerifier = loadStoredPinVerifier();
+
+  function hasActivePin() {
+    return Boolean(storedPinVerifier || envPinHash);
+  }
+
+  function verifyPinValue(rawPin) {
+    const provided = String(rawPin || '').trim();
+    if (storedPinVerifier) {
+      const derived = crypto.scryptSync(provided, storedPinVerifier.saltBuf, 32);
+      return (
+        derived.length === storedPinVerifier.hashBuf.length &&
+        crypto.timingSafeEqual(derived, storedPinVerifier.hashBuf)
+      );
+    }
+    if (envPinHash) {
+      const providedHash = crypto.createHash('sha256').update(provided).digest();
+      return crypto.timingSafeEqual(providedHash, envPinHash);
+    }
+    return true;
+  }
+
   function isAuthorized(req) {
-    if (!expectedPinHash) return true;
-    const provided = String(req.headers['x-sync-pin'] || '').trim();
-    const providedHash = crypto.createHash('sha256').update(provided).digest();
-    return crypto.timingSafeEqual(providedHash, expectedPinHash);
+    return verifyPinValue(req.headers['x-sync-pin']);
+  }
+
+  function getServerCounts() {
+    const allHabits = pullHabitsStmt.all(0).map((r) => JSON.parse(r.payload));
+    const allEntries = pullEntriesStmt.all(0).map((r) => JSON.parse(r.payload));
+    return {
+      activeHabitCount: allHabits.filter((h) => !h.deletedAt).length,
+      activeEntryCount: allEntries.filter((e) => !e.deletedAt).length,
+      totalHabitCount: allHabits.length,
+      totalEntryCount: allEntries.length,
+    };
+  }
+
+  function writePreOverwriteBackup() {
+    try {
+      const habits = pullHabitsStmt.all(0).map((r) => JSON.parse(r.payload));
+      const entries = pullEntriesStmt.all(0).map((r) => JSON.parse(r.payload));
+      if (habits.length === 0 && entries.length === 0) return null;
+
+      const backupsDir = path.join(path.dirname(dbPath), 'backups');
+      fs.mkdirSync(backupsDir, { recursive: true });
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+      const fileName = `habits-before-overwrite-${stamp}.json`;
+      const fullPath = path.join(backupsDir, fileName);
+      fs.writeFileSync(
+        fullPath,
+        JSON.stringify(
+          {
+            version: 1,
+            exportedAt: new Date().toISOString(),
+            previousServerId: currentServerId,
+            habits,
+            entries,
+          },
+          null,
+          2,
+        ),
+        'utf8',
+      );
+
+      const files = fs
+        .readdirSync(backupsDir)
+        .filter((f) => f.startsWith('habits-before-overwrite-') && f.endsWith('.json'))
+        .sort()
+        .reverse();
+      for (const oldFile of files.slice(5)) {
+        try {
+          fs.unlinkSync(path.join(backupsDir, oldFile));
+        } catch {
+          // Ignore cleanup errors
+        }
+      }
+      return fileName;
+    } catch {
+      return null;
+    }
   }
 
   const server = http.createServer(async (req, res) => {
@@ -279,7 +373,7 @@ export function createHabitsServer(options = {}) {
         sendJson(res, 200, {
           ok: true,
           port,
-          pinRequired: Boolean(syncPin),
+          pinRequired: hasActivePin(),
           serverTime: new Date().toISOString(),
         });
         return;
@@ -292,6 +386,66 @@ export function createHabitsServer(options = {}) {
         return;
       }
 
+      if (pathname === '/api/status' && req.method === 'GET') {
+        if (!isAuthorized(req)) {
+          recordAuthFailure(clientIp);
+          sendJson(res, 401, { error: 'PIN_REQUIRED' });
+          return;
+        }
+        clearAuthFailures(clientIp);
+        const seq = Number(getSeqStmt.get()?.value || 0);
+        sendJson(res, 200, {
+          ok: true,
+          serverId: currentServerId,
+          serverSeq: seq,
+          pinRequired: hasActivePin(),
+          ...getServerCounts(),
+        });
+        return;
+      }
+
+      if (pathname === '/api/pin' && req.method === 'POST') {
+        let body;
+        try {
+          body = await readJsonBody(req, 64 * 1024);
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : 'BAD_REQUEST';
+          sendJson(res, msg === 'PAYLOAD_TOO_LARGE' ? 413 : 400, { error: msg });
+          return;
+        }
+
+        const providedCurrent =
+          typeof body?.currentPin === 'string'
+            ? body.currentPin
+            : String(req.headers['x-sync-pin'] || '');
+        if (!verifyPinValue(providedCurrent)) {
+          recordAuthFailure(clientIp);
+          sendJson(res, 401, { error: 'INVALID_CURRENT_PIN' });
+          return;
+        }
+
+        const nextPin = typeof body?.newPin === 'string' ? body.newPin.trim() : '';
+        if (nextPin.length < 4 || nextPin.length > 128) {
+          sendJson(res, 400, { error: 'PIN_TOO_SHORT' });
+          return;
+        }
+
+        clearAuthFailures(clientIp);
+        const saltBuf = crypto.randomBytes(16);
+        const hashBuf = crypto.scryptSync(nextPin, saltBuf, 32);
+        setMetaStmt.run(
+          'sync_pin_scrypt',
+          JSON.stringify({
+            salt: saltBuf.toString('hex'),
+            hash: hashBuf.toString('hex'),
+            updatedAt: new Date().toISOString(),
+          }),
+        );
+        storedPinVerifier = { saltBuf, hashBuf };
+        sendJson(res, 200, { ok: true, pinRequired: true });
+        return;
+      }
+
       if (pathname === '/api/export' && req.method === 'GET') {
         if (!isAuthorized(req)) {
           recordAuthFailure(clientIp);
@@ -299,14 +453,96 @@ export function createHabitsServer(options = {}) {
           return;
         }
         clearAuthFailures(clientIp);
+        const seq = Number(getSeqStmt.get()?.value || 0);
         const habits = pullHabitsStmt.all(0).map((r) => JSON.parse(r.payload));
         const entries = pullEntriesStmt.all(0).map((r) => JSON.parse(r.payload));
         sendJson(res, 200, {
           version: 1,
           exportedAt: new Date().toISOString(),
+          serverId: currentServerId,
+          serverSeq: seq,
           habits,
           entries,
         });
+        return;
+      }
+
+      if (pathname === '/api/sync/overwrite' && req.method === 'POST') {
+        if (!isAuthorized(req)) {
+          recordAuthFailure(clientIp);
+          sendJson(res, 401, { error: 'PIN_REQUIRED' });
+          return;
+        }
+        clearAuthFailures(clientIp);
+
+        let body;
+        try {
+          body = await readJsonBody(req);
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : 'BAD_REQUEST';
+          sendJson(res, msg === 'PAYLOAD_TOO_LARGE' ? 413 : 400, { error: msg });
+          return;
+        }
+
+        const incomingHabits = Array.isArray(body.habits) ? body.habits : [];
+        const incomingEntries = Array.isArray(body.entries) ? body.entries : [];
+        const backupFile = writePreOverwriteBackup();
+
+        try {
+          db.exec('BEGIN IMMEDIATE');
+          db.exec('DELETE FROM habits; DELETE FROM entries;');
+
+          const nextServerId = crypto.randomUUID();
+          setMetaStmt.run('server_id', nextServerId);
+
+          let seq = 0;
+          let pushedHabits = 0;
+          let pushedEntries = 0;
+
+          for (const h of incomingHabits) {
+            if (!h || typeof h.id !== 'string' || typeof h.updatedAt !== 'string') continue;
+            seq += 1;
+            pushedHabits += 1;
+            upsertHabitStmt.run(h.id, JSON.stringify(h), h.updatedAt, seq);
+          }
+
+          for (const e of incomingEntries) {
+            if (
+              !e ||
+              typeof e.id !== 'string' ||
+              typeof e.habitId !== 'string' ||
+              typeof e.updatedAt !== 'string'
+            ) {
+              continue;
+            }
+            seq += 1;
+            pushedEntries += 1;
+            upsertEntryStmt.run(e.id, e.habitId, JSON.stringify(e), e.updatedAt, seq);
+          }
+
+          setSeqStmt.run(String(seq));
+          db.exec('COMMIT');
+          currentServerId = nextServerId;
+
+          sendJson(res, 200, {
+            ok: true,
+            serverId: currentServerId,
+            serverSeq: seq,
+            pushedHabits,
+            pushedEntries,
+            backupFile,
+          });
+        } catch (err) {
+          try {
+            db.exec('ROLLBACK');
+          } catch {
+            // Ignore rollback error
+          }
+          sendJson(res, 500, {
+            error: 'OVERWRITE_FAILED',
+            detail: err instanceof Error ? err.message : String(err),
+          });
+        }
         return;
       }
 
@@ -325,6 +561,35 @@ export function createHabitsServer(options = {}) {
           const msg = err instanceof Error ? err.message : 'BAD_REQUEST';
           sendJson(res, msg === 'PAYLOAD_TOO_LARGE' ? 413 : 400, { error: msg });
           return;
+        }
+
+        if (
+          typeof body.expectedServerId === 'string' &&
+          body.expectedServerId.length > 0 &&
+          body.expectedServerId !== currentServerId
+        ) {
+          const seq = Number(getSeqStmt.get()?.value || 0);
+          sendJson(res, 409, {
+            error: 'SERVER_ID_MISMATCH',
+            serverId: currentServerId,
+            serverSeq: seq,
+            ...getServerCounts(),
+          });
+          return;
+        }
+
+        if (body.firstConnectCheck === true) {
+          const counts = getServerCounts();
+          if (counts.activeHabitCount > 0 || counts.activeEntryCount > 0) {
+            const seq = Number(getSeqStmt.get()?.value || 0);
+            sendJson(res, 409, {
+              error: 'FIRST_SYNC_CONFLICT',
+              serverId: currentServerId,
+              serverSeq: seq,
+              ...counts,
+            });
+            return;
+          }
         }
 
         const sinceSeq = Math.max(0, Number(body.sinceSeq) || 0);
@@ -368,7 +633,7 @@ export function createHabitsServer(options = {}) {
 
           sendJson(res, 200, {
             ok: true,
-            serverId,
+            serverId: currentServerId,
             baseSeq,
             serverSeq: seq,
             habits: changedHabits,
