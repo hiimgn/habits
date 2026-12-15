@@ -1188,7 +1188,7 @@ export function HabitDetailSheet({
             <div className="flex items-center justify-between gap-2 mb-4">
               <div
                 title={
-                  habit.type === 'mood'
+                  habit.type === 'mood' || (habit.goalPeriod && habit.goalPeriod !== 'day' && !isMeasure)
                     ? t(
                         habit.goalPeriod === 'week'
                           ? 'measureStreakWeekTooltip'
@@ -1465,7 +1465,15 @@ export function HabitDetailSheet({
                             goalType === 'negative'
                               ? !isFuture && cell.dateKey >= habitStartKey
                               : !isFuture && dv > 0;
-                          cellRing = getProgressRingState(habit, dv, {
+                          const cellHabit =
+                            goalPeriod !== 'day' && goalType === 'positive'
+                              ? {
+                                  ...habit,
+                                  type: 'timer' as const,
+                                  target: Math.max(1, step),
+                                }
+                              : habit;
+                          cellRing = getProgressRingState(cellHabit, dv, {
                             isValidDate: isValidCell,
                             lang,
                           });

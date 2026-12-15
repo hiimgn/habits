@@ -292,6 +292,10 @@ export const HabitCard = memo(function HabitCard({
     if (goalType === 'negative') {
       return val <= target + 1e-6 ? 4 : 1;
     }
+    if ((habit.goalPeriod || 'day') !== 'day') {
+      const perDayStep = Math.max(1e-6, habit.stepAmount && habit.stepAmount > 0 ? habit.stepAmount : 1);
+      return getIntensityLevel(val / perDayStep);
+    }
     return getIntensityLevel(val / Math.max(1e-6, target));
   };
 
@@ -335,7 +339,12 @@ export const HabitCard = memo(function HabitCard({
             <ChipBadge
               variant="default"
               size="sm"
-              title={t('streakTooltip', { n: streak })}
+              title={t(
+                habit.goalPeriod && habit.goalPeriod !== 'day'
+                  ? measureStreakTooltipKey
+                  : 'streakTooltip',
+                { n: streak },
+              )}
               className="bg-[var(--bg-surface-2)] px-2.5 text-[12px] tabular-nums"
             >
               <Ban
@@ -389,7 +398,12 @@ export const HabitCard = memo(function HabitCard({
             <ChipBadge
               variant="default"
               size="sm"
-              title={t('streakTooltip', { n: streak })}
+              title={t(
+                habit.goalPeriod && habit.goalPeriod !== 'day'
+                  ? measureStreakTooltipKey
+                  : 'streakTooltip',
+                { n: streak },
+              )}
               className="bg-[var(--bg-surface-2)] px-2.5 text-[12px] tabular-nums"
             >
               {habit.type === 'journal' ? (

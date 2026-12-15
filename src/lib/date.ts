@@ -644,7 +644,89 @@ export interface StreakRun {
   isCurrent: boolean;
 }
 
-/** Return all consecutive streak runs (>= 1 completed day) respecting weeklyDays, goalType, goalPeriod, skipByDate, and quit resets. */
+function buildSkippedPeriodSets(
+  habit: Pick<Habit, 'goalPeriod' | 'customPeriodDays' | 'createdAt'>,
+  skipByDate?: Map<string, SkipMode>,
+): { preserveStarts: Set<string>; failStarts: Set<string> } {
+  const preserveStarts = new Set<string>();
+  const failStarts = new Set<string>();
+  if (!skipByDate) return { preserveStarts, failStarts };
+  for (const [dk, mode] of skipByDate.entries()) {
+    const startKey = getHabitPeriodBounds(habit, dk).startKey;
+    if (mode === 'fail') {
+      failStarts.add(startKey);
+    } else if (mode === 'preserve') {
+      preserveStarts.add(startKey);
+    }
+  }
+  return { preserveStarts, failStarts };
+}
+
+function getTargetPeriodRuns(
+  habit: Habit,
+  totalsByDate: Map<string, number>,
+  todayKey: string,
+  skipByDate?: Map<string, SkipMode>,
+): StreakRun[] {
+  let earliestKey = formatDateKey(new Date(habit.createdAt));
+  for (const k of totalsByDate.keys()) {
+    if (k < earliestKey) earliestKey = k;
+  }
+  if (skipByDate) {
+    for (const k of skipByDate.keys()) {
+      if (k < earliestKey) earliestKey = k;
+    }
+  }
+  if (earliestKey > todayKey) earliestKey = todayKey;
+
+  const firstBounds = getHabitPeriodBounds(habit, earliestKey);
+  const todayBounds = getHabitPeriodBounds(habit, todayKey);
+  const { preserveStarts, failStarts } = buildSkippedPeriodSets(habit, skipByDate);
+
+  const runs: StreakRun[] = [];
+  let running = 0;
+  let runStart = '';
+  let runEnd = '';
+
+  const flushRun = () => {
+    if (running > 0) {
+      runs.push({ startKey: runStart, endKey: runEnd, length: running, isCurrent: false });
+      running = 0;
+      runStart = '';
+      runEnd = '';
+    }
+  };
+
+  let cursorBounds = firstBounds;
+  for (let guard = 0; guard < 12000 && cursorBounds.startKey <= todayBounds.startKey; guard += 1) {
+    const startKey = cursorBounds.startKey;
+    const isOngoing = startKey === todayBounds.startKey;
+    const hasFail = failStarts.has(startKey);
+    const hasPreserve = preserveStarts.has(startKey);
+    const val = getHabitPeriodTotal(habit, totalsByDate, startKey);
+    const hit = isHabitGoalSatisfied(habit, val);
+
+    if (hasFail) {
+      flushRun();
+    } else if (hit) {
+      if (running === 0) runStart = startKey;
+      runEnd = cursorBounds.endKey > todayKey ? todayKey : cursorBounds.endKey;
+      running += 1;
+    } else if (hasPreserve || isOngoing) {
+      // Preserved skip or ongoing period keeps prior unbroken run alive.
+    } else {
+      flushRun();
+    }
+    cursorBounds = getHabitPeriodBounds(habit, addDays(cursorBounds.endKey, 1));
+  }
+
+  if (running > 0) {
+    runs.push({ startKey: runStart, endKey: runEnd, length: running, isCurrent: true });
+  }
+  return runs;
+}
+
+/** Return all consecutive streak runs (>= 1 completed day or period) respecting weeklyDays, goalType, goalPeriod, skipByDate, and quit resets. */
 export function getHabitStreakRuns(
   habit: Habit,
   totalsByDate: Map<string, number>,
@@ -743,6 +825,9 @@ export function getHabitStreakRuns(
     return runs;
   }
   if (habit.type !== 'count' && habit.type !== 'timer' && habit.type !== 'journal') return [];
+  if ((habit.goalPeriod || 'day') !== 'day') {
+    return getTargetPeriodRuns(habit, totalsByDate, todayKey, skipByDate);
+  }
   const scheduled = new Set(habit.weeklyDays?.length ? habit.weeklyDays : [0, 1, 2, 3, 4, 5, 6]);
 
   let earliestKey = formatDateKey(new Date(habit.createdAt));
@@ -882,7 +967,62 @@ export function calculateHabitStreaks(
   const scheduled = new Set(habit.weeklyDays?.length ? habit.weeklyDays : [0, 1, 2, 3, 4, 5, 6]);
   const earliestKey = formatDateKey(new Date(habit.createdAt));
   const isPeriodBased = (habit.goalPeriod || 'day') !== 'day';
-  const isDaysPerWeek = !isPeriodBased && habit.dayScheduleMode === 'daysPerWeek';
+
+  if (isPeriodBased) {
+    const todayBounds = getHabitPeriodBounds(habit, todayKey);
+    const firstBounds = getHabitPeriodBounds(
+      habit,
+      earliestKey <= todayKey ? earliestKey : todayKey,
+    );
+    const { preserveStarts, failStarts } = buildSkippedPeriodSets(habit, skipByDate);
+    const todayVal = getHabitPeriodTotal(habit, totalsByDate, todayBounds.startKey);
+    const todayHit = isHabitGoalSatisfied(habit, todayVal);
+
+    let currentStreak = 0;
+    if (!failStarts.has(todayBounds.startKey)) {
+      let cursorBounds = todayHit
+        ? todayBounds
+        : getHabitPeriodBounds(habit, addDays(todayBounds.startKey, -1));
+
+      for (let guard = 0; guard < 12000; guard += 1) {
+        if (
+          habit.goalType === 'negative' &&
+          cursorBounds.endKey < earliestKey &&
+          getHabitPeriodTotal(habit, totalsByDate, cursorBounds.startKey) === 0
+        ) {
+          break;
+        }
+        if (
+          cursorBounds.startKey < firstBounds.startKey &&
+          getHabitPeriodTotal(habit, totalsByDate, cursorBounds.startKey) === 0
+        ) {
+          break;
+        }
+        const startKey = cursorBounds.startKey;
+        if (failStarts.has(startKey)) {
+          break;
+        }
+        const val = getHabitPeriodTotal(habit, totalsByDate, startKey);
+        if (isHabitGoalSatisfied(habit, val)) {
+          currentStreak += 1;
+        } else if (preserveStarts.has(startKey)) {
+          // Preserved skip keeps period streak alive.
+        } else {
+          break;
+        }
+        cursorBounds = getHabitPeriodBounds(habit, addDays(cursorBounds.startKey, -1));
+      }
+    }
+
+    const runs = getHabitStreakRuns(habit, totalsByDate, todayKey, skipByDate);
+    let bestStreak = currentStreak;
+    for (const r of runs) {
+      if (r.length > bestStreak) bestStreak = r.length;
+    }
+    return { currentStreak, bestStreak };
+  }
+
+  const isDaysPerWeek = habit.dayScheduleMode === 'daysPerWeek';
   const allowedWeekRest = isDaysPerWeek
     ? Math.max(0, 7 - Math.max(1, Math.min(7, Math.round(habit.daysPerWeek || 7))))
     : 0;
@@ -1015,7 +1155,57 @@ export function calculateHabitStreakAsOf(
   const scheduled = new Set(habit.weeklyDays?.length ? habit.weeklyDays : [0, 1, 2, 3, 4, 5, 6]);
   const earliestKey = formatDateKey(new Date(habit.createdAt));
   const isPeriodBased = (habit.goalPeriod || 'day') !== 'day';
-  const isDaysPerWeek = !isPeriodBased && habit.dayScheduleMode === 'daysPerWeek';
+
+  if (isPeriodBased) {
+    const todayBounds = getHabitPeriodBounds(habit, todayKey);
+    const targetBounds = getHabitPeriodBounds(habit, targetDateKey);
+    if (targetBounds.startKey === todayBounds.startKey) {
+      return calculateHabitStreaks(habit, totalsByDate, todayKey, nowMs, skipByDate, habitEntries)
+        .currentStreak;
+    }
+    const firstBounds = getHabitPeriodBounds(
+      habit,
+      earliestKey <= todayKey ? earliestKey : todayKey,
+    );
+    const { preserveStarts, failStarts } = buildSkippedPeriodSets(habit, skipByDate);
+    if (failStarts.has(targetBounds.startKey)) return 0;
+    const targetVal = getHabitPeriodTotal(habit, totalsByDate, targetBounds.startKey);
+    if (!isHabitGoalSatisfied(habit, targetVal) && !preserveStarts.has(targetBounds.startKey)) {
+      return 0;
+    }
+
+    let streak = 0;
+    let cursorBounds = targetBounds;
+    for (let guard = 0; guard < 12000; guard += 1) {
+      if (
+        habit.goalType === 'negative' &&
+        cursorBounds.endKey < earliestKey &&
+        getHabitPeriodTotal(habit, totalsByDate, cursorBounds.startKey) === 0
+      ) {
+        break;
+      }
+      if (
+        cursorBounds.startKey < firstBounds.startKey &&
+        getHabitPeriodTotal(habit, totalsByDate, cursorBounds.startKey) === 0
+      ) {
+        break;
+      }
+      const startKey = cursorBounds.startKey;
+      if (failStarts.has(startKey)) break;
+      const val = getHabitPeriodTotal(habit, totalsByDate, startKey);
+      if (isHabitGoalSatisfied(habit, val)) {
+        streak += 1;
+      } else if (preserveStarts.has(startKey)) {
+        // Preserved skip keeps period streak alive.
+      } else {
+        break;
+      }
+      cursorBounds = getHabitPeriodBounds(habit, addDays(cursorBounds.startKey, -1));
+    }
+    return streak;
+  }
+
+  const isDaysPerWeek = habit.dayScheduleMode === 'daysPerWeek';
   const allowedWeekRest = isDaysPerWeek
     ? Math.max(0, 7 - Math.max(1, Math.min(7, Math.round(habit.daysPerWeek || 7))))
     : 0;
