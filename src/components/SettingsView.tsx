@@ -196,10 +196,21 @@ function SettingsHelpLabel({
   );
 }
 
-function SettingsSectionHeader({ title, trailing }: { title: string; trailing?: React.ReactNode }) {
+function SettingsSectionHeader({
+  title,
+  helpText,
+  trailing,
+}: {
+  title: string;
+  helpText?: string;
+  trailing?: React.ReactNode;
+}) {
   return (
     <div className="flex items-center justify-between gap-2 px-1">
-      <h3 className="text-xs font-medium text-[var(--text-muted)] tracking-tight">{title}</h3>
+      <div className="flex items-center gap-1.5 min-w-0">
+        <h3 className="text-xs font-medium text-[var(--text-muted)] tracking-tight">{title}</h3>
+        {helpText ? <HelpBubble helpText={helpText} ariaLabel={title} /> : null}
+      </div>
       {trailing}
     </div>
   );
@@ -627,7 +638,7 @@ export function SettingsView({
         {
           id: selectedProvider ? `provider-${selectedProvider.id}` : 'provider-detail',
           title: selectedProvider?.name ?? t('connectionsSectionTitle'),
-          subtitle: selectedProvider ? getProviderDescription(selectedProvider, t) : undefined,
+          titleHelpText: selectedProvider ? getProviderDescription(selectedProvider, t) : undefined,
         },
       ]}
     >
@@ -785,7 +796,10 @@ export function SettingsView({
 
           {/* Section 2: Kết nối */}
           <section className="space-y-2">
-            <SettingsSectionHeader title={t('connectionsSectionTitle')} />
+            <SettingsSectionHeader
+              title={t('connectionsSectionTitle')}
+              helpText={providers[0] ? getProviderDescription(providers[0], t) : undefined}
+            />
             <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)]/35 divide-y divide-[var(--border-subtle)] overflow-hidden">
               {providers.map((provider) => {
                 const status = getEffectiveProviderStatus(provider, settings.integrationStates);
@@ -794,16 +808,11 @@ export function SettingsView({
                     key={provider.id}
                     type="button"
                     onClick={() => handleOpenProvider(provider.id)}
-                    className="w-full px-3.5 py-3 flex items-center justify-between gap-3 text-left hover:bg-foreground/[0.04] active:bg-foreground/[0.07] transition-colors cursor-pointer"
+                    className="w-full px-3.5 py-3 min-h-[48px] flex items-center justify-between gap-3 text-left hover:bg-foreground/[0.04] active:bg-foreground/[0.07] transition-colors cursor-pointer"
                   >
-                    <div className="min-w-0 flex-1">
-                      <div className="text-[13.5px] font-medium text-[var(--text-primary)] truncate">
-                        {provider.name}
-                      </div>
-                      <p className="text-xs text-[var(--text-muted)] leading-snug line-clamp-2 mt-0.5">
-                        {getProviderDescription(provider, t)}
-                      </p>
-                    </div>
+                    <span className="text-[13.5px] font-medium text-[var(--text-primary)] truncate">
+                      {provider.name}
+                    </span>
 
                     <div className="flex items-center gap-2 shrink-0">
                       <StatusBadge status={status} />
@@ -1050,7 +1059,10 @@ export function SettingsView({
 
           {/* Section 4: Dữ liệu & Sao lưu */}
           <section className="space-y-2">
-            <SettingsSectionHeader title={t('settingsGroupData')} />
+            <SettingsSectionHeader
+              title={t('settingsGroupData')}
+              helpText={t('usbSectionDesc')}
+            />
             <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)]/35 divide-y divide-[var(--border-subtle)] overflow-hidden">
               <button
                 type="button"
@@ -1080,28 +1092,33 @@ export function SettingsView({
                 <ChevronRight className="w-4 h-4 text-[var(--text-muted)] shrink-0" strokeWidth={1.75} />
               </button>
 
-              <button
-                type="button"
-                disabled={workoutImporting}
-                onClick={() => workoutInputRef.current?.click()}
-                className="w-full px-3.5 py-3 flex items-center justify-between gap-3 text-left hover:bg-foreground/[0.04] active:bg-foreground/[0.07] disabled:opacity-50 transition-colors cursor-pointer"
-              >
-                <div className="flex items-start gap-2.5 min-w-0">
-                  <Activity
-                    className="w-4 h-4 text-[var(--text-secondary)] shrink-0 mt-0.5"
-                    strokeWidth={1.75}
-                  />
-                  <div className="min-w-0">
-                    <div className="text-[13.5px] font-medium text-[var(--text-primary)] truncate">
+              <div className="relative px-3.5 py-3 flex items-center justify-between gap-3 hover:bg-foreground/[0.04] active:bg-foreground/[0.07] transition-colors">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <button
+                    type="button"
+                    disabled={workoutImporting}
+                    onClick={() => workoutInputRef.current?.click()}
+                    className="flex items-center gap-2.5 min-w-0 text-left disabled:opacity-50 cursor-pointer after:content-[''] after:absolute after:inset-0"
+                  >
+                    <Activity
+                      className="w-4 h-4 text-[var(--text-secondary)] shrink-0"
+                      strokeWidth={1.75}
+                    />
+                    <span className="text-[13.5px] font-medium text-[var(--text-primary)] truncate">
                       {workoutImporting ? t('workoutImportBusy') : t('workoutImportTitle')}
-                    </div>
-                    <p className="text-xs text-[var(--text-muted)] leading-snug mt-0.5">
-                      .csv (Hevy) · .zip / .fit / .tcx (COROS)
-                    </p>
-                  </div>
+                    </span>
+                  </button>
+                  <HelpBubble
+                    helpText={t('workoutImportDesc')}
+                    ariaLabel={t('workoutImportTitle')}
+                    className="z-10"
+                  />
                 </div>
-                <ChevronRight className="w-4 h-4 text-[var(--text-muted)] shrink-0" strokeWidth={1.75} />
-              </button>
+                <ChevronRight
+                  className="w-4 h-4 text-[var(--text-muted)] shrink-0 pointer-events-none"
+                  strokeWidth={1.75}
+                />
+              </div>
 
               <button
                 type="button"
@@ -1167,9 +1184,11 @@ export function SettingsView({
 
                 {isHealthConnect && isConnected && healthConnectAvailability === 'available' ? (
                   <div className="px-3.5 py-2.5 min-h-[44px] flex items-center justify-between gap-3">
-                    <span className="text-[13.5px] font-medium text-[var(--text-secondary)]">
-                      {t('hcHistoryPermLabel')}
-                    </span>
+                    <SettingsHelpLabel
+                      label={t('hcHistoryPermLabel')}
+                      helpText={t('hcHistoryPermHelp')}
+                      labelClassName="text-[var(--text-secondary)]"
+                    />
                     <span
                       className={cn(
                         'rounded-md border px-2 py-0.5 text-[11px] font-medium',
@@ -1301,13 +1320,13 @@ export function SettingsView({
               {/* All-time Hevy / COROS file backfill card */}
               {isHealthConnect ? (
                 <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)]/35 p-3.5 space-y-2.5">
-                  <div className="flex items-center gap-2 text-[13.5px] font-medium text-[var(--text-primary)]">
-                    <Activity className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.75} />
-                    <span>{t('workoutImportTitle')}</span>
+                  <div className="flex items-center gap-2">
+                    <Activity className="w-4 h-4 text-[var(--text-secondary)] shrink-0" strokeWidth={1.75} />
+                    <SettingsHelpLabel
+                      label={t('workoutImportTitle')}
+                      helpText={t('workoutImportDesc')}
+                    />
                   </div>
-                  <p className="text-xs text-[var(--text-muted)] leading-relaxed">
-                    {t('workoutImportDesc')}
-                  </p>
                   <Button
                     variant="secondary"
                     size="md"

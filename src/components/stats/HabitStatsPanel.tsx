@@ -258,7 +258,6 @@ export function HabitStatsPanel({
                 {t('statsRecordsTitle')}
               </h2>
               <HelpBubble
-                variant="pill"
                 helpText={t('statsRecordsHelp')}
                 ariaLabel={t('statsRecordsTitle')}
               />

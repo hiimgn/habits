@@ -2248,13 +2248,13 @@ export function HabitDetailSheet({
               selected={skipMode === 'fail'}
               onSelect={() => setSkipMode('fail')}
               title={t('skipFailTitle')}
-              description={t('skipFailDesc')}
+              helpText={t('skipFailDesc')}
             />
             <RadioCard
               selected={skipMode === 'preserve'}
               onSelect={() => setSkipMode('preserve')}
               title={t('skipPreserveTitle')}
-              description={t('skipPreserveDesc')}
+              helpText={t('skipPreserveDesc')}
             />
           </div>
 
@@ -2608,7 +2608,7 @@ export function HabitDetailSheet({
                     setQuitActionError(null);
                   }}
                   title={t('quitResetStartTitle')}
-                  description={t('quitResetStartDesc')}
+                  helpText={t('quitResetStartDesc')}
                 />
                 <RadioCard
                   selected={quitActionMode === 'pause' || quitActionMode === 'resume'}
@@ -2617,7 +2617,7 @@ export function HabitDetailSheet({
                     setQuitActionError(null);
                   }}
                   title={isQuitPaused ? t('quitResumeTrackingTitle') : t('quitPauseTrackingTitle')}
-                  description={isQuitPaused ? t('quitResumeTrackingDesc') : t('quitPauseTrackingDesc')}
+                  helpText={isQuitPaused ? t('quitResumeTrackingDesc') : t('quitPauseTrackingDesc')}
                 />
               </div>
 
@@ -2847,14 +2847,14 @@ export function HabitDetailSheet({
               selected={quitEditAfterPolicy === 'delete'}
               onSelect={() => setQuitEditAfterPolicy('delete')}
               title={t('quitDeleteAfterTitle')}
-              description={t('quitDeleteAfterDesc')}
+              helpText={t('quitDeleteAfterDesc')}
             />
             <RadioCard
               compact
               selected={quitEditAfterPolicy === 'keep'}
               onSelect={() => setQuitEditAfterPolicy('keep')}
               title={t('quitKeepAfterTitle')}
-              description={t('quitKeepAfterDesc')}
+              helpText={t('quitKeepAfterDesc')}
             />
           </div>
         </div>

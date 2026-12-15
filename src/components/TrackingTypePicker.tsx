@@ -89,18 +89,18 @@ export function TrackingTypeContent({
         <div
           key={opt.id}
           aria-disabled="true"
-          className="w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3.5 text-center opacity-65"
+          className="w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3 space-y-2 opacity-75"
         >
-          <div className="inline-flex items-center justify-center gap-2 text-[15px] font-semibold text-[var(--text-primary)]">
-            <span className="inline-flex items-center justify-center text-[var(--text-secondary)]">
-              {opt.icon}
-            </span>
-            <span>{opt.title}</span>
+          <div className="flex items-center justify-between gap-2.5">
+            <div className="inline-flex items-center gap-2.5 text-[14.5px] font-semibold text-[var(--text-primary)] min-w-0">
+              <span className="inline-flex items-center justify-center text-[var(--text-secondary)] shrink-0">
+                {opt.icon}
+              </span>
+              <span className="truncate">{opt.title}</span>
+            </div>
+            <HelpBubble helpText={opt.desc} ariaLabel={opt.title} />
           </div>
-          <div className="mt-1.5 text-[12px] leading-relaxed text-[var(--text-secondary)] whitespace-pre-line">
-            {opt.desc}
-          </div>
-          <div className="mt-2.5 flex items-center justify-center gap-2 flex-wrap text-xs font-medium text-[var(--destructive)]">
+          <div className="flex items-center justify-between gap-2 flex-wrap text-xs font-medium text-[var(--destructive)]">
             <span>
               {existingJournalHabit.archived
                 ? t('singleJournalArchivedError')
@@ -125,32 +125,32 @@ export function TrackingTypeContent({
     }
 
     return (
-      <button
+      <div
         key={opt.id}
-        type="button"
-        onClick={() => onSelectType(opt.id)}
         className={cn(
-          'w-full min-h-[44px] rounded-2xl border px-4 py-3.5 text-center transition-all cursor-pointer active:scale-[0.99]',
+          'relative w-full min-h-[48px] rounded-2xl border px-4 py-3 flex items-center justify-between gap-2.5 transition-all',
           active
             ? 'border-2 border-[var(--pill-bg)] bg-[var(--bg-surface-2)]'
             : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)]/80 hover:bg-[var(--bg-surface-2)]/50',
         )}
       >
-        <div className="inline-flex items-center justify-center gap-2 text-[15px] font-semibold text-[var(--text-primary)]">
+        <button
+          type="button"
+          onClick={() => onSelectType(opt.id)}
+          className="flex-1 min-w-0 inline-flex items-center gap-2.5 text-left text-[14.5px] font-semibold text-[var(--text-primary)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] rounded-xl after:content-[''] after:absolute after:inset-0 after:rounded-2xl"
+        >
           <span
             className={cn(
-              'inline-flex items-center justify-center',
+              'inline-flex items-center justify-center shrink-0',
               active ? 'text-[var(--text-primary)]' : 'text-[var(--text-secondary)]',
             )}
           >
             {opt.icon}
           </span>
-          <span>{opt.title}</span>
-        </div>
-        <div className="mt-1.5 text-[12px] leading-relaxed text-[var(--text-secondary)] whitespace-pre-line">
-          {opt.desc}
-        </div>
-      </button>
+          <span className="truncate">{opt.title}</span>
+        </button>
+        <HelpBubble helpText={opt.desc} ariaLabel={opt.title} className="z-10" />
+      </div>
     );
   };
 
@@ -168,7 +168,6 @@ export function TrackingTypeContent({
               {t('trackingManualGroup')}
             </button>
             <HelpBubble
-              variant="pill"
               helpText={t('trackingManualHelp')}
               ariaLabel={t('trackingManualGroup')}
             />
@@ -204,7 +203,6 @@ export function TrackingTypeContent({
               {t('trackingAutoGroup')}
             </button>
             <HelpBubble
-              variant="pill"
               helpText={t('trackingAutoHelp')}
               ariaLabel={t('trackingAutoGroup')}
             />

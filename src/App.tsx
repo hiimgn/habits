@@ -3060,6 +3060,13 @@ export function App() {
             }}
             size="compact"
             title={t('syncConflictTitle')}
+            titleHelpText={
+              syncConflict
+                ? syncConflict.reason === 'server_replaced'
+                  ? t('syncConflictReplacedDesc')
+                  : t('syncConflictFirstDesc')
+                : undefined
+            }
             maxWidthClass="max-w-md"
             footer={
               <div className="space-y-2">
@@ -3115,25 +3122,18 @@ export function App() {
             }
           >
             {syncConflict ? (
-              <div className="space-y-3">
-                <p className="text-[13px] text-muted-foreground leading-relaxed">
-                  {syncConflict.reason === 'server_replaced'
-                    ? t('syncConflictReplacedDesc')
-                    : t('syncConflictFirstDesc')}
-                </p>
-                <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)]/50 divide-y divide-[var(--border-subtle)] text-xs">
-                  <div className="px-3 py-2.5 font-medium text-[var(--text-primary)] tabular-nums">
-                    {t('syncConflictLocalSummary', {
-                      habits: syncConflict.localHabitCount,
-                      entries: syncConflict.localEntryCount,
-                    })}
-                  </div>
-                  <div className="px-3 py-2.5 font-medium text-[var(--text-primary)] tabular-nums">
-                    {t('syncConflictServerSummary', {
-                      habits: syncConflict.serverHabitCount,
-                      entries: syncConflict.serverEntryCount,
-                    })}
-                  </div>
+              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)]/50 divide-y divide-[var(--border-subtle)] text-xs">
+                <div className="px-3 py-2.5 font-medium text-[var(--text-primary)] tabular-nums">
+                  {t('syncConflictLocalSummary', {
+                    habits: syncConflict.localHabitCount,
+                    entries: syncConflict.localEntryCount,
+                  })}
+                </div>
+                <div className="px-3 py-2.5 font-medium text-[var(--text-primary)] tabular-nums">
+                  {t('syncConflictServerSummary', {
+                    habits: syncConflict.serverHabitCount,
+                    entries: syncConflict.serverEntryCount,
+                  })}
                 </div>
               </div>
             ) : null}

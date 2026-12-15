@@ -2110,20 +2110,16 @@ export function HabitFormBody({
 
             {/* Thông báo cột mốc */}
             <div className="rounded-2xl bg-[var(--bg-surface-2)] p-3.5 space-y-3">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-start gap-2.5 min-w-0">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2 min-w-0">
                   <Award
-                    className="w-4 h-4 text-[var(--text-secondary)] shrink-0 mt-0.5"
+                    className="w-4 h-4 text-[var(--text-secondary)] shrink-0"
                     strokeWidth={1.75}
                   />
-                  <div className="min-w-0 space-y-0.5">
-                    <div className="text-[13px] font-semibold text-[var(--text-primary)] leading-snug">
-                      {t('quitMilestoneTitle')}
-                    </div>
-                    <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-                      {t('quitMilestoneSubtitle')}
-                    </p>
-                  </div>
+                  <HelpLabel
+                    label={t('quitMilestoneTitle')}
+                    helpText={t('quitMilestoneSubtitle')}
+                  />
                 </div>
                 <Switch
                   checked={quitMilestonesEnabled}
@@ -2656,6 +2652,7 @@ export function HabitFormBody({
         onClose={() => setIncrementOpen(false)}
         size="compact"
         title={t('customIncrementTitle')}
+        titleHelpText={t('customIncrementHint')}
         maxWidthClass="max-w-sm"
         primaryAction={{
           label: t('applyBtn'),
@@ -2709,10 +2706,6 @@ export function HabitFormBody({
               {displayHabitUnit(unit, unitPlural, Number(draftStep) || 1, lang)}
             </span>
           </div>
-
-          <p className="text-xs text-[var(--text-secondary)] text-center leading-relaxed">
-            {t('customIncrementHint')}
-          </p>
         </div>
       </AppSheet>
 

@@ -31,7 +31,7 @@ export function QuitResetModal({
       onClose={onClose}
       size="compact"
       title={habit ? t('quitResetTitle', { name: habit.name }) : ''}
-      subtitle={t('quitResetSub')}
+      titleHelpText={t('quitResetSub')}
       maxWidthClass="max-w-md"
       dirty={note.trim().length > 0}
       primaryAction={

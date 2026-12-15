@@ -160,21 +160,17 @@ export function CreateHabitSheet({
     const suggestionsStep: AppSheetStep = {
       id: 'suggestions',
       title: t('newHabitTitle'),
+      titleHelpText: t('trySuggestion'),
       subtitleDescription: t('trySuggestion'),
-      subtitle: (
-        <div className="flex items-center justify-between gap-3">
-          <span className="text-[13px] text-[var(--text-secondary)] truncate">
-            {t('trySuggestion')}
-          </span>
-          <button
-            type="button"
-            onClick={startCustomFlow}
-            className="relative shrink-0 inline-flex items-center gap-1 h-8 px-3 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-xs font-semibold text-[var(--text-primary)] active:scale-[0.97] transition-all cursor-pointer after:content-[''] after:absolute after:left-1/2 after:top-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:min-w-[44px] after:min-h-[44px]"
-          >
-            <Plus className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
-            <span>{t('customCreateShortPill')}</span>
-          </button>
-        </div>
+      headerActions: (
+        <button
+          type="button"
+          onClick={startCustomFlow}
+          className="relative shrink-0 inline-flex items-center gap-1 h-8 px-3 mr-0.5 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-xs font-semibold text-[var(--text-primary)] active:scale-[0.97] transition-all cursor-pointer after:content-[''] after:absolute after:left-1/2 after:top-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:min-w-[44px] after:min-h-[44px]"
+        >
+          <Plus className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
+          <span>{t('customCreateShortPill')}</span>
+        </button>
       ),
       dirty: false,
     };

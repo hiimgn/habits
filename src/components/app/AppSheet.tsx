@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 import { ArrowLeft, X } from 'lucide-react';
+import { HelpBubble } from '@/components/app/HelpBubble';
 import {
   Drawer,
   DrawerContent,
@@ -36,6 +37,7 @@ export interface AppSheetPrimaryAction {
 export interface AppSheetStep {
   id: string;
   title?: string;
+  titleHelpText?: string;
   subtitle?: ReactNode;
   subtitleDescription?: string;
   dirty?: boolean;
@@ -47,6 +49,7 @@ export interface AppSheetProps {
   open: boolean;
   onClose: () => void;
   title: string;
+  titleHelpText?: string;
   subtitle?: ReactNode;
   size?: 'form' | 'compact';
   children: ReactNode;
@@ -100,6 +103,7 @@ export function AppSheet({
   open,
   onClose,
   title,
+  titleHelpText,
   subtitle,
   size = 'compact',
   children,
@@ -132,6 +136,8 @@ export function AppSheet({
   const activeStep = isMultiStep ? steps![clampedStep] : undefined;
 
   const effectiveTitle = activeStep?.title ?? title;
+  const effectiveTitleHelpText =
+    activeStep?.titleHelpText !== undefined ? activeStep.titleHelpText : titleHelpText;
   const effectiveSubtitle = activeStep?.subtitle !== undefined ? activeStep.subtitle : subtitle;
   const effectiveHeaderActions =
     activeStep?.headerActions !== undefined ? activeStep.headerActions : headerActions;
@@ -300,9 +306,17 @@ export function AppSheet({
                     <DrawerHeader className="relative shrink-0 pt-3.5 sm:pt-4 pb-1.5">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0 flex-1 text-left">
-                          <DrawerTitle className={cn('truncate', titleClassName)}>
-                            {effectiveTitle}
-                          </DrawerTitle>
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <DrawerTitle className={cn('truncate', titleClassName)}>
+                              {effectiveTitle}
+                            </DrawerTitle>
+                            {effectiveTitleHelpText ? (
+                              <HelpBubble
+                                helpText={effectiveTitleHelpText}
+                                ariaLabel={effectiveTitle}
+                              />
+                            ) : null}
+                          </div>
                           {typeof effectiveSubtitle === 'string' && effectiveSubtitle ? (
                             <DrawerDescription className="line-clamp-2 mt-0.5">
                               {effectiveSubtitle}

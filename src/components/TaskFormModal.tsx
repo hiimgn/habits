@@ -183,7 +183,7 @@ export function TaskFormModal({
         onClose={onClose}
         size="compact"
         title={editingTask ? t('taskFormEditTitle') : t('taskFormCreateTitle')}
-        subtitle={t('taskFormSubtitle')}
+        titleHelpText={t('taskFormSubtitle')}
         maxWidthClass="max-w-md"
         dirty={isDirty}
         headerActions={
