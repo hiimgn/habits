@@ -1,6 +1,11 @@
+import { Repeat } from 'lucide-react';
 import { Checkbox } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
-import { formatTaskDueLine, normalizeTaskPriority } from '@/lib/tasks';
+import {
+  formatTaskDueLine,
+  normalizeTaskPriority,
+  normalizeTaskRecurrence,
+} from '@/lib/tasks';
 import { cn } from '@/lib/utils';
 import type { Habit, TaskPriority } from '@/types/habit';
 
@@ -40,6 +45,7 @@ export function TaskCard({
 }: TaskCardProps) {
   const { lang, t } = useI18n();
   const priority = normalizeTaskPriority(task.priority);
+  const recurrence = normalizeTaskRecurrence(task.taskRecurrence);
   const dotClass = priority !== 'none' ? PRIORITY_DOT_CLASS[priority] : null;
   const priorityLabel = priority !== 'none' ? t(PRIORITY_LABEL_KEY[priority]) : null;
 
@@ -71,14 +77,17 @@ export function TaskCard({
             {task.name}
           </span>
 
-          {dueText ? (
+          {dueText || recurrence !== 'none' ? (
             <span
               className={cn(
-                'text-xs tabular-nums leading-tight mt-0.5 truncate',
+                'inline-flex items-center gap-1 text-xs tabular-nums leading-tight mt-0.5 truncate',
                 isOverdue ? 'text-[var(--destructive)] font-medium' : 'text-[var(--text-muted)]',
               )}
             >
-              {dueText}
+              {recurrence !== 'none' ? (
+                <Repeat className="w-3 h-3 shrink-0" strokeWidth={1.75} />
+              ) : null}
+              {dueText ? <span className="truncate">{dueText}</span> : null}
             </span>
           ) : null}
         </div>

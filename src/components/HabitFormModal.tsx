@@ -1872,8 +1872,12 @@ export function HabitFormBody({
                     <SelectContent align="center">
                       <SelectItem value="day">{t('goalPeriodDay')}</SelectItem>
                       <SelectItem value="week">{t('goalPeriodWeek')}</SelectItem>
-                      <SelectItem value="month">{t('goalPeriodMonth')}</SelectItem>
-                      <SelectItem value="year">{t('goalPeriodYear')}</SelectItem>
+                      {goalPeriod === 'month' ? (
+                        <SelectItem value="month">{t('goalPeriodMonth')}</SelectItem>
+                      ) : null}
+                      {goalPeriod === 'year' ? (
+                        <SelectItem value="year">{t('goalPeriodYear')}</SelectItem>
+                      ) : null}
                       {goalPeriod === 'custom' ? (
                         <SelectItem value="custom">{periodLabel}</SelectItem>
                       ) : null}
@@ -2257,8 +2261,12 @@ export function HabitFormBody({
                   <SelectContent align="end">
                     <SelectItem value="day">{t('goalPeriodDay')}</SelectItem>
                     <SelectItem value="week">{t('goalPeriodWeek')}</SelectItem>
-                    <SelectItem value="month">{t('goalPeriodMonth')}</SelectItem>
-                    <SelectItem value="year">{t('goalPeriodYear')}</SelectItem>
+                    {goalPeriod === 'month' ? (
+                      <SelectItem value="month">{t('goalPeriodMonth')}</SelectItem>
+                    ) : null}
+                    {goalPeriod === 'year' ? (
+                      <SelectItem value="year">{t('goalPeriodYear')}</SelectItem>
+                    ) : null}
                     <SelectItem value="custom">{t('goalPeriodCustom')}</SelectItem>
                   </SelectContent>
                 </Select>

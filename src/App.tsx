@@ -129,9 +129,12 @@ import {
   syncWithServer,
 } from '@/lib/sync';
 import {
+  computeNextTaskDueDate,
+  formatTaskShortDayMonth,
   getQuickAddDefaultDueDateKey,
   normalizeTaskNote,
   normalizeTaskPriority,
+  normalizeTaskRecurrence,
   normalizeTasksWithEntries,
   type TaskCalendarMode,
 } from '@/lib/tasks';
@@ -1637,6 +1640,9 @@ export function App() {
     const cleanName = payload.name.trim();
     if (!cleanName) return;
     const cleanPriority = normalizeTaskPriority(payload.priority);
+    const cleanRecurrence = payload.dueDateKey
+      ? normalizeTaskRecurrence(payload.taskRecurrence)
+      : 'none';
     const cleanNote = normalizeTaskNote(payload.note).trim();
 
     if (existingId) {
@@ -1647,6 +1653,7 @@ export function App() {
         name: cleanName,
         dueDateKey: payload.dueDateKey,
         priority: cleanPriority,
+        taskRecurrence: cleanRecurrence,
         note: cleanNote,
         updatedAt: nowIso,
       });
@@ -1664,6 +1671,7 @@ export function App() {
         quitStartedAt: null,
         dueDateKey: payload.dueDateKey,
         priority: cleanPriority,
+        taskRecurrence: cleanRecurrence,
         note: cleanNote,
         completedAt: null,
         completedDateKey: null,
@@ -1719,6 +1727,12 @@ export function App() {
     );
     const done = progressEntries.reduce((s, e) => s + e.value, 0) >= 1;
 
+    const recurrence = task.dueDateKey ? normalizeTaskRecurrence(task.taskRecurrence) : 'none';
+    const nextDueDateKey =
+      !done && recurrence !== 'none'
+        ? computeNextTaskDueDate(task.dueDateKey, recurrence, effectiveCompletedDateKey)
+        : null;
+
     await db.transaction('rw', db.habits, db.entries, async () => {
       if (done) {
         if (progressEntries.length > 0) {
@@ -1750,9 +1764,40 @@ export function App() {
           completedDateKey: effectiveCompletedDateKey,
           updatedAt: nowIso,
         });
+        if (nextDueDateKey) {
+          const maxOrder = habits.reduce((m, h) => Math.max(m, h.sortOrder), -1);
+          await db.habits.put({
+            id: createId(),
+            name: task.name,
+            type: 'task',
+            section: 'other',
+            target: 1,
+            unit: 'task',
+            weeklyDays: [0, 1, 2, 3, 4, 5, 6],
+            quitStartedAt: null,
+            dueDateKey: nextDueDateKey,
+            priority: normalizeTaskPriority(task.priority),
+            taskRecurrence: recurrence,
+            note: normalizeTaskNote(task.note),
+            completedAt: null,
+            completedDateKey: null,
+            sortOrder: maxOrder + 1,
+            archived: false,
+            createdAt: nowIso,
+            updatedAt: nowIso,
+            deletedAt: null,
+          });
+        }
       }
     });
     await reloadFromDb();
+    if (nextDueDateKey) {
+      showToast(
+        t('toastTaskNextScheduled', {
+          date: formatTaskShortDayMonth(nextDueDateKey, settings.language),
+        }),
+      );
+    }
   };
 
   const handleDeleteCompletedTasks = async (taskIds: string[]) => {

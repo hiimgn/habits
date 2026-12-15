@@ -1,7 +1,7 @@
-import { formatDateKey, getEffectiveDateKey, parseDateKey } from '@/lib/date';
+import { addDays, formatDateKey, getEffectiveDateKey, parseDateKey } from '@/lib/date';
 import type { Lang } from '@/lib/i18n';
 import { matchesJournalSearch } from '@/lib/journalNotes';
-import type { Habit, HabitEntry, TaskPriority } from '@/types/habit';
+import type { Habit, HabitEntry, TaskPriority, TaskRecurrence } from '@/types/habit';
 
 export const MAX_TASK_NOTE_LENGTH = 500;
 export const TASK_COMPLETED_PAGE_SIZE = 50;
@@ -39,6 +39,67 @@ export function normalizeTaskPriority(priority?: string | null): TaskPriority {
     return priority;
   }
   return 'none';
+}
+
+export function normalizeTaskRecurrence(recurrence?: string | null): TaskRecurrence {
+  if (
+    recurrence === 'daily' ||
+    recurrence === 'weekly' ||
+    recurrence === 'monthly' ||
+    recurrence === 'yearly'
+  ) {
+    return recurrence;
+  }
+  return 'none';
+}
+
+function addMonthsClamped(dateKey: string, months: number, anchorDay: number): string {
+  const dt = parseDateKey(dateKey);
+  const targetMonthIndex = dt.getFullYear() * 12 + dt.getMonth() + months;
+  const nextYear = Math.floor(targetMonthIndex / 12);
+  const nextMonth0 = ((targetMonthIndex % 12) + 12) % 12;
+  const maxDayInMonth = new Date(nextYear, nextMonth0 + 1, 0).getDate();
+  const clampedDay = Math.min(anchorDay, maxDayInMonth);
+  return formatDateKey(new Date(nextYear, nextMonth0, clampedDay, 12, 0, 0, 0));
+}
+
+function stepRecurrenceOnce(
+  dateKey: string,
+  recurrence: Exclude<TaskRecurrence, 'none'>,
+  anchorDay: number,
+): string {
+  switch (recurrence) {
+    case 'daily':
+      return addDays(dateKey, 1);
+    case 'weekly':
+      return addDays(dateKey, 7);
+    case 'monthly':
+      return addMonthsClamped(dateKey, 1, anchorDay);
+    case 'yearly':
+      return addMonthsClamped(dateKey, 12, anchorDay);
+  }
+}
+
+/**
+ * Compute the next due date for a recurring task after completion.
+ * Preserves the original anchor day-of-month (clamped for shorter months/leap years)
+ * and advances past `todayKey` if the completed task was overdue.
+ */
+export function computeNextTaskDueDate(
+  currentDueDateKey: string | null | undefined,
+  recurrence: TaskRecurrence | undefined,
+  todayKey: string,
+): string | null {
+  const cleanRec = normalizeTaskRecurrence(recurrence);
+  if (cleanRec === 'none') return null;
+
+  const baseKey = currentDueDateKey || todayKey;
+  const anchorDay = parseDateKey(baseKey).getDate();
+  let nextKey = stepRecurrenceOnce(baseKey, cleanRec, anchorDay);
+  for (let guard = 0; guard < 1200 && nextKey <= todayKey; guard += 1) {
+    nextKey = stepRecurrenceOnce(nextKey, cleanRec, anchorDay);
+  }
+  return nextKey;
 }
 
 export function normalizeTaskNote(note?: string | null): string {
@@ -87,6 +148,9 @@ export function normalizeTaskRecord(
   }
 
   const nextPriority = normalizeTaskPriority(habit.priority);
+  const nextRecurrence = habit.dueDateKey
+    ? normalizeTaskRecurrence(habit.taskRecurrence)
+    : 'none';
   const nextNote = normalizeTaskNote(habit.note);
   let nextCompletedDateKey: string | null = habit.completedDateKey ?? null;
   let nextCompletedAt: string | null = habit.completedAt ?? null;
@@ -116,6 +180,7 @@ export function normalizeTaskRecord(
 
   if (
     habit.priority === nextPriority &&
+    (habit.taskRecurrence ?? 'none') === nextRecurrence &&
     habit.note === nextNote &&
     habit.completedAt === nextCompletedAt &&
     habit.completedDateKey === nextCompletedDateKey
@@ -126,6 +191,7 @@ export function normalizeTaskRecord(
   return {
     ...habit,
     priority: nextPriority,
+    taskRecurrence: nextRecurrence,
     note: nextNote,
     completedAt: nextCompletedAt,
     completedDateKey: nextCompletedDateKey,

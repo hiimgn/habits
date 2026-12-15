@@ -4,6 +4,7 @@ import { formatDateKey, getEffectiveDateKey, parseDateKey } from './date';
 import {
   MAX_TASK_NOTE_LENGTH,
   buildDateKeyFromYMD,
+  computeNextTaskDueDate,
   formatTaskDueLine,
   formatTaskFullDateWithWeekday,
   formatTaskShortDayMonth,
@@ -416,6 +417,18 @@ test('searchTasks is NFC-normalized, case-insensitive, diacritic-sensitive, matc
     searchTasks([tDone, t2, t1], 'TUẦN', { entries }).map((t) => t.id),
     ['t1', 't2', 't3'],
   );
+});
+
+test('computeNextTaskDueDate handles daily, weekly, end-of-month clamping, leap year, and overdue catch-up', () => {
+  assert.equal(computeNextTaskDueDate('2026-12-15', 'none', '2026-12-15'), null);
+  assert.equal(computeNextTaskDueDate('2026-12-15', 'daily', '2026-12-15'), '2026-12-16');
+  assert.equal(computeNextTaskDueDate('2026-12-15', 'weekly', '2026-12-15'), '2026-12-22');
+  // Jan 31 -> Feb 28 (2026 non-leap)
+  assert.equal(computeNextTaskDueDate('2026-01-31', 'monthly', '2026-01-31'), '2026-02-28');
+  // Feb 29 (2024 leap) -> Feb 28 (2025 non-leap)
+  assert.equal(computeNextTaskDueDate('2024-02-29', 'yearly', '2024-02-29'), '2025-02-28');
+  // Overdue monthly task due Dec 5 completed on Dec 15 -> next due Jan 5 (keeps day 5)
+  assert.equal(computeNextTaskDueDate('2026-12-05', 'monthly', '2026-12-15'), '2027-01-05');
 });
 
 test('isOnToday checks both selectedDateKey and viewed month/year including around dayRolloverHour', () => {

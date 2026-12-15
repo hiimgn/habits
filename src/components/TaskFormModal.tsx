@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Calendar, ChevronRight, Trash2 } from 'lucide-react';
+import { Calendar, ChevronRight, Repeat, Trash2 } from 'lucide-react';
 import { DateTimeWheelPicker } from '@/components/DateTimeWheelPicker';
 import {
   AppSheet,
@@ -8,7 +8,16 @@ import {
   WheelPickerFrame,
 } from '@/components/app';
 import { ConfirmActionDialog } from '@/components/measure/ConfirmActionDialog';
-import { Input, Switch, Textarea } from '@/components/ui';
+import {
+  Input,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Switch,
+  Textarea,
+} from '@/components/ui';
 import { parseDateKey } from '@/lib/date';
 import { useI18n } from '@/lib/i18n';
 import {
@@ -16,14 +25,16 @@ import {
   formatTaskFullDateWithWeekday,
   normalizeTaskNote,
   normalizeTaskPriority,
+  normalizeTaskRecurrence,
 } from '@/lib/tasks';
 import { cn } from '@/lib/utils';
-import type { Habit, TaskPriority } from '@/types/habit';
+import type { Habit, TaskPriority, TaskRecurrence } from '@/types/habit';
 
 export interface TaskSavePayload {
   name: string;
   dueDateKey: string | null;
   priority: TaskPriority;
+  taskRecurrence: TaskRecurrence;
   note: string;
 }
 
@@ -53,6 +64,7 @@ export function TaskFormModal({
   const [dueDateKey, setDueDateKey] = useState<string>(defaultDueDateKey || todayKey);
   const [noDeadline, setNoDeadline] = useState(false);
   const [priority, setPriority] = useState<TaskPriority>('none');
+  const [recurrence, setRecurrence] = useState<TaskRecurrence>('none');
   const [note, setNote] = useState('');
 
   const [datePickerOpen, setDatePickerOpen] = useState(false);
@@ -64,12 +76,14 @@ export function TaskFormModal({
     noDeadline: boolean;
     dueDateKey: string;
     priority: TaskPriority;
+    recurrence: TaskRecurrence;
     note: string;
   }>({
     name: '',
     noDeadline: false,
     dueDateKey: todayKey,
     priority: 'none',
+    recurrence: 'none',
     note: '',
   });
 
@@ -85,6 +99,9 @@ export function TaskFormModal({
       const nextNoDeadline = !editingTask.dueDateKey;
       const nextDue = editingTask.dueDateKey || todayKey;
       const nextPriority = normalizeTaskPriority(editingTask.priority);
+      const nextRecurrence = nextNoDeadline
+        ? 'none'
+        : normalizeTaskRecurrence(editingTask.taskRecurrence);
       const nextNote = normalizeTaskNote(editingTask.note);
 
       setName(nextName);
@@ -92,12 +109,14 @@ export function TaskFormModal({
       setDueDateKey(nextDue);
       setDraftPickerDateKey(nextDue);
       setPriority(nextPriority);
+      setRecurrence(nextRecurrence);
       setNote(nextNote);
       setBaseline({
         name: nextName,
         noDeadline: nextNoDeadline,
         dueDateKey: nextDue,
         priority: nextPriority,
+        recurrence: nextRecurrence,
         note: nextNote,
       });
     } else {
@@ -109,12 +128,14 @@ export function TaskFormModal({
       setDueDateKey(nextDue);
       setDraftPickerDateKey(nextDue);
       setPriority('none');
+      setRecurrence('none');
       setNote('');
       setBaseline({
         name: '',
         noDeadline: nextNoDeadline,
         dueDateKey: nextDue,
         priority: 'none',
+        recurrence: 'none',
         note: '',
       });
     }
@@ -136,6 +157,7 @@ export function TaskFormModal({
         noDeadline !== baseline.noDeadline ||
         (!noDeadline && dueDateKey !== baseline.dueDateKey) ||
         priority !== baseline.priority ||
+        (!noDeadline ? recurrence : 'none') !== baseline.recurrence ||
         note !== baseline.note),
   );
 
@@ -147,6 +169,7 @@ export function TaskFormModal({
         name: trimmed,
         dueDateKey: noDeadline ? null : dueDateKey || todayKey,
         priority,
+        taskRecurrence: noDeadline ? 'none' : recurrence,
         note: normalizeTaskNote(note).trim(),
       },
       editingTask?.id,
@@ -245,23 +268,50 @@ export function TaskFormModal({
             </div>
 
             {!noDeadline ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setDraftPickerDateKey(dueDateKey || todayKey);
-                  setDatePickerOpen(true);
-                }}
-                aria-label={t('taskPickDueDateAria')}
-                className="w-full min-h-[44px] px-4 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-inset)] hover:border-[var(--border-strong)] flex items-center justify-between gap-2 text-left transition-colors cursor-pointer"
-              >
-                <span className="inline-flex items-center gap-2.5 text-[13px] font-medium text-[var(--text-primary)] tabular-nums truncate">
-                  <Calendar className="w-4 h-4 text-[var(--text-muted)] shrink-0" strokeWidth={1.75} />
-                  <span className="truncate">
-                    {formatTaskFullDateWithWeekday(dueDateKey || todayKey, lang)}
+              <div className="space-y-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDraftPickerDateKey(dueDateKey || todayKey);
+                    setDatePickerOpen(true);
+                  }}
+                  aria-label={t('taskPickDueDateAria')}
+                  className="w-full min-h-[44px] px-4 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-inset)] hover:border-[var(--border-strong)] flex items-center justify-between gap-2 text-left transition-colors cursor-pointer"
+                >
+                  <span className="inline-flex items-center gap-2.5 text-[13px] font-medium text-[var(--text-primary)] tabular-nums truncate">
+                    <Calendar className="w-4 h-4 text-[var(--text-muted)] shrink-0" strokeWidth={1.75} />
+                    <span className="truncate">
+                      {formatTaskFullDateWithWeekday(dueDateKey || todayKey, lang)}
+                    </span>
                   </span>
-                </span>
-                <ChevronRight className="w-4 h-4 text-[var(--text-muted)] shrink-0" strokeWidth={1.75} />
-              </button>
+                  <ChevronRight className="w-4 h-4 text-[var(--text-muted)] shrink-0" strokeWidth={1.75} />
+                </button>
+
+                <div className="flex items-center justify-between gap-3 pt-0.5">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)]">
+                    <Repeat className="w-3.5 h-3.5 text-[var(--text-muted)]" strokeWidth={1.75} />
+                    <span>{t('taskRecurrenceLabel')}</span>
+                  </span>
+                  <Select
+                    value={recurrence}
+                    onValueChange={(val) => setRecurrence(val as TaskRecurrence)}
+                  >
+                    <SelectTrigger
+                      aria-label={t('taskRecurrenceLabel')}
+                      className="w-fit min-w-[136px] h-9 px-3 rounded-lg bg-[var(--bg-inset)] text-xs"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent align="end">
+                      <SelectItem value="none">{t('taskRecurrenceNone')}</SelectItem>
+                      <SelectItem value="daily">{t('taskRecurrenceDaily')}</SelectItem>
+                      <SelectItem value="weekly">{t('taskRecurrenceWeekly')}</SelectItem>
+                      <SelectItem value="monthly">{t('taskRecurrenceMonthly')}</SelectItem>
+                      <SelectItem value="yearly">{t('taskRecurrenceYearly')}</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
             ) : null}
           </div>
 

@@ -7,6 +7,7 @@ import type { Lang } from '@/lib/i18n';
 
 export type HabitType = 'count' | 'timer' | 'quit' | 'mood' | 'weight' | 'journal' | 'task';
 export type TaskPriority = 'none' | 'low' | 'medium' | 'high';
+export type TaskRecurrence = 'none' | 'daily' | 'weekly' | 'monthly' | 'yearly';
 export type HabitSection = 'daily' | 'other';
 export type ResolvedTheme = 'dark' | 'light';
 export type ThemeMode = ResolvedTheme | 'system';
@@ -128,6 +129,8 @@ export interface Habit {
   dueDateKey?: string | null;
   /** Optional priority level for task items only ('none' | 'low' | 'medium' | 'high'). */
   priority?: TaskPriority;
+  /** Optional recurrence schedule for task items with a dueDateKey. */
+  taskRecurrence?: TaskRecurrence;
   /** Optional free-text note for task items only (max 500 chars). */
   note?: string;
   /** ISO timestamp when a task item was marked completed; null when incomplete. */
