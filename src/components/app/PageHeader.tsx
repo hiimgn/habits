@@ -86,12 +86,12 @@ export function PageHeader({
         </div>
 
         {actions ? (
-          <div className="flex items-center justify-end gap-1 shrink-0">
+          <div className="flex items-center justify-end gap-2 shrink-0">
             {actions}
           </div>
         ) : null}
       </div>
-      {below}
+      {below ? <div>{below}</div> : null}
     </header>
   );
 }

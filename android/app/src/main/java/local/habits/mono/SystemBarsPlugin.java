@@ -209,6 +209,9 @@ public class SystemBarsPlugin extends Plugin {
 
         if (webView != null) {
             webView.setBackgroundColor(colorInt);
+            webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+            webView.setVerticalScrollBarEnabled(false);
+            webView.setHorizontalScrollBarEnabled(false);
         }
     }
 }

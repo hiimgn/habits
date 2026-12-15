@@ -138,7 +138,7 @@ export function MonthlyView({
   };
 
   return (
-    <div className="space-y-4 pb-[calc(7.5rem+env(safe-area-inset-bottom))]">
+    <div className="animate-tab-enter space-y-4 pb-[calc(7.5rem+env(safe-area-inset-bottom))]">
       <PageHeader
         onOpenSidebar={onOpenSidebar}
         sidebarOpen={sidebarOpen}

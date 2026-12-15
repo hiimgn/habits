@@ -700,6 +700,7 @@ export const HabitsView = memo(function HabitsView({
   const ptrStartRef = useRef<{ x: number; y: number; active: boolean } | null>(null);
   const weekSwipingHorizontalRef = useRef(false);
   const [pullPx, setPullPx] = useState(0);
+  const [ptrDragging, setPtrDragging] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
   const prevWeekAnchor = useMemo(() => addDays(selectedDateKey, -7), [selectedDateKey]);
@@ -952,7 +953,7 @@ export const HabitsView = memo(function HabitsView({
 
   return (
     <div
-      className="relative pb-[calc(7.5rem+env(safe-area-inset-bottom))]"
+      className="relative animate-tab-enter pb-[calc(7.5rem+env(safe-area-inset-bottom))]"
       onTouchStart={(e) => {
         if (!onRefresh || refreshing || isPageCovered || window.scrollY > 2) {
           ptrStartRef.current = null;
@@ -972,8 +973,10 @@ export const HabitsView = memo(function HabitsView({
         if (!start.active) {
           if (dy > 10 && dy > Math.abs(dx) * 1.4 && window.scrollY <= 2) {
             start.active = true;
+            setPtrDragging(true);
           } else if (Math.abs(dx) > 10 || dy < -4) {
             ptrStartRef.current = null;
+            setPtrDragging(false);
             setPullPx(0);
             return;
           }
@@ -985,6 +988,7 @@ export const HabitsView = memo(function HabitsView({
       onTouchEnd={() => {
         const start = ptrStartRef.current;
         ptrStartRef.current = null;
+        setPtrDragging(false);
         if (!start?.active) {
           setPullPx(0);
           return;
@@ -1004,20 +1008,29 @@ export const HabitsView = memo(function HabitsView({
       }}
       onTouchCancel={() => {
         ptrStartRef.current = null;
+        setPtrDragging(false);
         if (!refreshing) setPullPx(0);
       }}
     >
-      {/* Pull-to-refresh monochrome indicator */}
-      {pullPx > 0 || refreshing ? (
-        <div
-          style={{ height: `${refreshing ? 44 : pullPx}px` }}
-          className="flex items-center justify-center overflow-hidden transition-[height] duration-200"
-        >
+      {/* Pull-to-refresh monochrome indicator (1:1 while dragging, smooth ease on release) */}
+      <div
+        aria-hidden={!refreshing && pullPx <= 0}
+        style={{
+          height: `${refreshing ? 44 : pullPx}px`,
+          opacity: refreshing ? 1 : Math.min(1, pullPx / 28),
+        }}
+        className={cn(
+          'flex items-center justify-center overflow-hidden',
+          !ptrDragging &&
+            'transition-[height,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
+        )}
+      >
+        {pullPx > 0 || refreshing ? (
           <div className="inline-flex items-center gap-1.5 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] px-3 py-1 text-[11px] font-medium text-muted-foreground">
             <RefreshCw
               strokeWidth={1.75}
               className={cn(
-                'w-3.5 h-3.5 transition-transform',
+                'w-3.5 h-3.5 transition-transform duration-200',
                 refreshing && 'animate-spin text-foreground',
                 !refreshing && pullPx >= PTR_THRESHOLD && 'rotate-180 text-foreground',
               )}
@@ -1030,87 +1043,87 @@ export const HabitsView = memo(function HabitsView({
                   : t('pullToRefresh')}
             </span>
           </div>
-        </div>
-      ) : null}
+        ) : null}
+      </div>
 
-      {/* Unified shadcn-style Header: [PanelLeft] | Title | Ghost Circular Timer/Today */}
+      {/* Unified shadcn-style Header: [PanelLeft] | Title | [xl: 4-mode switcher] + Timer/Today */}
       <PageHeader
         onOpenSidebar={onOpenSidebar}
         sidebarOpen={sidebarOpen}
         title={headerTitle}
         className="mb-3 lg:mb-4"
         actions={
-          <IconButton
-            variant="ghost"
-            shape="circle"
-            size="sm"
-            onClick={() => {
-              if (isTodaySelected) {
-                onOpenTimer();
-              } else {
-                onSelectDateKey(todayKey);
-              }
-            }}
-            aria-label={isTodaySelected ? t('openTimer') : t('today')}
-            title={isTodaySelected ? t('openTimer') : t('today')}
-            className="text-[var(--text-primary)]"
-          >
-            <span className="relative w-[18px] h-[18px] flex items-center justify-center">
-              <Timer
-                strokeWidth={1.75}
-                className={cn(
-                  'w-[18px] h-[18px] absolute inset-0 transition-[opacity,transform] duration-200 ease-out',
-                  isTodaySelected
-                    ? 'opacity-100 scale-100'
-                    : 'opacity-0 scale-75 pointer-events-none',
-                )}
+          <>
+            <div className="hidden xl:inline-flex items-center">
+              <SegmentedControl
+                size="sm"
+                fullWidth={false}
+                value={settings.viewMode}
+                onValueChange={(next) => onUpdateSettings({ viewMode: next })}
+                options={[
+                  {
+                    value: 'compact',
+                    icon: <Menu className="w-3.5 h-3.5" strokeWidth={1.75} />,
+                    ariaLabel: t('viewCompact'),
+                    title: t('viewCompact'),
+                  },
+                  {
+                    value: 'weekly',
+                    icon: <Columns3 className="w-3.5 h-3.5" strokeWidth={1.75} />,
+                    ariaLabel: t('viewWeekly'),
+                    title: t('viewWeekly'),
+                  },
+                  {
+                    value: 'monthly',
+                    icon: <LayoutGrid className="w-3.5 h-3.5" strokeWidth={1.75} />,
+                    ariaLabel: t('viewMonthly'),
+                    title: t('viewMonthly'),
+                  },
+                  {
+                    value: 'yearly',
+                    icon: <Grid3x3 className="w-3.5 h-3.5" strokeWidth={1.75} />,
+                    ariaLabel: t('viewYearly'),
+                    title: t('viewYearly'),
+                  },
+                ]}
               />
-              <TargetTodayIcon
-                className={cn(
-                  'w-[18px] h-[18px] absolute inset-0 transition-[opacity,transform] duration-200 ease-out',
-                  !isTodaySelected
-                    ? 'opacity-100 scale-100'
-                    : 'opacity-0 scale-75 pointer-events-none',
-                )}
-              />
-            </span>
-          </IconButton>
-        }
-        below={
-          <div className="hidden xl:flex items-center justify-end gap-3">
-            <SegmentedControl
+            </div>
+            <IconButton
+              variant="ghost"
+              shape="circle"
               size="sm"
-              fullWidth={false}
-              value={settings.viewMode}
-              onValueChange={(next) => onUpdateSettings({ viewMode: next })}
-              options={[
-                {
-                  value: 'compact',
-                  icon: <Menu className="w-3.5 h-3.5" strokeWidth={1.75} />,
-                  ariaLabel: t('viewCompact'),
-                  title: t('viewCompact'),
-                },
-                {
-                  value: 'weekly',
-                  icon: <Columns3 className="w-3.5 h-3.5" strokeWidth={1.75} />,
-                  ariaLabel: t('viewWeekly'),
-                  title: t('viewWeekly'),
-                },
-                {
-                  value: 'monthly',
-                  icon: <LayoutGrid className="w-3.5 h-3.5" strokeWidth={1.75} />,
-                  ariaLabel: t('viewMonthly'),
-                  title: t('viewMonthly'),
-                },
-                {
-                  value: 'yearly',
-                  icon: <Grid3x3 className="w-3.5 h-3.5" strokeWidth={1.75} />,
-                  ariaLabel: t('viewYearly'),
-                  title: t('viewYearly'),
-                },
-              ]}
-            />
-          </div>
+              onClick={() => {
+                if (isTodaySelected) {
+                  onOpenTimer();
+                } else {
+                  onSelectDateKey(todayKey);
+                }
+              }}
+              aria-label={isTodaySelected ? t('openTimer') : t('today')}
+              title={isTodaySelected ? t('openTimer') : t('today')}
+              className="text-[var(--text-primary)]"
+            >
+              <span className="relative w-[18px] h-[18px] flex items-center justify-center">
+                <Timer
+                  strokeWidth={1.75}
+                  className={cn(
+                    'w-[18px] h-[18px] absolute inset-0 transition-[opacity,transform] duration-200 ease-out',
+                    isTodaySelected
+                      ? 'opacity-100 scale-100'
+                      : 'opacity-0 scale-75 pointer-events-none',
+                  )}
+                />
+                <TargetTodayIcon
+                  className={cn(
+                    'w-[18px] h-[18px] absolute inset-0 transition-[opacity,transform] duration-200 ease-out',
+                    !isTodaySelected
+                      ? 'opacity-100 scale-100'
+                      : 'opacity-0 scale-75 pointer-events-none',
+                  )}
+                />
+              </span>
+            </IconButton>
+          </>
         }
       />
 

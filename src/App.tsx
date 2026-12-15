@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Calendar,
   CheckSquare,
@@ -7,18 +7,12 @@ import {
   Pause,
   Repeat,
 } from 'lucide-react';
-import { ArchivedHabitsSheet } from '@/components/ArchivedHabitsSheet';
-import { CreateHabitSheet } from '@/components/CreateHabitSheet';
-import { HabitDetailSheet } from '@/components/HabitDetailSheet';
-import { HabitFormModal } from '@/components/HabitFormModal';
 import { HabitsView } from '@/components/HabitsView';
 import { JournalNoteSheet, type JournalNoteSavePayload } from '@/components/JournalNoteSheet';
 import { JournalView } from '@/components/JournalView';
-import { MeasureEntrySheet, type MeasureEntrySavePayload } from '@/components/measure';
+import type { MeasureEntrySavePayload } from '@/components/measure';
 import { MonthlyView } from '@/components/MonthlyView';
 import { QuitResetModal } from '@/components/QuitResetModal';
-import { SettingsView } from '@/components/SettingsView';
-import { StatsView } from '@/components/StatsView';
 import { TaskFormModal, type TaskSavePayload } from '@/components/TaskFormModal';
 import { TimerDrawer, formatClock, getTimerElapsedMs, getTimerElapsedSeconds } from '@/components/TimerDrawer';
 import { TimerQuickModal } from '@/components/TimerQuickModal';
@@ -91,7 +85,7 @@ import { findExistingJournalHabit, resolveQuitHabitSaveFields } from '@/lib/habi
 import { I18nContext, displayUnit, translate, type TKey } from '@/lib/i18n';
 import { JOURNAL_FREE_NOTE_HABIT_ID, buildHabitTotalsByDateForHabit, createFreeNote, softDeleteFreeNote, updateFreeNote } from '@/lib/journalNotes';
 import { initLayoutDebugMonitor, recordLayoutRender } from '@/lib/layoutDebug';
-import { SORT_DELAY_MS, prefersReducedMotion } from '@/lib/motionTiming';
+import { SHEET_CLOSE_SETTLE_MS, SORT_DELAY_MS, prefersReducedMotion } from '@/lib/motionTiming';
 import {
   getExactAlarmStatus,
   getNotificationPermissionStatus,
@@ -246,6 +240,58 @@ function FloatingLiveTimerPill({
   );
 }
 
+const ArchivedHabitsSheet = lazy(() =>
+  import('@/components/ArchivedHabitsSheet').then((m) => ({
+    default: m.ArchivedHabitsSheet,
+  })),
+);
+const StatsView = lazy(() =>
+  import('@/components/StatsView').then((m) => ({ default: m.StatsView })),
+);
+const SettingsView = lazy(() =>
+  import('@/components/SettingsView').then((m) => ({ default: m.SettingsView })),
+);
+const HabitDetailSheet = lazy(() =>
+  import('@/components/HabitDetailSheet').then((m) => ({ default: m.HabitDetailSheet })),
+);
+const CreateHabitSheet = lazy(() =>
+  import('@/components/CreateHabitSheet').then((m) => ({ default: m.CreateHabitSheet })),
+);
+const HabitFormModal = lazy(() =>
+  import('@/components/HabitFormModal').then((m) => ({ default: m.HabitFormModal })),
+);
+const MeasureEntrySheet = lazy(() =>
+  import('@/components/measure/MeasureEntrySheet').then((m) => ({
+    default: m.MeasureEntrySheet,
+  })),
+);
+
+/**
+ * Keeps a sheet mounted during Vaul's 500ms close transition so it slides down
+ * smoothly instead of snapping out of the DOM, then unmounts to free memory.
+ */
+function useDelayedSheetMount(open: boolean, settleMs = SHEET_CLOSE_SETTLE_MS + 40): boolean {
+  const [mounted, setMounted] = useState(open);
+  useEffect(() => {
+    if (open) {
+      setMounted(true);
+      return;
+    }
+    if (!mounted) return;
+    const id = window.setTimeout(() => setMounted(false), settleMs);
+    return () => window.clearTimeout(id);
+  }, [open, mounted, settleMs]);
+  return open || mounted;
+}
+
+function useHasEverOpened(open: boolean): boolean {
+  const [ever, setEver] = useState(open);
+  useEffect(() => {
+    if (open && !ever) setEver(true);
+  }, [open, ever]);
+  return open || ever;
+}
+
 export function App() {
   recordLayoutRender('App');
   const [ready, setReady] = useState(false);
@@ -360,6 +406,9 @@ export function App() {
   const syncConflictRef = useRef<SyncConflictError | null>(null);
   syncConflictRef.current = syncConflict;
   const [toast, setToast] = useState<string | null>(null);
+  const [toastVisible, setToastVisible] = useState(false);
+  const toastHideTimerRef = useRef<number | null>(null);
+  const toastUnmountTimerRef = useRef<number | null>(null);
 
   const todayKey = getEffectiveDateKey(new Date(nowMs), settings.dayRolloverHour);
 
@@ -370,10 +419,31 @@ export function App() {
   );
 
   const showToast = useCallback((msg: string) => {
+    if (toastHideTimerRef.current !== null) {
+      window.clearTimeout(toastHideTimerRef.current);
+    }
+    if (toastUnmountTimerRef.current !== null) {
+      window.clearTimeout(toastUnmountTimerRef.current);
+    }
     setToast(msg);
-    window.setTimeout(() => {
-      setToast((curr) => (curr === msg ? null : curr));
-    }, 3000);
+    window.requestAnimationFrame(() => {
+      setToastVisible(true);
+    });
+    toastHideTimerRef.current = window.setTimeout(() => {
+      toastHideTimerRef.current = null;
+      setToastVisible(false);
+      toastUnmountTimerRef.current = window.setTimeout(() => {
+        toastUnmountTimerRef.current = null;
+        setToast(null);
+      }, 200);
+    }, 2800);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastHideTimerRef.current !== null) window.clearTimeout(toastHideTimerRef.current);
+      if (toastUnmountTimerRef.current !== null) window.clearTimeout(toastUnmountTimerRef.current);
+    };
   }, []);
 
   const upsertLocalHabits = useCallback((updated: Habit[]) => {
@@ -442,6 +512,29 @@ export function App() {
   }, [activeTab]);
 
   useEffect(() => initLayoutDebugMonitor(), []);
+
+  // Silently warm up lazy-loaded secondary sheet chunks during idle time after first paint
+  // so opening any sheet is instantaneous with zero chunk fetch latency.
+  useEffect(() => {
+    if (!ready) return;
+    const warm = () => {
+      void import('@/components/HabitDetailSheet');
+      void import('@/components/SettingsView');
+      void import('@/components/CreateHabitSheet');
+      void import('@/components/HabitFormModal');
+      void import('@/components/StatsView');
+      void import('@/components/ArchivedHabitsSheet');
+      void import('@/components/measure/MeasureEntrySheet');
+    };
+    const ric = (window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number }).requestIdleCallback;
+    const cic = (window as Window & { cancelIdleCallback?: (id: number) => void }).cancelIdleCallback;
+    if (typeof ric === 'function') {
+      const id = ric(warm, { timeout: 1500 });
+      return () => cic?.(id);
+    }
+    const timer = window.setTimeout(warm, 800);
+    return () => window.clearTimeout(timer);
+  }, [ready]);
 
   useEffect(() => initPlatformBackListeners(), []);
 
@@ -2530,6 +2623,16 @@ export function App() {
     ? habits.find((h) => h.id === weightEntryModal.habitId) || null
     : null;
 
+  const archivedMounted = useDelayedSheetMount(archivedOpen);
+  const statsMounted = useDelayedSheetMount(statsOpen);
+  const settingsMounted = useDelayedSheetMount(settingsOpen);
+  const detailMounted = useDelayedSheetMount(Boolean(detailHabit));
+  const createHabitMounted = useDelayedSheetMount(newHabitOpen);
+  const formEverOpened = useHasEverOpened(formOpen);
+  const measureEverOpened = useHasEverOpened(
+    Boolean((moodEntryModal && moodHabit) || (weightEntryModal && weightHabit)),
+  );
+
   const weightLastValue = weightHabit
     ? getLatestWeightEntry(entries, weightHabit.id)?.value ??
       getLatestMeasureOnOrBefore(buildMeasureByDate(entries, weightHabit.id), todayKey)?.value
@@ -2772,178 +2875,224 @@ export function App() {
           </div>
 
           {/* Sheets & Modals */}
-          <ArchivedHabitsSheet
-            open={archivedOpen}
-            habits={habits}
-            entries={entries}
-            todayKey={todayKey}
-            nowMs={nowMs}
-            dayRolloverHour={settings.dayRolloverHour}
-            onClose={() => setArchivedOpen(false)}
-            onRestoreHabit={handleRestoreHabit}
-            onDeleteHabit={handleDeleteHabit}
-          />
-          {statsOpen ? (
-            <StatsView
-              open={statsOpen}
-              habits={habits}
-              entries={entries}
-              todayKey={todayKey}
-              dayRolloverHour={settings.dayRolloverHour}
-              nowMs={nowMs}
-              healthCache={healthConnectCache}
-              healthConnected={settings.integrationStates?.healthConnect?.status === 'connected'}
-              onClose={() => setStatsOpen(false)}
-              onSelectHabit={(h) => {
-                setStatsOpen(false);
-                setDetailHabitId(h.id);
-              }}
-              onCellQuickToggle={toggleDayProgress}
-              onShowToast={showToast}
-            />
-          ) : null}
+          <Suspense fallback={null}>
+            {archivedMounted ? (
+              <ArchivedHabitsSheet
+                open={archivedOpen}
+                habits={habits}
+                entries={entries}
+                todayKey={todayKey}
+                nowMs={nowMs}
+                dayRolloverHour={settings.dayRolloverHour}
+                onClose={() => setArchivedOpen(false)}
+                onRestoreHabit={handleRestoreHabit}
+                onDeleteHabit={handleDeleteHabit}
+              />
+            ) : null}
+            {statsMounted ? (
+              <StatsView
+                open={statsOpen}
+                habits={habits}
+                entries={entries}
+                todayKey={todayKey}
+                dayRolloverHour={settings.dayRolloverHour}
+                nowMs={nowMs}
+                healthCache={healthConnectCache}
+                healthConnected={settings.integrationStates?.healthConnect?.status === 'connected'}
+                onClose={() => setStatsOpen(false)}
+                onSelectHabit={(h) => {
+                  setStatsOpen(false);
+                  setDetailHabitId(h.id);
+                }}
+                onCellQuickToggle={toggleDayProgress}
+                onShowToast={showToast}
+              />
+            ) : null}
 
-          <SettingsView
-            open={settingsOpen}
-            onClose={() => setSettingsOpen(false)}
-            settings={settings}
-            syncStatus={syncStatus}
-            habitCount={habits.filter((h) => !h.deletedAt).length}
-            entryCount={entries.filter((e) => !e.deletedAt).length}
-            activeReminderCount={activeReminderCount}
-            notificationPermission={notificationPermission}
-            exactAlarmStatus={exactAlarmStatus}
-            healthConnectAvailability={healthConnectAvailability}
-            healthConnectHasHistoryRead={healthConnectHasHistoryRead}
-            healthConnectSyncing={healthConnectSyncing}
-            workoutImporting={workoutImporting}
-            onUpdateSettings={handleUpdateSettings}
-            onToggleNotifications={handleToggleNotifications}
-            onRequestNotificationPermission={handleRequestNotificationPermission}
-            onOpenExactAlarmSettings={handleOpenExactAlarmSettings}
-            onSendTestNotification={handleSendTestNotification}
-            onConnectHealthConnect={handleConnectHealthConnect}
-            onDisconnectHealthConnect={handleDisconnectHealthConnect}
-            onSyncHealthConnect={(days = 30) => syncHealthConnectNow({ days, silent: false })}
-            onOpenHealthConnectSettings={handleOpenHealthConnectSettings}
-            onImportWorkoutHistoryFiles={handleImportWorkoutHistoryFiles}
-            onManualSync={handleManualSync}
-            onPushOverwriteServer={handlePushOverwriteServer}
-            onPullReplaceLocal={handlePullReplaceLocal}
-            onChangeServerPin={handleChangeServerPin}
-            onExportJson={handleExportJson}
-            onImportJsonFile={handleImportJsonFile}
-            onClearAllData={async () => {
-              await clearAllLocalData(true);
-              handleUpdateTimer(null);
-              setHealthConnectCache(createEmptyHealthConnectCache());
-              await reloadFromDb();
-              showToast(t('toastCleared'));
-            }}
-          />
+            {settingsMounted ? (
+              <SettingsView
+                open={settingsOpen}
+                onClose={() => setSettingsOpen(false)}
+                settings={settings}
+                syncStatus={syncStatus}
+                habitCount={habits.filter((h) => !h.deletedAt).length}
+                entryCount={entries.filter((e) => !e.deletedAt).length}
+                activeReminderCount={activeReminderCount}
+                notificationPermission={notificationPermission}
+                exactAlarmStatus={exactAlarmStatus}
+                healthConnectAvailability={healthConnectAvailability}
+                healthConnectHasHistoryRead={healthConnectHasHistoryRead}
+                healthConnectSyncing={healthConnectSyncing}
+                workoutImporting={workoutImporting}
+                onUpdateSettings={handleUpdateSettings}
+                onToggleNotifications={handleToggleNotifications}
+                onRequestNotificationPermission={handleRequestNotificationPermission}
+                onOpenExactAlarmSettings={handleOpenExactAlarmSettings}
+                onSendTestNotification={handleSendTestNotification}
+                onConnectHealthConnect={handleConnectHealthConnect}
+                onDisconnectHealthConnect={handleDisconnectHealthConnect}
+                onSyncHealthConnect={(days = 30) => syncHealthConnectNow({ days, silent: false })}
+                onOpenHealthConnectSettings={handleOpenHealthConnectSettings}
+                onImportWorkoutHistoryFiles={handleImportWorkoutHistoryFiles}
+                onManualSync={handleManualSync}
+                onPushOverwriteServer={handlePushOverwriteServer}
+                onPullReplaceLocal={handlePullReplaceLocal}
+                onChangeServerPin={handleChangeServerPin}
+                onExportJson={handleExportJson}
+                onImportJsonFile={handleImportJsonFile}
+                onClearAllData={async () => {
+                  await clearAllLocalData(true);
+                  handleUpdateTimer(null);
+                  setHealthConnectCache(createEmptyHealthConnectCache());
+                  await reloadFromDb();
+                  showToast(t('toastCleared'));
+                }}
+              />
+            ) : null}
 
-          <HabitDetailSheet
-            habit={detailHabit}
-            entries={entries}
-            initialDateKey={selectedDateKey}
-            todayKey={todayKey}
-            nowMs={nowMs}
-            dayRolloverHour={settings.dayRolloverHour}
-            onClose={() => setDetailHabitId(null)}
-            onEditHabit={(h) => {
-              setReturnToDetailId(h.id);
-              setDetailHabitId(null);
-              setEditingHabit(h);
-              setFormOpen(true);
-            }}
-            onArchiveHabit={handleArchiveHabit}
-            onDeleteHabit={handleDeleteHabit}
-            onAdjustDayProgress={handleAdjustDayProgress}
-            onSetDayTotal={handleSetDayTotal}
-            onUpdateEntry={handleUpdateEntry}
-            onDeleteEntry={handleDeleteEntry}
-            onAddNote={(h, dk, note) => handleAddNote(h.id, dk, note)}
-            onSkipDay={handleSkipDay}
-            onOpenTimer={(h) => requestStartTimerForHabit(h, false)}
-            onQuitResetAt={handleQuitResetAt}
-            onQuitPauseAt={handleQuitPauseAt}
-            onQuitResumeAt={handleQuitResumeAt}
-            onCancelScheduledQuitResume={handleCancelScheduledQuitResume}
-            onUpdateQuitStart={handleUpdateQuitStart}
-            onDeleteQuitStart={handleDeleteQuitStart}
-            onOpenWeightEntry={(h, entry) => {
-              setWeightEntryModal({ habitId: h.id, layer: 2, editingEntry: entry });
-            }}
-            onDeleteAllWeightEntries={handleDeleteAllMeasureEntries}
-            onExportWeightCsv={handleExportWeightCsv}
-            onOpenMoodEntry={(h, entry) => {
-              setMoodEntryModal({ habitId: h.id, layer: 2, editingEntry: entry });
-            }}
-            onDeleteAllMoodEntries={handleDeleteAllMeasureEntries}
-            onExportMoodCsv={handleExportMoodCsv}
-            onOpenJournalNote={() =>
-              setJournalNoteModal({
-                layer: 2,
-                editingEntry: null,
-                defaultDateKey: todayKey,
-              })
-            }
-            onOpenJournalTab={() => {
-              setDetailHabitId(null);
-              setActiveTab('journal');
-            }}
-          />
-
-          <CreateHabitSheet
-            open={newHabitOpen}
-            existingHabits={nonTaskHabits}
-            customLists={settings.customLists || []}
-            onClose={() => setNewHabitOpen(false)}
-            onCreateCustomList={handleCreateCustomList}
-            onRestoreHabit={handleRestoreHabit}
-            onSave={async (values) => {
-              const saved = await handleSaveHabit(values);
-              if (!saved) return false;
-              setNewHabitOpen(false);
-              setActiveTab('habits');
-              return true;
-            }}
-          />
-
-          <HabitFormModal
-            open={formOpen}
-            closeIcon={returnToDetailId ? 'back' : 'close'}
-            editingHabit={editingHabit}
-            initialValues={formInitial}
-            existingHabits={nonTaskHabits}
-            customLists={settings.customLists || []}
-            onCreateCustomList={handleCreateCustomList}
-            onClose={() => {
-              setFormOpen(false);
-              setEditingHabit(null);
-              setFormInitial(null);
-              if (returnToDetailId) {
-                const stillExists = getActiveHabits(habits).some(
-                  (h) => h.id === returnToDetailId,
-                );
-                if (stillExists) {
-                  setDetailHabitId(returnToDetailId);
+            {detailMounted ? (
+              <HabitDetailSheet
+                habit={detailHabit}
+                entries={entries}
+                initialDateKey={selectedDateKey}
+                todayKey={todayKey}
+                nowMs={nowMs}
+                dayRolloverHour={settings.dayRolloverHour}
+                onClose={() => setDetailHabitId(null)}
+                onEditHabit={(h) => {
+                  setReturnToDetailId(h.id);
+                  setDetailHabitId(null);
+                  setEditingHabit(h);
+                  setFormOpen(true);
+                }}
+                onArchiveHabit={handleArchiveHabit}
+                onDeleteHabit={handleDeleteHabit}
+                onAdjustDayProgress={handleAdjustDayProgress}
+                onSetDayTotal={handleSetDayTotal}
+                onUpdateEntry={handleUpdateEntry}
+                onDeleteEntry={handleDeleteEntry}
+                onAddNote={(h, dk, note) => handleAddNote(h.id, dk, note)}
+                onSkipDay={handleSkipDay}
+                onOpenTimer={(h) => requestStartTimerForHabit(h, false)}
+                onQuitResetAt={handleQuitResetAt}
+                onQuitPauseAt={handleQuitPauseAt}
+                onQuitResumeAt={handleQuitResumeAt}
+                onCancelScheduledQuitResume={handleCancelScheduledQuitResume}
+                onUpdateQuitStart={handleUpdateQuitStart}
+                onDeleteQuitStart={handleDeleteQuitStart}
+                onOpenWeightEntry={(h, entry) => {
+                  setWeightEntryModal({ habitId: h.id, layer: 2, editingEntry: entry });
+                }}
+                onDeleteAllWeightEntries={handleDeleteAllMeasureEntries}
+                onExportWeightCsv={handleExportWeightCsv}
+                onOpenMoodEntry={(h, entry) => {
+                  setMoodEntryModal({ habitId: h.id, layer: 2, editingEntry: entry });
+                }}
+                onDeleteAllMoodEntries={handleDeleteAllMeasureEntries}
+                onExportMoodCsv={handleExportMoodCsv}
+                onOpenJournalNote={() =>
+                  setJournalNoteModal({
+                    layer: 2,
+                    editingEntry: null,
+                    defaultDateKey: todayKey,
+                  })
                 }
-                setReturnToDetailId(null);
-              }
-            }}
-            onOpenExistingHabit={handleOpenExistingHabit}
-            onRestoreHabit={handleRestoreHabit}
-            onArchiveHabit={async (h) => {
-              setReturnToDetailId(null);
-              await handleArchiveHabit(h);
-            }}
-            onSave={handleSaveHabit}
-            onDelete={async (h) => {
-              setReturnToDetailId(null);
-              await handleDeleteHabit(h);
-            }}
-          />
+                onOpenJournalTab={() => {
+                  setDetailHabitId(null);
+                  setActiveTab('journal');
+                }}
+              />
+            ) : null}
+
+            {createHabitMounted ? (
+              <CreateHabitSheet
+                open={newHabitOpen}
+                existingHabits={nonTaskHabits}
+                customLists={settings.customLists || []}
+                onClose={() => setNewHabitOpen(false)}
+                onCreateCustomList={handleCreateCustomList}
+                onRestoreHabit={handleRestoreHabit}
+                onSave={async (values) => {
+                  const saved = await handleSaveHabit(values);
+                  if (!saved) return false;
+                  setNewHabitOpen(false);
+                  setActiveTab('habits');
+                  return true;
+                }}
+              />
+            ) : null}
+
+            {formEverOpened ? (
+              <HabitFormModal
+                open={formOpen}
+                closeIcon={returnToDetailId ? 'back' : 'close'}
+                editingHabit={editingHabit}
+                initialValues={formInitial}
+                existingHabits={nonTaskHabits}
+                customLists={settings.customLists || []}
+                onCreateCustomList={handleCreateCustomList}
+                onClose={() => {
+                  setFormOpen(false);
+                  setEditingHabit(null);
+                  setFormInitial(null);
+                  if (returnToDetailId) {
+                    const stillExists = getActiveHabits(habits).some(
+                      (h) => h.id === returnToDetailId,
+                    );
+                    if (stillExists) {
+                      setDetailHabitId(returnToDetailId);
+                    }
+                    setReturnToDetailId(null);
+                  }
+                }}
+                onOpenExistingHabit={handleOpenExistingHabit}
+                onRestoreHabit={handleRestoreHabit}
+                onArchiveHabit={async (h) => {
+                  setReturnToDetailId(null);
+                  await handleArchiveHabit(h);
+                }}
+                onSave={handleSaveHabit}
+                onDelete={async (h) => {
+                  setReturnToDetailId(null);
+                  await handleDeleteHabit(h);
+                }}
+              />
+            ) : null}
+
+            {measureEverOpened ? (
+              <>
+                <MeasureEntrySheet
+                  open={Boolean(moodEntryModal && moodHabit)}
+                  habit={moodHabit}
+                  layer={moodEntryModal?.layer ?? 1}
+                  todayKey={todayKey}
+                  editingEntry={moodEntryModal?.editingEntry ?? null}
+                  onClose={() => setMoodEntryModal(null)}
+                  onSave={async (payload) => {
+                    if (!moodHabit) return;
+                    await handleSaveMoodEntry(moodHabit, payload);
+                  }}
+                  onDelete={handleDeleteMeasureEntry}
+                  onAddMoodFactor={handleAddMoodFactor}
+                />
+
+                <MeasureEntrySheet
+                  open={Boolean(weightEntryModal && weightHabit)}
+                  habit={weightHabit}
+                  layer={weightEntryModal?.layer ?? 1}
+                  todayKey={todayKey}
+                  latestValue={weightLastValue}
+                  editingEntry={weightEntryModal?.editingEntry ?? null}
+                  onClose={() => setWeightEntryModal(null)}
+                  onSave={async (payload) => {
+                    if (!weightHabit) return;
+                    await handleSaveWeightEntry(weightHabit, payload);
+                  }}
+                  onDelete={handleDeleteMeasureEntry}
+                />
+              </>
+            ) : null}
+          </Suspense>
 
           <JournalNoteSheet
             open={Boolean(journalNoteModal)}
@@ -2968,36 +3117,6 @@ export function App() {
             }}
             onSave={handleSaveTask}
             onDelete={handleDeleteHabit}
-          />
-
-          <MeasureEntrySheet
-            open={Boolean(moodEntryModal && moodHabit)}
-            habit={moodHabit}
-            layer={moodEntryModal?.layer ?? 1}
-            todayKey={todayKey}
-            editingEntry={moodEntryModal?.editingEntry ?? null}
-            onClose={() => setMoodEntryModal(null)}
-            onSave={async (payload) => {
-              if (!moodHabit) return;
-              await handleSaveMoodEntry(moodHabit, payload);
-            }}
-            onDelete={handleDeleteMeasureEntry}
-            onAddMoodFactor={handleAddMoodFactor}
-          />
-
-          <MeasureEntrySheet
-            open={Boolean(weightEntryModal && weightHabit)}
-            habit={weightHabit}
-            layer={weightEntryModal?.layer ?? 1}
-            todayKey={todayKey}
-            latestValue={weightLastValue}
-            editingEntry={weightEntryModal?.editingEntry ?? null}
-            onClose={() => setWeightEntryModal(null)}
-            onSave={async (payload) => {
-              if (!weightHabit) return;
-              await handleSaveWeightEntry(weightHabit, payload);
-            }}
-            onDelete={handleDeleteMeasureEntry}
           />
 
           <TimerQuickModal
@@ -3198,9 +3317,14 @@ export function App() {
           {/* Toast Notification */}
           {toast ? (
             <div
+              role="status"
+              aria-live="polite"
               className={cn(
-                'fixed left-1/2 -translate-x-1/2 z-[90] rounded-full border border-[var(--border-subtle)] bg-[var(--pill-bg)] text-[var(--pill-fg)] px-4 py-2 text-xs font-semibold shadow-xl whitespace-nowrap transition-[top] duration-200',
+                'pointer-events-none fixed left-1/2 -translate-x-1/2 z-[90] max-w-[calc(100vw-2rem)] rounded-2xl border border-[var(--border-subtle)] bg-[var(--pill-bg)] text-[var(--pill-fg)] px-4 py-2 text-xs font-semibold text-center leading-snug shadow-xl transition-[top,opacity,transform] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
                 showLiveTimerBanner ? 'top-14' : 'top-4',
+                toastVisible
+                  ? 'opacity-100 translate-y-0 scale-100'
+                  : 'opacity-0 -translate-y-2.5 scale-95',
               )}
             >
               {toast}
