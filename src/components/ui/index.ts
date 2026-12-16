@@ -27,6 +27,7 @@ export {
   DropdownMenuTrigger,
 } from './dropdown-menu';
 export { Input, Textarea } from './input';
+export { PasswordInput, type PasswordInputProps } from './password-input';
 export {
   Popover,
   PopoverAnchor,

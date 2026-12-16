@@ -22,6 +22,7 @@ import {
 import {
   Button,
   Input,
+  PasswordInput,
   Select,
   SelectContent,
   SelectItem,
@@ -426,6 +427,7 @@ export function SettingsView({
   const [selectedProviderId, setSelectedProviderId] = useState<string | null>(null);
   const [confirmKind, setConfirmKind] = useState<ConfirmActionKind>(null);
   const [omvAdvancedOpen, setOmvAdvancedOpen] = useState(false);
+  const [syncPinDraft, setSyncPinDraft] = useState('');
   const [currentPinInput, setCurrentPinInput] = useState('');
   const [newPinInput, setNewPinInput] = useState('');
   const [pinSaving, setPinSaving] = useState(false);
@@ -442,6 +444,7 @@ export function SettingsView({
       setSelectedProviderId(null);
       setConfirmKind(null);
       setOmvAdvancedOpen(false);
+      setSyncPinDraft('');
       setCurrentPinInput('');
       setNewPinInput('');
       setPingResult(null);
@@ -915,13 +918,34 @@ export function SettingsView({
                     <label className="text-xs font-medium text-[var(--text-secondary)] block mb-1 truncate">
                       {t('syncPinLabel')}
                     </label>
-                    <Input
-                      type="password"
-                      value={settings.syncPin}
-                      onChange={(e) => onUpdateSettings({ syncPin: e.target.value })}
-                      placeholder={t('syncPinPlaceholder')}
+                    <PasswordInput
+                      value={syncPinDraft}
+                      onChange={(e) => {
+                        setSyncPinDraft(e.target.value);
+                        onUpdateSettings({ syncPin: e.target.value });
+                      }}
+                      onBlur={() => setSyncPinDraft('')}
+                      placeholder={
+                        settings.syncPin
+                          ? t('syncPinSavedPlaceholder')
+                          : t('syncPinPlaceholder')
+                      }
+                      showLabel={t('showPasswordAria')}
+                      hideLabel={t('hidePasswordAria')}
                       className="rounded-lg h-9 px-3 bg-[var(--bg-surface)]"
                     />
+                    {settings.syncPin ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSyncPinDraft('');
+                          onUpdateSettings({ syncPin: '' });
+                        }}
+                        className="mt-1 text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] underline underline-offset-2 cursor-pointer min-h-[44px] -my-2 transition-colors"
+                      >
+                        {t('syncPinClearBtn')}
+                      </button>
+                    ) : null}
                   </div>
                 </div>
 
@@ -1026,18 +1050,20 @@ export function SettingsView({
                         labelClassName="text-xs font-medium"
                       />
                       <div className="grid grid-cols-2 gap-2">
-                        <Input
-                          type="password"
+                        <PasswordInput
                           value={currentPinInput}
                           onChange={(e) => setCurrentPinInput(e.target.value)}
                           placeholder={t('omvCurrentPinPlaceholder')}
+                          showLabel={t('showPasswordAria')}
+                          hideLabel={t('hidePasswordAria')}
                           className="rounded-lg h-9 px-3 bg-[var(--bg-surface)]"
                         />
-                        <Input
-                          type="password"
+                        <PasswordInput
                           value={newPinInput}
                           onChange={(e) => setNewPinInput(e.target.value)}
                           placeholder={t('omvNewPinPlaceholder')}
+                          showLabel={t('showPasswordAria')}
+                          hideLabel={t('hidePasswordAria')}
                           className="rounded-lg h-9 px-3 bg-[var(--bg-surface)]"
                         />
                       </div>
