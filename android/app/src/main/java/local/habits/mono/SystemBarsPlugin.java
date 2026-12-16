@@ -18,7 +18,7 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
-@CapacitorPlugin(name = "SystemBars")
+@CapacitorPlugin(name = "HabitsSystemBars")
 public class SystemBarsPlugin extends Plugin {
     private static final String PREFS_NAME = "habits_theme_prefs";
     private static final String KEY_THEME_MODE = "theme_mode";

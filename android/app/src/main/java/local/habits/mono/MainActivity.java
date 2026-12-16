@@ -1,6 +1,7 @@
 package local.habits.mono;
 
 import android.os.Bundle;
+import androidx.activity.EdgeToEdge;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
@@ -9,6 +10,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(SystemBarsPlugin.class);
         registerPlugin(HealthConnectPlugin.class);
         super.onCreate(savedInstanceState);
+        EdgeToEdge.enable(this);
         SystemBarsPlugin.applySavedTheme(
             this,
             getBridge() != null ? getBridge().getWebView() : null

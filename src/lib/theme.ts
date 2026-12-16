@@ -21,7 +21,7 @@ interface SystemBarsPluginInterface {
   ): Promise<PluginListenerHandle>;
 }
 
-const SystemBars = registerPlugin<SystemBarsPluginInterface>('SystemBars');
+const SystemBars = registerPlugin<SystemBarsPluginInterface>('HabitsSystemBars');
 
 export function normalizeThemeMode(value: unknown): ThemeMode {
   if (value === 'light' || value === 'system' || value === 'dark') {
@@ -83,7 +83,7 @@ function isAndroidNative(): boolean {
 
 /**
  * Subscribe to OS light/dark changes across both Web (`matchMedia`) and Capacitor Android
- * (native `SystemBars` `systemThemeChange` event + initial `getSystemTheme()` query).
+ * (native `HabitsSystemBars` `systemThemeChange` event + initial `getSystemTheme()` query).
  */
 export function subscribeSystemTheme(onChange: (prefersDark: boolean) => void): () => void {
   if (typeof window === 'undefined') return () => {};
