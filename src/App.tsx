@@ -138,14 +138,10 @@ import {
   normalizeTasksWithEntries,
   type TaskCalendarMode,
 } from '@/lib/tasks';
-import {
-  applyThemeToEnvironment,
-  getBrowserSystemPrefersDark,
-  loadCachedThemeMode,
-  resolveTheme,
-  subscribeSystemTheme,
-} from '@/lib/theme';
+import { loadCachedThemeMode } from '@/lib/theme';
 import { useIsDesktop } from '@/lib/useIsDesktop';
+import { useAppTheme } from '@/hooks/useAppTheme';
+import { useToast } from '@/hooks/useToast';
 import { cn, createId, findDuplicateHabit, getActiveHabits } from '@/lib/utils';
 import type {
   ActiveTimerState,
@@ -303,9 +299,6 @@ export function App() {
     ...DEFAULT_SETTINGS,
     theme: loadCachedThemeMode(DEFAULT_SETTINGS.theme),
   }));
-  const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(() =>
-    getBrowserSystemPrefersDark(),
-  );
   const [habits, setHabits] = useState<Habit[]>([]);
   const [entries, setEntries] = useState<HabitEntry[]>([]);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -408,10 +401,7 @@ export function App() {
   const [syncConflictBusy, setSyncConflictBusy] = useState(false);
   const syncConflictRef = useRef<SyncConflictError | null>(null);
   syncConflictRef.current = syncConflict;
-  const [toast, setToast] = useState<string | null>(null);
-  const [toastVisible, setToastVisible] = useState(false);
-  const toastHideTimerRef = useRef<number | null>(null);
-  const toastUnmountTimerRef = useRef<number | null>(null);
+  const { toast, toastVisible, showToast } = useToast();
 
   const todayKey = getEffectiveDateKey(new Date(nowMs), settings.dayRolloverHour);
 
@@ -420,34 +410,6 @@ export function App() {
       translate(settings.language, key, params),
     [settings.language],
   );
-
-  const showToast = useCallback((msg: string) => {
-    if (toastHideTimerRef.current !== null) {
-      window.clearTimeout(toastHideTimerRef.current);
-    }
-    if (toastUnmountTimerRef.current !== null) {
-      window.clearTimeout(toastUnmountTimerRef.current);
-    }
-    setToast(msg);
-    window.requestAnimationFrame(() => {
-      setToastVisible(true);
-    });
-    toastHideTimerRef.current = window.setTimeout(() => {
-      toastHideTimerRef.current = null;
-      setToastVisible(false);
-      toastUnmountTimerRef.current = window.setTimeout(() => {
-        toastUnmountTimerRef.current = null;
-        setToast(null);
-      }, 200);
-    }, 2800);
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      if (toastHideTimerRef.current !== null) window.clearTimeout(toastHideTimerRef.current);
-      if (toastUnmountTimerRef.current !== null) window.clearTimeout(toastUnmountTimerRef.current);
-    };
-  }, []);
 
   const upsertLocalHabits = useCallback((updated: Habit[]) => {
     if (updated.length === 0) return;
@@ -558,19 +520,8 @@ export function App() {
     return () => setRootBackHandler(null);
   }, [activeTab, showToast, t]);
 
-  // Track OS dark/light preference live (Web matchMedia + Capacitor Android uiMode).
-  useEffect(() => {
-    return subscribeSystemTheme((prefersDark) => {
-      setSystemPrefersDark(prefersDark);
-    });
-  }, []);
-
-  const resolvedTheme = resolveTheme(settings.theme, systemPrefersDark);
-
-  // Apply resolved theme to document, theme-color meta tag, and Android status/navigation bars.
-  useEffect(() => {
-    applyThemeToEnvironment(resolvedTheme, settings.theme);
-  }, [resolvedTheme, settings.theme]);
+  // OS dark/light tracking + applying the resolved theme (document, theme-color, Android bars).
+  useAppTheme(settings.theme);
 
   // Initial seed + load
   useEffect(() => {
