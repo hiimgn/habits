@@ -12,7 +12,7 @@ Mục tiêu cốt lõi:
 ---
 
 ## 2. Tech Stack
-- **Frontend:** `React 19`, `TypeScript 5.8`, `Vite 6`, `Tailwind CSS v4` (`@tailwindcss/vite`), `lucide-react`, `clsx`, `tailwind-merge`.
+- **Frontend:** `React 19`, `TypeScript 7`, `Vite 8`, `Tailwind CSS v4` (`@tailwindcss/vite`), `lucide-react`, `clsx`, `tailwind-merge`.
 - **Offline Database (Client):** `Dexie.js` (`IndexedDB`, lưu `habits`, `entries`, `meta`).
 - **Backend (NAS Sync & Static Host):** `Node.js 22 LTS` sử dụng các module tích hợp sẵn (`node:http`, `node:sqlite` `DatabaseSync`, `node:fs`, `node:path`) — **không cần dependencies bên ngoài lúc runtime**.
 - **Mobile Packaging:** `Capacitor 7` (`@capacitor/core`, `@capacitor/cli`, `@capacitor/android`) + GitHub Actions workflow `.github/workflows/build-apk.yml` build Debug APK.
