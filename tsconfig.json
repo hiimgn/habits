@@ -20,5 +20,5 @@
       "@/*": ["./src/*"]
     }
   },
-  "include": ["src", "capacitor.config.ts"]
+  "include": ["src"]
 }
