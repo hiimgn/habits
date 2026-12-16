@@ -2,7 +2,15 @@
 <html lang="vi">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <script>
+      // The Android app (WebView) must NOT declare viewport-fit=cover: Capacitor 9's SystemBars plugin
+      // then insets the page itself, so the header stays below the status bar.
+      // Plain browsers (desktop, iOS Safari) still opt in to the full-screen viewport.
+      if (!/; wv\)/.test(navigator.userAgent)) {
+        document.querySelector('meta[name=viewport]').content += ', viewport-fit=cover';
+      }
+    </script>
     <meta name="theme-color" content="#0a0a0a" />
     <meta name="description" content="Minimalist habit, task, timer, and daily journal tracker with offline-first IndexedDB storage and optional LAN sync." />
     <meta property="og:title" content="Thói quen" />
