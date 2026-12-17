@@ -68,6 +68,7 @@ import {
   getLatestWeightEntry,
   normalizeMeasureEntriesWithHabits,
 } from '@/lib/measureRecords';
+import { IS_STANDALONE } from '@/lib/buildMode';
 import {
   SyncConflictError,
   getEffectiveServerBaseUrl,
@@ -398,7 +399,7 @@ export function App() {
       db.habits.toArray(),
       db.entries.toArray(),
       loadSettings(),
-      getLastSyncedAt(),
+      IS_STANDALONE ? null : getLastSyncedAt(),
     ]);
     const normalizedHabits = normalizeTasksWithEntries(
       allHabits.map(normalizeHabitRecord),
@@ -488,7 +489,7 @@ export function App() {
           db.habits.toArray(),
           db.entries.toArray(),
           loadSettings(),
-          getLastSyncedAt(),
+          IS_STANDALONE ? null : getLastSyncedAt(),
         ]);
         if (cancelled) return;
         loadedSettings = nextSettings;
@@ -514,6 +515,7 @@ export function App() {
       }
 
       if (
+        !IS_STANDALONE &&
         !cancelled &&
         loadedSettings.autoSync &&
         getEffectiveServerBaseUrl(loadedSettings.serverUrl) !== null
@@ -961,7 +963,7 @@ export function App() {
                 onSelectHabit={(h) => setDetailHabitId(h.id)}
                 onQuickAction={handleQuickAction}
                 onRefresh={async () => {
-                  if (getEffectiveServerBaseUrl(settings.serverUrl) !== null) {
+                  if (!IS_STANDALONE && getEffectiveServerBaseUrl(settings.serverUrl) !== null) {
                     try {
                       await handleManualSync(false);
                     } catch {
@@ -1379,6 +1381,7 @@ export function App() {
             </p>
           </AppSheet>
 
+          {!IS_STANDALONE ? (
           <AppSheet
             open={Boolean(syncConflict)}
             onClose={() => {
@@ -1464,6 +1467,7 @@ export function App() {
               </div>
             ) : null}
           </AppSheet>
+          ) : null}
 
           <QuitResetModal
             habit={quitResetHabit}

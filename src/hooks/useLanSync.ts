@@ -1,4 +1,5 @@
 import { useEffect, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
+import { IS_STANDALONE } from '@/lib/buildMode';
 import { loadSettings } from '@/lib/db';
 import type { TKey } from '@/lib/i18n';
 import {
@@ -42,7 +43,7 @@ export function useLanSync({
   // Android keeps the app alive in the background, so also auto-sync when it returns to the foreground.
   const lastLanResumeSyncMsRef = useRef(0);
   useEffect(() => {
-    if (!ready) return;
+    if (IS_STANDALONE || !ready) return;
     const handleResume = async () => {
       if (document.visibilityState !== 'visible') return;
       if (syncConflictRef.current) return;
@@ -71,6 +72,7 @@ export function useLanSync({
     forceFull = false,
     options?: { ignoreConflict?: boolean },
   ) => {
+    if (IS_STANDALONE) return;
     setSyncStatus((prev) => ({ ...prev, state: 'syncing', message: t('toastSyncing') }));
     try {
       const res = await syncWithServer(settingsRef.current, forceFull, options);
@@ -92,6 +94,7 @@ export function useLanSync({
   };
 
   const handlePushOverwriteServer = async () => {
+    if (IS_STANDALONE) return;
     setSyncStatus((prev) => ({ ...prev, state: 'syncing', message: t('toastSyncing') }));
     try {
       const res = await pushLocalOverwriteServer(settingsRef.current);
@@ -111,6 +114,7 @@ export function useLanSync({
   };
 
   const handlePullReplaceLocal = async () => {
+    if (IS_STANDALONE) return;
     setSyncStatus((prev) => ({ ...prev, state: 'syncing', message: t('toastSyncing') }));
     try {
       const res = await pullServerReplaceLocal(settingsRef.current);
@@ -130,6 +134,7 @@ export function useLanSync({
   };
 
   const handleChangeServerPin = async (currentPin: string, newPin: string) => {
+    if (IS_STANDALONE) return;
     await changeServerSyncPin(settingsRef.current, currentPin, newPin);
     await handleUpdateSettings({ syncPin: newPin.trim() });
     showToast(t('omvPinUpdatedToast'));

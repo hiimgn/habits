@@ -7,6 +7,7 @@ import type {
   NormalizedData,
   ProviderSyncState,
 } from '@/integrations/types';
+import { IS_STANDALONE } from '@/lib/buildMode';
 import { getLastSyncedAt as getOmvLastSyncedAt } from '@/lib/sync';
 import type { AppSettings } from '@/types/habit';
 
@@ -51,7 +52,7 @@ export function computeLatestSyncedAt(
 export async function getLatestGlobalSyncedAt(
   settings?: Pick<AppSettings, 'integrationStates'>,
 ): Promise<string | null> {
-  const omvLastSyncedAt = await getOmvLastSyncedAt();
+  const omvLastSyncedAt = IS_STANDALONE ? null : await getOmvLastSyncedAt();
   return computeLatestSyncedAt(omvLastSyncedAt, settings?.integrationStates);
 }
 

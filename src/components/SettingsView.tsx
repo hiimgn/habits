@@ -45,6 +45,7 @@ import type {
   IntegrationStatus,
 } from '@/integrations/types';
 import { useBackStack } from '@/lib/backStack';
+import { IS_STANDALONE } from '@/lib/buildMode';
 import { formatTimeHHmm } from '@/lib/date';
 import { useI18n, type Lang, type TKey } from '@/lib/i18n';
 import type {
@@ -456,6 +457,7 @@ export function SettingsView({
   const selectedProvider = getIntegrationProviderById(selectedProviderId);
 
   const handleTestPing = async () => {
+    if (IS_STANDALONE) return;
     setPinging(true);
     setPingResult({ text: t('testingConnMsg'), isError: false });
     const res = await checkServerConnection(settings);
@@ -474,7 +476,7 @@ export function SettingsView({
   };
 
   const handleSubmitPinChange = async () => {
-    if (pinSaving) return;
+    if (IS_STANDALONE || pinSaving) return;
     setPinSaving(true);
     setPingResult(null);
     try {
@@ -585,7 +587,7 @@ export function SettingsView({
   }));
 
   const confirmDialogProps =
-    confirmKind === 'push_overwrite'
+    !IS_STANDALONE && confirmKind === 'push_overwrite'
       ? {
           title: t('omvPushConfirmTitle'),
           description: t('omvPushConfirmDesc'),
@@ -596,7 +598,7 @@ export function SettingsView({
             setConfirmKind(null);
           },
         }
-      : confirmKind === 'pull_replace'
+      : !IS_STANDALONE && confirmKind === 'pull_replace'
         ? {
             title: t('omvPullConfirmTitle'),
             description: t('omvPullConfirmDesc'),
@@ -877,6 +879,7 @@ export function SettingsView({
           </section>
 
           {/* Section 3: Đồng bộ NAS OMV */}
+          {!IS_STANDALONE ? (
           <section className="space-y-2">
             <SettingsSectionHeader
               title={t('omvSyncCardTitle')}
@@ -1082,6 +1085,7 @@ export function SettingsView({
               </div>
             </div>
           </section>
+          ) : null}
 
           {/* Section 4: Dữ liệu & Sao lưu */}
           <section className="space-y-2">

@@ -3,7 +3,7 @@ import type { HealthConnectCache } from '@/integrations';
 import { formatDateKey } from '@/lib/date';
 import { loadHealthConnectCache } from '@/lib/db';
 import type { TKey } from '@/lib/i18n';
-import { exportBackupPayload, importBackupJsonText } from '@/lib/sync';
+import { exportBackupPayload, importBackupJsonText } from '@/lib/backup';
 
 export interface UseBackupActionsParams {
   reloadFromDb: () => Promise<void>;

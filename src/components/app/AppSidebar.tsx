@@ -25,6 +25,7 @@ import {
 } from '@/integrations';
 import type { ProviderSyncState } from '@/integrations/types';
 import { useBackStack } from '@/lib/backStack';
+import { IS_STANDALONE } from '@/lib/buildMode';
 import { formatTimeHHmm } from '@/lib/date';
 import { useI18n } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
@@ -81,7 +82,10 @@ export function AppSidebar({
   }, [open, isDesktop]);
 
   const providers = getIntegrationProviders();
-  const latestSyncedAt = computeLatestSyncedAt(syncStatus.lastSyncedAt, integrationStates);
+  const latestSyncedAt = computeLatestSyncedAt(
+    IS_STANDALONE ? null : syncStatus.lastSyncedAt,
+    integrationStates,
+  );
   const formattedSyncTime = formatTimeHHmm(latestSyncedAt);
   const itemTabIndex = open ? undefined : -1;
 
@@ -215,26 +219,28 @@ export function AppSidebar({
           </SidebarMenuItem>
         </SidebarMenu>
 
-        <button
-          type="button"
-          tabIndex={itemTabIndex}
-          onClick={onManualSync}
-          aria-label={t('syncNasAria')}
-          className="w-full min-h-[40px] h-10 px-2.5 rounded-xl flex items-center gap-2 text-xs text-muted-foreground hover:text-foreground hover:bg-foreground/5 transition-colors cursor-pointer tabular-nums"
-        >
-          <RefreshCw
-            strokeWidth={1.75}
-            className={cn(
-              'w-3.5 h-3.5 shrink-0',
-              syncStatus.state === 'syncing' && 'animate-spin',
-            )}
-          />
-          <span className="truncate">
-            {formattedSyncTime
-              ? t('sidebarLastSynced', { time: formattedSyncTime })
-              : t('sidebarLastSyncedNever')}
-          </span>
-        </button>
+        {!IS_STANDALONE ? (
+          <button
+            type="button"
+            tabIndex={itemTabIndex}
+            onClick={onManualSync}
+            aria-label={t('syncNasAria')}
+            className="w-full min-h-[40px] h-10 px-2.5 rounded-xl flex items-center gap-2 text-xs text-muted-foreground hover:text-foreground hover:bg-foreground/5 transition-colors cursor-pointer tabular-nums"
+          >
+            <RefreshCw
+              strokeWidth={1.75}
+              className={cn(
+                'w-3.5 h-3.5 shrink-0',
+                syncStatus.state === 'syncing' && 'animate-spin',
+              )}
+            />
+            <span className="truncate">
+              {formattedSyncTime
+                ? t('sidebarLastSynced', { time: formattedSyncTime })
+                : t('sidebarLastSyncedNever')}
+            </span>
+          </button>
+        ) : null}
       </SidebarFooter>
     </>
   );

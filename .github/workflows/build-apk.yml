@@ -1,4 +1,4 @@
-name: Build Android APK (S20 FE)
+name: Build Android APKs (S20 FE & Standalone)
 
 on:
   workflow_dispatch:
@@ -22,12 +22,10 @@ jobs:
           node-version: '24'
           cache: 'npm'
 
-      - name: Install dependencies & build web bundle
+      - name: Install dependencies & run unit tests
         run: |
           npm ci
           npm test
-          npm run build
-          npx cap sync android
 
       - name: Setup Java 21 (Android Gradle)
         uses: actions/setup-java@v4
@@ -50,17 +48,49 @@ jobs:
             keytool -list -keystore "android/signing.keystore" -storepass android -alias androiddebugkey
           fi
 
-      - name: Build Debug APK
-        working-directory: android
+      - name: Build Personal APK (S20 FE — NAS Sync)
         env:
           ANDROID_VERSION_CODE: ${{ github.run_number }}
         run: |
+          npm run build
+          npx cap sync android
+          cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleDebug -PappId=local.habits.mono
 
-      - name: Upload APK artifact
+      - name: Upload Personal APK artifact (S20 FE)
         uses: actions/upload-artifact@v4
         with:
           name: Habits-S20FE-debug
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30
+
+      - name: Build Standalone APK (Offline-only)
+        env:
+          ANDROID_VERSION_CODE: ${{ github.run_number }}
+          VITE_STANDALONE: '1'
+        run: |
+          npm run build
+          if grep -rq "/api/sync/overwrite" dist/assets/; then
+            echo "::error::NAS sync code leaked into standalone web bundle!"
+            exit 1
+          fi
+          node -e '
+            const fs = require("fs");
+            const cfg = JSON.parse(fs.readFileSync("capacitor.config.json", "utf8"));
+            cfg.appId = "local.habits.standalone";
+            fs.writeFileSync("capacitor.config.json", JSON.stringify(cfg, null, 2) + "\n");
+            const sPath = "android/app/src/main/res/values/strings.xml";
+            const xml = fs.readFileSync(sPath, "utf8").replaceAll("local.habits.mono", "local.habits.standalone");
+            fs.writeFileSync(sPath, xml);
+          '
+          npx cap sync android
+          cd android
+          ./gradlew assembleDebug -PappId=local.habits.standalone
+
+      - name: Upload Standalone APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Habits-Standalone-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30

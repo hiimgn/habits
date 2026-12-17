@@ -4,6 +4,9 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig({
+  define: {
+    __HABITS_STANDALONE__: JSON.stringify(process.env.VITE_STANDALONE === '1'),
+  },
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {

@@ -1,6 +1,7 @@
 import Dexie, { type Table } from 'dexie';
 import { createEmptyHealthConnectCache } from '@/integrations/healthConnectEngine';
 import type { HealthConnectCache } from '@/integrations/types';
+import { IS_STANDALONE } from '@/lib/buildMode';
 import { collectJournalV4Upgrades } from '@/lib/journalNotes';
 import {
   collectUpgradedMeasureEntriesV1ToV2,
@@ -139,7 +140,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   dayRolloverHour: 0,
   serverUrl: '',
   syncPin: '',
-  autoSync: true,
+  autoSync: !IS_STANDALONE,
   notificationsEnabled: true,
   customLists: [],
   preferredMetricSources: {

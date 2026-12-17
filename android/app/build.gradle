@@ -10,12 +10,13 @@ def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 def ciRunNumber = System.getenv("ANDROID_VERSION_CODE")
 def resolvedVersionCode = (ciRunNumber != null && ciRunNumber.isInteger()) ? (100 + ciRunNumber.toInteger()) : 1
 def resolvedVersionName = (ciRunNumber != null && ciRunNumber.isInteger()) ? "1.0.${ciRunNumber}" : "1.0"
+def resolvedAppId = (project.findProperty("appId") ?: System.getenv("ANDROID_APP_ID") ?: "local.habits.mono").toString().trim()
 
 android {
     namespace = "local.habits.mono"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "local.habits.mono"
+        applicationId resolvedAppId
         minSdkVersion rootProject.ext.minSdkVersion
         // Kept below 37 on purpose: API 37 requires a runtime ACCESS_LOCAL_NETWORK grant for LAN sync.
         targetSdkVersion rootProject.ext.targetSdkVersion
