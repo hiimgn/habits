@@ -1,69 +1,38 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertCircle,
   Archive,
-  Ban,
-  FastForward,
-  Flame,
-  Hash,
   Minus,
   MoreHorizontal,
-  Pause,
   Pencil,
-  Play,
   Plus,
   RotateCcw,
-  RotateCw,
-  Scale,
-  Send,
-  Smile,
-  SquarePen,
-  Timer,
   Trash2,
-  X,
 } from 'lucide-react';
-import { DateTimeWheelPicker } from '@/components/DateTimeWheelPicker';
 import { JournalTrackTab } from '@/components/JournalTrackTab';
 import { MeasureHistoryTab, MoodTrackTab, WeightTrackTab } from '@/components/measure';
 import { HabitStatsPanel } from '@/components/stats';
 import {
   AppSheet,
   ChipBadge,
-  EmptyState,
   IconButton,
-  QuitOrbitBorder,
-  RadioCard,
   SegmentedControl,
-  SegmentedProgressBorder,
-  SlidingPillTrack,
-  WheelPickerFrame,
 } from '@/components/app';
-import { Button, Card, Input, Popover, PopoverContent, PopoverTrigger } from '@/components/ui';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui';
 import {
   buildHabitSkipsByDate,
   buildMeasureByDate,
   buildQuitResetDates,
   calculateHabitStreakAsOf,
-  formatDateDMY,
   formatDateKey,
-  formatDateTimeDMY,
-  formatFullDate,
-  formatFullMonthYear,
   formatGoalPillNumber,
-  formatHoursVerbose,
-  formatQuitSinceTimestamp,
   getHabitPeriodTotal,
   getHabitStartDateKey,
   getHabitStepAmount,
   getHabitStreakRuns,
   getLatestMeasureOnOrBefore,
-  getMonthCalendarGrid,
-  getQuitDayIntensity,
   getQuitDaysOnDate,
   getQuitElapsedMs,
   getQuitNextMilestone,
-  getWeekdayHeaders,
-  hasFractionalMinutes,
   isHabitGoalSatisfied,
   isHabitQuitPaused,
   isHoursUnit,
@@ -76,11 +45,9 @@ import {
 } from '@/lib/date';
 import { useBackStack } from '@/lib/backStack';
 import { isHabitCompletedInPeriod } from '@/lib/grouping';
-import { displayHabitUnit, useI18n, type Lang } from '@/lib/i18n';
+import { displayHabitUnit, useI18n } from '@/lib/i18n';
 import { buildHabitTotalsByDateForHabit, isFreeNoteEntry } from '@/lib/journalNotes';
 import {
-  formatWeightKgValue,
-  formatWeightRecordDateParts,
   getActiveMoodEntries,
   getActiveWeightEntries,
   getLatestWeightEntry,
@@ -88,17 +55,18 @@ import {
 } from '@/lib/measureRecords';
 import {
   formatElapsedAriaLabel,
-  formatElapsedFromSeconds,
   formatElapsedTwoLines,
 } from '@/lib/elapsed';
-import { formatMoodScoreDisplay } from '@/lib/mood';
 import { getProgressRingState } from '@/lib/progressRing';
 import type { StatsPeriod } from '@/lib/stats';
 import type { MeasurePeriod } from '@/lib/weightStats';
-import { cn } from '@/lib/utils';
 import type { Habit, HabitEntry } from '@/types/habit';
-
-type DetailTab = 'track' | 'stats' | 'history';
+import { DetailEntrySubSheets } from './habit-detail/DetailEntrySubSheets';
+import { DetailHistoryListTab } from './habit-detail/DetailHistoryListTab';
+import { DetailMonthCalendarCard } from './habit-detail/DetailMonthCalendarCard';
+import { DetailQuitSubSheets } from './habit-detail/DetailQuitSubSheets';
+import { DetailTrackRightPanel } from './habit-detail/DetailTrackRightPanel';
+import type { DetailTab } from './habit-detail/habitDetailShared';
 
 interface HabitDetailSheetProps {
   habit: Habit | null;
@@ -135,45 +103,6 @@ interface HabitDetailSheetProps {
   onExportMoodCsv?: (habit: Habit, moodEntries: HabitEntry[]) => void;
   onOpenJournalNote?: () => void;
   onOpenJournalTab?: () => void;
-}
-
-const EN_FULL_MONTHS = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-] as const;
-
-function formatEntryDateTime(entry: HabitEntry): string {
-  const [y, m, d] = entry.dateKey.split('-');
-  const datePart = y && m && d ? `${d}/${m}/${y}` : entry.dateKey;
-  if (entry.hasTime === false && !entry.timestamp) return datePart;
-  const iso =
-    entry.kind === 'measure' || entry.timestamp
-      ? resolveEntryTimestampIso(entry)
-      : entry.occurredAt;
-  const dt = new Date(iso);
-  if (Number.isNaN(dt.getTime())) return datePart;
-  const hh = String(dt.getHours()).padStart(2, '0');
-  const mm = String(dt.getMinutes()).padStart(2, '0');
-  return `${datePart} ${hh}:${mm}`;
-}
-
-function formatModalDate(dateKey: string, lang: Lang): string {
-  const [y, m, d] = dateKey.split('-').map(Number);
-  if (!y || !m || !d) return dateKey;
-  if (lang === 'vi') {
-    return `${d} Tháng ${m} ${y}`;
-  }
-  return `${EN_FULL_MONTHS[m - 1] || 'January'} ${d}, ${y}`;
 }
 
 export function HabitDetailSheet({
@@ -289,61 +218,6 @@ export function HabitDetailSheet({
   const [weightPeriod, setWeightPeriod] = useState<MeasurePeriod>('month');
   const [weightAnchorKey, setWeightAnchorKey] = useState(safeInitialDate);
 
-  // Calendar horizontal swipe carousel state
-  const calSwipeRef = useRef<HTMLDivElement | null>(null);
-  const calSwipeStartRef = useRef<{ x: number; y: number } | null>(null);
-  const calDragAxisRef = useRef<'x' | 'y' | null>(null);
-  const calSwipedRef = useRef(false);
-  const calSnapTimerRef = useRef<number | null>(null);
-  const [calDragOffsetPx, setCalDragOffsetPx] = useState(0);
-  const [calSnapTarget, setCalSnapTarget] = useState<'prev' | 'next' | 'reset' | null>(null);
-
-  const calPanelRefs = useRef<Array<HTMLDivElement | null>>([null, null, null]);
-  const [calContainerHeight, setCalContainerHeight] = useState<number | undefined>(undefined);
-
-  useEffect(() => {
-    return () => {
-      if (calSnapTimerRef.current !== null) {
-        window.clearTimeout(calSnapTimerRef.current);
-      }
-    };
-  }, []);
-
-  useLayoutEffect(() => {
-    if (
-      !propHabit ||
-      propHabit.type === 'weight' ||
-      propHabit.type === 'mood' ||
-      propHabit.type === 'journal' ||
-      activeTab !== 'track'
-    ) {
-      return;
-    }
-    const measure = () => {
-      const prevEl = calPanelRefs.current[0];
-      const currEl = calPanelRefs.current[1];
-      const nextEl = calPanelRefs.current[2];
-      let targetH: number | undefined;
-      if (calSnapTarget === 'prev') {
-        targetH = prevEl?.offsetHeight;
-      } else if (calSnapTarget === 'next') {
-        targetH = nextEl?.offsetHeight;
-      } else if (calDragOffsetPx > 0) {
-        targetH = Math.max(currEl?.offsetHeight || 0, prevEl?.offsetHeight || 0) || undefined;
-      } else if (calDragOffsetPx < 0) {
-        targetH = Math.max(currEl?.offsetHeight || 0, nextEl?.offsetHeight || 0) || undefined;
-      } else {
-        targetH = currEl?.offsetHeight;
-      }
-      if (targetH && targetH > 0) {
-        setCalContainerHeight(targetH);
-      }
-    };
-    measure();
-    window.addEventListener('resize', measure);
-    return () => window.removeEventListener('resize', measure);
-  }, [propHabit, activeTab, viewYear, viewMonth0, calSnapTarget, calDragOffsetPx, lang]);
-
   useEffect(() => {
     if (!propHabit) return;
     const clamped = initialDateKey <= todayKey ? initialDateKey : todayKey;
@@ -373,9 +247,7 @@ export function HabitDetailSheet({
     setQuitEditPendingIso(null);
     setQuitEditConflictEntries([]);
     setEditingEntry(null);
-    setCalDragOffsetPx(0);
-    setCalSnapTarget(null);
-    calSwipedRef.current = false;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [habit?.id, initialDateKey, todayKey]);
 
   const totalsByDate = useMemo(
@@ -440,46 +312,6 @@ export function HabitDetailSheet({
         : [],
     [habit, totalsByDate, todayKey, skipByDate, habitEntries, nowMs],
   );
-
-  const quitOrbitPhaseSec = useMemo(() => {
-    if (!habit || habit.type !== 'quit' || !habit.quitStartedAt) return 0;
-    const elapsedMs = isHabitQuitPaused(habit)
-      ? Math.max(0, Date.now() - new Date(habit.quitStartedAt).getTime())
-      : getQuitElapsedMs(habit, Date.now());
-    return (((elapsedMs % 60000) + 60000) % 60000) / 1000;
-  }, [habit?.id, habit?.type, habit?.quitStartedAt, selectedDateKey]);
-
-  const [heroTransitionMs, setHeroTransitionMs] = useState(300);
-  const prevHeroTrackRef = useRef<{ contextKey: string; periodValue: number } | null>(null);
-  const heroPeriodValueForTransition = habit
-    ? getHabitPeriodTotal(habit, totalsByDate, selectedDateKey)
-    : 0;
-  const heroTargetForTransition = habit
-    ? (habit.goalType || 'positive') === 'negative'
-      ? Math.max(0, habit.target)
-      : habit.target > 0
-        ? habit.target
-        : 1
-    : 1;
-
-  useLayoutEffect(() => {
-    const contextKey = `${habit?.id ?? ''}:${selectedDateKey}`;
-    const prev = prevHeroTrackRef.current;
-    prevHeroTrackRef.current = { contextKey, periodValue: heroPeriodValueForTransition };
-
-    if (!habit || !prev || prev.contextKey !== contextKey) {
-      setHeroTransitionMs(300);
-      return;
-    }
-
-    const deltaVal = Math.abs(heroPeriodValueForTransition - prev.periodValue);
-    if (deltaVal <= 1e-6) return;
-
-    const denom = heroTargetForTransition > 0 ? heroTargetForTransition : 1;
-    const deltaRatio = Math.min(1, deltaVal / denom);
-    const nextMs = Math.min(850, Math.max(300, Math.round(280 + deltaRatio * 570)));
-    setHeroTransitionMs(nextMs);
-  }, [habit, selectedDateKey, heroPeriodValueForTransition, heroTargetForTransition]);
 
   if (!habit) {
     return (
@@ -577,86 +409,12 @@ export function HabitDetailSheet({
     resetDates,
   );
 
-  const prevMonthDt = new Date(viewYear, viewMonth0 - 1, 1, 12, 0, 0, 0);
-  const nextMonthDt = new Date(viewYear, viewMonth0 + 1, 1, 12, 0, 0, 0);
-  const prevGrid = getMonthCalendarGrid(prevMonthDt.getFullYear(), prevMonthDt.getMonth());
-  const grid = getMonthCalendarGrid(viewYear, viewMonth0);
-  const nextGrid = getMonthCalendarGrid(nextMonthDt.getFullYear(), nextMonthDt.getMonth());
-  const weekdayHeaders = getWeekdayHeaders(lang);
-
   const rawSelectedDayEntries = habitEntries.filter((e) => e.dateKey === selectedDateKey);
   const selectedDayEntries =
     habit.type === 'weight'
       ? sortMeasureEntriesNewestFirst(rawSelectedDayEntries)
       : rawSelectedDayEntries;
   const resetHistory = habitEntries.filter((e) => e.kind === 'reset');
-
-  const todayParsed = parseDateKey(todayKey);
-  const isViewingTodayCalendar =
-    selectedDateKey === todayKey &&
-    viewYear === todayParsed.getFullYear() &&
-    viewMonth0 === todayParsed.getMonth();
-
-  const shiftMonth = (delta: number) => {
-    const dt = new Date(viewYear, viewMonth0 + delta, 1, 12, 0, 0, 0);
-    setViewYear(dt.getFullYear());
-    setViewMonth0(dt.getMonth());
-  };
-
-  const finishCalendarSwipe = (dx: number) => {
-    if (calSnapTimerRef.current !== null) {
-      window.clearTimeout(calSnapTimerRef.current);
-      calSnapTimerRef.current = null;
-    }
-    const width = calSwipeRef.current?.clientWidth || 320;
-    const threshold = Math.min(54, width * 0.16);
-
-    if (Math.abs(dx) >= threshold) {
-      const dir: 'prev' | 'next' = dx > 0 ? 'prev' : 'next';
-      setCalSnapTarget(dir);
-      setCalDragOffsetPx(0);
-      calSnapTimerRef.current = window.setTimeout(() => {
-        calSnapTimerRef.current = null;
-        setCalSnapTarget(null);
-        calSwipedRef.current = false;
-        shiftMonth(dir === 'next' ? 1 : -1);
-      }, 220);
-    } else if (Math.abs(dx) > 0) {
-      setCalSnapTarget('reset');
-      setCalDragOffsetPx(0);
-      calSnapTimerRef.current = window.setTimeout(() => {
-        calSnapTimerRef.current = null;
-        setCalSnapTarget(null);
-        calSwipedRef.current = false;
-      }, 200);
-    } else {
-      setCalDragOffsetPx(0);
-      calSwipedRef.current = false;
-    }
-  };
-
-  const jumpToToday = () => {
-    if (calSnapTimerRef.current !== null) {
-      window.clearTimeout(calSnapTimerRef.current);
-      calSnapTimerRef.current = null;
-    }
-    setCalSnapTarget(null);
-    setCalDragOffsetPx(0);
-    const dt = parseDateKey(todayKey);
-    setSelectedDateKey(todayKey);
-    setViewYear(dt.getFullYear());
-    setViewMonth0(dt.getMonth());
-  };
-
-  const handleSelectCalendarDate = (dateKey: string, inMonth: boolean) => {
-    if (dateKey > todayKey && habit.type !== 'quit') return;
-    setSelectedDateKey(dateKey);
-    if (!inMonth) {
-      const dt = parseDateKey(dateKey);
-      setViewYear(dt.getFullYear());
-      setViewMonth0(dt.getMonth());
-    }
-  };
 
   const openInputModal = () => {
     if (habit.type === 'journal') {
@@ -1105,7 +863,6 @@ export function HabitDetailSheet({
         ) : undefined
       }
     >
-
       {/* 2-Tab (Weight / Mood) or 3-Tab Segmented Control (hidden for single-panel Journal) */}
       {habit.type !== 'journal' ? (
         <SegmentedControl
@@ -1183,889 +940,74 @@ export function HabitDetailSheet({
         />
       ) : activeTab === 'track' ? (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-start">
-          <Card className="lg:col-span-5 p-4 select-none">
-            {/* Calendar Header: [ Streak ] [ Month Year ] [ Locate Today ] */}
-            <div className="flex items-center justify-between gap-2 mb-4">
-              <div
-                title={
-                  habit.type === 'mood' || (habit.goalPeriod && habit.goalPeriod !== 'day' && !isMeasure)
-                    ? t(
-                        habit.goalPeriod === 'week'
-                          ? 'measureStreakWeekTooltip'
-                          : habit.goalPeriod === 'month'
-                            ? 'measureStreakMonthTooltip'
-                            : habit.goalPeriod === 'year'
-                              ? 'measureStreakYearTooltip'
-                              : habit.goalPeriod === 'custom'
-                                ? 'measureStreakCustomTooltip'
-                                : 'measureStreakDayTooltip',
-                        { n: selectedStreak },
-                      )
-                    : !isMeasure
-                      ? t('streakTooltip', { n: selectedStreak })
-                      : undefined
-                }
-                className="h-9 min-w-[36px] px-3 rounded-full bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] inline-flex items-center justify-center gap-1.5 text-[13px] font-semibold tabular-nums shrink-0"
-              >
-                {habit.type === 'quit' ? (
-                  <>
-                    <Ban
-                      strokeWidth={1.75}
-                      className={cn(
-                        'w-3.5 h-3.5',
-                        selectedStreak > 0
-                          ? 'text-[var(--text-primary)]'
-                          : 'text-[var(--text-muted)]',
-                      )}
-                    />
-                    <span
-                      className={
-                        selectedStreak > 0
-                          ? 'text-[var(--text-primary)]'
-                          : 'text-[var(--text-muted)]'
-                      }
-                    >
-                      {selectedStreak}
-                    </span>
-                  </>
-                ) : habit.type === 'mood' ? (
-                  <>
-                    <Smile
-                      className={cn(
-                        'w-4 h-4',
-                        selectedStreak > 0
-                          ? 'text-[var(--text-primary)]'
-                          : 'text-[var(--text-muted)]',
-                      )}
-                      strokeWidth={1.75}
-                    />
-                    <span
-                      className={
-                        selectedStreak > 0
-                          ? 'text-[var(--text-primary)]'
-                          : 'text-[var(--text-muted)]'
-                      }
-                    >
-                      {selectedStreak}
-                    </span>
-                  </>
-                ) : habit.type === 'weight' ? (
-                  <Scale className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.75} />
-                ) : (
-                  <>
-                    <span
-                      className={
-                        selectedStreak > 0
-                          ? 'text-[var(--text-primary)]'
-                          : 'text-[var(--text-muted)]'
-                      }
-                    >
-                      {selectedStreak}
-                    </span>
-                    <Flame
-                      strokeWidth={1.75}
-                      className={cn(
-                        'w-3.5 h-3.5',
-                        selectedStreak > 0
-                          ? 'fill-current text-[var(--text-primary)]'
-                          : 'text-[var(--text-muted)]',
-                      )}
-                    />
-                  </>
-                )}
-              </div>
+          <DetailMonthCalendarCard
+            habit={habit}
+            initialDateKey={initialDateKey}
+            selectedDateKey={selectedDateKey}
+            todayKey={todayKey}
+            viewYear={viewYear}
+            viewMonth0={viewMonth0}
+            selectedStreak={selectedStreak}
+            isMeasure={isMeasure}
+            targetBased={targetBased}
+            goalType={goalType}
+            goalPeriod={goalPeriod}
+            step={step}
+            habitStartKey={habitStartKey}
+            totalsByDate={totalsByDate}
+            skipByDate={skipByDate}
+            resetDates={resetDates}
+            measureByDate={measureByDate}
+            habitEntries={habitEntries}
+            onChangeSelectedDateKey={setSelectedDateKey}
+            onChangeViewMonth={(nextYear, nextMonth0) => {
+              setViewYear(nextYear);
+              setViewMonth0(nextMonth0);
+            }}
+          />
 
-              <div className="text-[15px] font-semibold tracking-[-0.01em] text-[var(--text-primary)] truncate text-center">
-                {formatFullMonthYear(viewYear, viewMonth0, lang)}
-              </div>
-
-              <IconButton
-                variant="surface-elevated"
-                size="sm"
-                disabled={isViewingTodayCalendar}
-                onClick={jumpToToday}
-                aria-label={t('today')}
-                title={t('today')}
-                className="h-9 w-9 disabled:opacity-40"
-              >
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="w-[17px] h-[17px]"
-                  aria-hidden="true"
-                >
-                  <circle cx="12" cy="12" r="6.5" />
-                  <line x1="12" y1="2.5" x2="12" y2="5.5" />
-                  <line x1="12" y1="18.5" x2="12" y2="21.5" />
-                  <line x1="2.5" y1="12" x2="5.5" y2="12" />
-                  <line x1="18.5" y1="12" x2="21.5" y2="12" />
-                  <circle cx="12" cy="12" r="3" fill="currentColor" stroke="none" />
-                </svg>
-              </IconButton>
-            </div>
-
-            {/* Swipeable 3-Panel Month Calendar */}
-            <div
-              ref={calSwipeRef}
-              style={calContainerHeight !== undefined ? { height: `${calContainerHeight}px` } : undefined}
-              className="overflow-hidden touch-pan-y select-none cursor-grab active:cursor-grabbing transition-[height] duration-200 ease-out"
-              onTouchStart={(e) => {
-                if (calSnapTarget) return;
-                const touch = e.touches[0];
-                if (!touch) return;
-                calSwipeStartRef.current = { x: touch.clientX, y: touch.clientY };
-                calDragAxisRef.current = null;
-                calSwipedRef.current = false;
-              }}
-              onTouchMove={(e) => {
-                if (calSnapTarget) return;
-                const start = calSwipeStartRef.current;
-                const touch = e.touches[0];
-                if (!start || !touch) return;
-                const dx = touch.clientX - start.x;
-                const dy = touch.clientY - start.y;
-
-                if (calDragAxisRef.current === null) {
-                  if (Math.abs(dx) < 7 && Math.abs(dy) < 7) return;
-                  if (Math.abs(dx) > Math.abs(dy)) {
-                    calDragAxisRef.current = 'x';
-                    calSwipedRef.current = true;
-                  } else {
-                    calDragAxisRef.current = 'y';
-                    return;
-                  }
-                }
-                if (calDragAxisRef.current === 'x') {
-                  setCalDragOffsetPx(dx);
-                }
-              }}
-              onTouchEnd={(e) => {
-                const start = calSwipeStartRef.current;
-                const axis = calDragAxisRef.current;
-                calSwipeStartRef.current = null;
-                calDragAxisRef.current = null;
-                if (axis !== 'x' || !start) {
-                  setCalDragOffsetPx(0);
-                  return;
-                }
-                const touch = e.changedTouches[0];
-                const dx = touch ? touch.clientX - start.x : calDragOffsetPx;
-                finishCalendarSwipe(dx);
-              }}
-              onTouchCancel={() => {
-                const hadDrag = calDragAxisRef.current === 'x';
-                calSwipeStartRef.current = null;
-                calDragAxisRef.current = null;
-                if (hadDrag) {
-                  finishCalendarSwipe(calDragOffsetPx);
-                } else {
-                  setCalDragOffsetPx(0);
-                }
-              }}
-              onPointerDown={(e) => {
-                if (calSnapTarget || e.pointerType === 'touch') return;
-                if (e.pointerType === 'mouse' && e.button !== 0) return;
-                const startX = e.clientX;
-                const startY = e.clientY;
-                let lockedX = false;
-                calSwipedRef.current = false;
-
-                const handleMove = (ev: PointerEvent) => {
-                  const dx = ev.clientX - startX;
-                  const dy = ev.clientY - startY;
-                  if (!lockedX) {
-                    if (Math.abs(dx) < 7 && Math.abs(dy) < 7) return;
-                    if (Math.abs(dx) > Math.abs(dy)) {
-                      lockedX = true;
-                      calSwipedRef.current = true;
-                    } else {
-                      cleanup();
-                      return;
-                    }
-                  }
-                  setCalDragOffsetPx(dx);
-                };
-
-                const handleUp = (ev: PointerEvent) => {
-                  cleanup();
-                  if (lockedX) {
-                    finishCalendarSwipe(ev.clientX - startX);
-                  }
-                };
-
-                const handleCancel = () => {
-                  cleanup();
-                  if (lockedX) {
-                    finishCalendarSwipe(0);
-                  }
-                };
-
-                const cleanup = () => {
-                  window.removeEventListener('pointermove', handleMove);
-                  window.removeEventListener('pointerup', handleUp);
-                  window.removeEventListener('pointercancel', handleCancel);
-                };
-
-                window.addEventListener('pointermove', handleMove);
-                window.addEventListener('pointerup', handleUp);
-                window.addEventListener('pointercancel', handleCancel);
-              }}
-            >
-              <div
-                style={{
-                  transform:
-                    calSnapTarget === 'prev'
-                      ? 'translate3d(0%, 0, 0)'
-                      : calSnapTarget === 'next'
-                        ? 'translate3d(-66.666667%, 0, 0)'
-                        : `translate3d(calc(-33.333333% + ${calDragOffsetPx}px), 0, 0)`,
-                  transition: calSnapTarget ? 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none',
-                }}
-                className="flex items-start w-[300%] will-change-transform"
-              >
-                {[prevGrid, grid, nextGrid].map((panelGrid, panelIdx) => (
-                  <div
-                    key={panelIdx}
-                    ref={(el) => {
-                      calPanelRefs.current[panelIdx] = el;
-                    }}
-                    className="w-1/3 shrink-0 px-0.5"
-                  >
-                    <div className="grid grid-cols-7 gap-1 text-center text-xs font-medium text-[var(--text-muted)] pb-2">
-                      {weekdayHeaders.map((w) => (
-                        <div key={w}>{w}</div>
-                      ))}
-                    </div>
-
-                    <SlidingPillTrack
-                      activeKey={
-                        panelGrid.some((c) => c.dateKey === selectedDateKey)
-                          ? selectedDateKey
-                          : null
-                      }
-                      resetKey={panelGrid[15]?.dateKey}
-                      className="grid grid-cols-7 gap-y-1.5 gap-x-1"
-                      pillClassName="rounded-full bg-[var(--pill-bg)] ring-2 ring-[var(--border-strong)]/50 ring-offset-2 ring-offset-[var(--bg-surface)]"
-                    >
-                      {panelGrid.map((cell) => {
-                        const isSelected = cell.dateKey === selectedDateKey;
-                        const isToday = cell.dateKey === todayKey;
-                        const isFuture = cell.dateKey > todayKey;
-                        const daySkip = !isFuture ? skipByDate.get(cell.dateKey) : undefined;
-
-                        let cellRatio = 0;
-                        let cellRing = null as ReturnType<typeof getProgressRingState> | null;
-                        if (targetBased) {
-                          const dv = totalsByDate.get(cell.dateKey) || 0;
-                          const isValidCell =
-                            goalType === 'negative'
-                              ? !isFuture && cell.dateKey >= habitStartKey
-                              : !isFuture && dv > 0;
-                          const cellHabit =
-                            goalPeriod !== 'day' && goalType === 'positive'
-                              ? {
-                                  ...habit,
-                                  type: 'timer' as const,
-                                  target: Math.max(1, step),
-                                }
-                              : habit;
-                          cellRing = getProgressRingState(cellHabit, dv, {
-                            isValidDate: isValidCell,
-                            lang,
-                          });
-                        } else if (!isFuture) {
-                          if (habit.type === 'quit') {
-                            const qLevel = getQuitDayIntensity(
-                              habit,
-                              cell.dateKey,
-                              todayKey,
-                              resetDates,
-                              habitEntries,
-                            );
-                            cellRatio = qLevel === 4 ? 1 : qLevel === 1 ? 0.2 : 0;
-                          } else if (isMeasure) {
-                            const mVal = measureByDate.get(cell.dateKey);
-                            cellRatio =
-                              mVal !== undefined ? (habit.type === 'mood' ? mVal / 5 : 1) : 0;
-                          }
-                        }
-                        const hasAnyProgress = cellRing
-                          ? cellRing.visible &&
-                            (cellRing.layers.length > 0 || goalType === 'negative')
-                          : cellRatio > 0;
-                        const tileDisabled = isFuture && habit.type !== 'quit';
-
-                        return (
-                          <div key={cell.dateKey} className="flex items-center justify-center py-0.5">
-                            <button
-                              type="button"
-                              disabled={tileDisabled}
-                              data-pill-active={isSelected ? 'true' : undefined}
-                              onClick={() => {
-                                if (calSwipedRef.current) return;
-                                handleSelectCalendarDate(cell.dateKey, cell.inMonth);
-                              }}
-                              className={cn(
-                                'relative w-9 h-9 rounded-full flex items-center justify-center text-[13px] tabular-nums transition-colors select-none after:content-[""] after:absolute after:left-1/2 after:top-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:min-w-[44px] after:min-h-[44px]',
-                                !cell.inMonth && !isSelected && 'opacity-40',
-                                isFuture && !isSelected && 'opacity-40',
-                                isFuture && habit.type !== 'quit' && 'cursor-not-allowed',
-                                !tileDisabled && 'cursor-pointer',
-                                isSelected
-                                  ? 'text-[var(--pill-fg)] font-semibold'
-                                  : isToday
-                                    ? 'bg-[var(--bg-surface-elevated)] text-[var(--text-primary)] font-semibold hover:opacity-90'
-                                    : cell.inMonth
-                                      ? 'text-[var(--text-primary)] font-medium hover:bg-[var(--bg-surface-2)]'
-                                      : 'text-[var(--text-muted)] font-normal hover:bg-[var(--bg-surface-2)]/60',
-                              )}
-                            >
-                              {hasAnyProgress && !isSelected ? (
-                                <SegmentedProgressBorder
-                                  size={36}
-                                  radius={18}
-                                  strokeWidth={2}
-                                  segments={cellRing ? cellRing.segments : 1}
-                                  ratio={cellRing ? undefined : cellRatio}
-                                  layers={cellRing ? cellRing.layers : undefined}
-                                  trackColor="var(--border-strong)"
-                                  progressColor="var(--text-primary)"
-                                  trackOpacity={
-                                    (cellRing?.segments ?? 1) > 1 ? 0.45 : 0.16
-                                  }
-                                  hideTrackWhenComplete
-                                />
-                              ) : !hasAnyProgress && daySkip && !isSelected ? (
-                                <span
-                                  aria-hidden="true"
-                                  className="pointer-events-none absolute inset-0.5 rounded-full border border-dashed border-[var(--border-strong)]/60"
-                                />
-                              ) : null}
-
-                              <span
-                                className={cn(
-                                  'relative leading-none',
-                                  isSelected && 'z-10',
-                                )}
-                              >
-                                {cell.dayNumber}
-                              </span>
-                            </button>
-                          </div>
-                        );
-                      })}
-                    </SlidingPillTrack>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </Card>
-
-          <div className="lg:col-span-7 space-y-4">
-            <div className="lg:rounded-2xl lg:border lg:border-[var(--border-subtle)] lg:bg-[var(--bg-surface)] lg:p-5 space-y-4">
-
-          {/* Center Hero Progress Box (counter -/+ pinned at bottom footer) */}
-          {targetBased ? (
-            <div className="flex items-center justify-center py-2">
-              <button
-                type="button"
-                disabled={isReadOnly}
-                onClick={() => {
-                  if (!isReadOnly) openInputModal();
-                }}
-                className={cn(
-                  'relative w-40 h-40 rounded-[26px] bg-[var(--bg-surface)] flex flex-col items-center justify-center px-3 text-center',
-                  !isReadOnly && 'cursor-pointer active:scale-[0.98] transition-transform',
-                )}
-              >
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-[2px] rounded-[24px] overflow-hidden"
-                >
-                  <span
-                    style={{
-                      height: `${progressPercent}%`,
-                      transitionDuration: `${heroTransitionMs}ms`,
-                      transitionTimingFunction: 'cubic-bezier(0.4, 0, 0.2, 1)',
-                    }}
-                    className="absolute inset-x-0 bottom-0 bg-[var(--pill-bg)]/[0.06] transition-[height] motion-reduce:transition-none"
-                  />
-                </span>
-
-                <SegmentedProgressBorder
-                  size={160}
-                  radius={23}
-                  strokeWidth={3.8}
-                  segments={heroRingState?.segments ?? 1}
-                  layers={heroRingState?.layers ?? []}
-                  cycle={heroRingState?.cycle}
-                  trackColor="var(--border-strong)"
-                  progressColor="var(--text-primary)"
-                  trackOpacity={(heroRingState?.segments ?? 1) > 1 ? 0.45 : 0.35}
-                  showHeadDot
-                  haloColor="var(--bg-surface)"
-                  dotContextKey={`${habit.id}:${selectedDateKey}`}
-                  transitionDurationMs={heroTransitionMs}
-                />
-
-                {(() => {
-                  const displayVal = goalPeriod !== 'day' ? periodValue : currentValue;
-                  const useHoursFormat =
-                    isHoursHabit &&
-                    (hasFractionalMinutes(habit.target) ||
-                      hasFractionalMinutes(displayVal) ||
-                      (habit.target > 0 && habit.target < 1));
-                  const targetLabelText = useHoursFormat
-                    ? formatHoursVerbose(habit.target, lang)
-                    : `${habit.target} ${unit}`;
-                  return (
-                    <>
-                      <div
-                        className={cn(
-                          'relative z-10 font-bold tabular-nums leading-tight flex items-baseline justify-center gap-1 flex-wrap',
-                          useHoursFormat ? 'text-lg' : 'text-xl',
-                        )}
-                      >
-                        <span>
-                          {useHoursFormat
-                            ? formatHoursVerbose(displayVal, lang)
-                            : `${displayVal} ${unit}`}
-                        </span>
-                        {heroRingState?.badgeLabel ? (
-                          <span
-                            className={cn(
-                              'text-xs font-semibold tabular-nums',
-                              heroRingState.badgeTone === 'destructive'
-                                ? 'text-[var(--destructive)]'
-                                : heroRingState.badgeTone === 'warning'
-                                  ? 'text-[var(--warning-text)]'
-                                  : 'text-[var(--progress-over)]',
-                            )}
-                          >
-                            {heroRingState.badgeLabel}
-                          </span>
-                        ) : null}
-                      </div>
-                      <div className="relative z-10 text-xs text-[var(--text-secondary)] mt-1.5 tabular-nums">
-                        {goalType === 'negative'
-                          ? `${t('goalAtMost')}: ${targetLabelText}${periodSuffix}`
-                          : useHoursFormat
-                            ? `${t('detailTargetLine', { target: targetLabelText, unit: '' }).trim()}${periodSuffix}`
-                            : `${t('detailTargetLine', { target: habit.target, unit })}${periodSuffix}`}
-                      </div>
-                    </>
-                  );
-                })()}
-                {selectedDaySkip && currentValue < target ? (
-                  <div className="relative z-10 text-[10px] font-medium text-[var(--text-muted)] mt-1.5 px-2 py-0.5 rounded-md bg-[var(--bg-surface-2)] border border-[var(--border-subtle)]">
-                    {selectedDaySkip === 'preserve'
-                      ? t('skipStatusPreserveBadge')
-                      : t('skipStatusFailBadge')}
-                  </div>
-                ) : null}
-              </button>
-            </div>
-          ) : habit.type === 'quit' ? (
-            <div className="space-y-3 py-1">
-              <div className="flex items-stretch justify-center gap-3 sm:gap-4">
-                {/* Left: Square Progress Box + Milestone Bar */}
-                <div className="w-40 shrink-0 flex flex-col">
-                  <div className="relative w-40 h-40 rounded-[26px] bg-[var(--bg-surface)] flex flex-col items-center justify-center px-3 text-center">
-                    <span
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-[4px] rounded-[22px] overflow-hidden"
-                    >
-                      <span
-                        style={{ height: `${quitMilestone.percent}%` }}
-                        className="absolute inset-x-0 bottom-0 bg-[var(--pill-bg)]/[0.06] transition-[height] duration-300"
-                      />
-                    </span>
-                    <QuitOrbitBorder
-                      size={160}
-                      radius={22}
-                      inset={4}
-                      strokeWidth={2.2}
-                      trackColor="var(--border-strong)"
-                      trackOpacity={0.42}
-                      dotColor="var(--text-primary)"
-                      haloColor="var(--bg-surface)"
-                      showDot={quitOrbitShowDot}
-                      running={quitOrbitRunning}
-                      cycleKey={quitOrbitKey}
-                      phaseSeconds={quitOrbitPhaseSec}
-                    />
-                    <div
-                      className="relative z-10 flex flex-col items-center tabular-nums"
-                      aria-label={quitDetailDisplay.ariaLabel}
-                    >
-                      <div className="text-base sm:text-[17px] font-bold leading-snug">
-                        {quitDetailDisplay.line1}
-                      </div>
-                      <div
-                        aria-hidden={!quitDetailDisplay.line2 ? 'true' : undefined}
-                        className="text-sm font-medium text-[var(--text-secondary)] mt-1 leading-snug min-h-[1.375em]"
-                      >
-                        {quitDetailDisplay.line2 || '\u00A0'}
-                      </div>
-                    </div>
-                    {isQuitPaused && quitHasStartedOnSelected && selectedDateKey >= todayKey ? (
-                      <div className="relative z-10 text-[10px] font-medium text-[var(--text-muted)] mt-1.5 px-2 leading-tight">
-                        {t('quitPausedLabel')}
-                      </div>
-                    ) : null}
-                  </div>
-
-                  <div className="flex items-center justify-between gap-1.5 pt-2 px-0.5 text-[11px] font-medium tabular-nums">
-                    <span className="text-[var(--text-secondary)] truncate">
-                      {t('quitMilestonePrefix')}{' '}
-                      <span className="text-[var(--text-primary)] font-semibold">
-                        {quitMilestone.label ?? t('quitMilestoneNone')}
-                      </span>
-                    </span>
-                    <span className="text-[var(--text-primary)] font-semibold shrink-0">
-                      {quitMilestone.percent}%
-                    </span>
-                  </div>
-                </div>
-
-                {/* Right: 3 Stacked Action Buttons */}
-                {!isReadOnly ? (
-                  <div className="flex-1 min-w-0 max-w-[176px] flex flex-col gap-2.5 justify-start">
-                    <button
-                      type="button"
-                      onClick={() => openQuitActionModal('reset')}
-                      className="h-12 rounded-2xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] active:scale-[0.98] px-3.5 text-[13px] font-semibold text-[var(--text-primary)] flex items-center justify-center gap-2 transition-all cursor-pointer"
-                    >
-                      <RotateCw className="w-4 h-4 shrink-0 text-[var(--text-secondary)]" strokeWidth={1.75} />
-                      <span className="truncate">{t('quitResetBtn')}</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => openQuitActionModal(isQuitPaused ? 'resume' : 'pause')}
-                      className="h-12 rounded-2xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] active:scale-[0.98] px-3.5 text-[13px] font-semibold text-[var(--text-primary)] flex items-center justify-center gap-2 transition-all cursor-pointer"
-                    >
-                      {isQuitPaused ? (
-                        <Play className="w-4 h-4 shrink-0 text-[var(--text-secondary)]" strokeWidth={1.75} />
-                      ) : (
-                        <Pause className="w-4 h-4 shrink-0 text-[var(--text-secondary)]" strokeWidth={1.75} />
-                      )}
-                      <span className="truncate">
-                        {isQuitPaused ? t('quitResumeBtn') : t('quitPauseBtn')}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setNoteOpen((v) => !v)}
-                      className={cn(
-                        'h-12 rounded-2xl border active:scale-[0.98] px-3.5 text-[13px] font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer',
-                        noteOpen
-                          ? 'bg-[var(--pill-bg)] text-[var(--pill-fg)] border-[var(--pill-bg)]'
-                          : 'bg-[var(--bg-surface-2)] border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-[var(--text-primary)]',
-                      )}
-                    >
-                      <SquarePen className="w-4 h-4 shrink-0" strokeWidth={1.75} />
-                      <span className="truncate">{t('detailActionNote')}</span>
-                    </button>
-                  </div>
-                ) : null}
-              </div>
-
-              {/* Bottom Status Bar ("Kể từ..." / Paused Details / "Đặt lại để bắt đầu theo dõi!") */}
-              {quitHasStartedOnSelected && habit.quitStartedAt ? (
-                isQuitPaused && habit.quitPausedAt && selectedDateKey >= todayKey ? (
-                  <div className="w-full rounded-2xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] px-4 py-3">
-                    <div className="space-y-2">
-                      <button
-                        type="button"
-                        disabled={isReadOnly}
-                        onClick={() => {
-                          if (!isReadOnly) openQuitEditModal();
-                        }}
-                        className={cn(
-                          'w-full flex items-center justify-between gap-3 text-left group',
-                          !isReadOnly && 'cursor-pointer',
-                        )}
-                      >
-                        <span className="text-xs font-medium text-[var(--text-muted)] group-hover:text-[var(--text-secondary)] transition-colors shrink-0">
-                          {t('quitStartShortLabel')}
-                        </span>
-                        <span className="text-[13px] font-semibold text-[var(--text-primary)] tabular-nums truncate group-hover:opacity-85 transition-opacity">
-                          {formatQuitSinceTimestamp(habit.quitStartedAt, lang)}
-                        </span>
-                      </button>
-
-                      <div className="w-full flex items-center justify-between gap-3">
-                        <span className="text-xs font-medium text-[var(--text-muted)] flex items-center gap-1.5 shrink-0">
-                          <Pause className="w-3 h-3" strokeWidth={1.75} />
-                          <span>{t('quitPausedShortLabel')}</span>
-                        </span>
-                        <span className="text-[13px] font-medium text-[var(--text-secondary)] tabular-nums truncate">
-                          {formatQuitSinceTimestamp(habit.quitPausedAt, lang)}
-                        </span>
-                      </div>
-                    </div>
-
-                    {hasScheduledResume && habit.quitScheduledResumeAt ? (
-                      <>
-                        <div className="h-px bg-[var(--border-subtle)] my-2.5" />
-                        <button
-                          type="button"
-                          disabled={isReadOnly}
-                          onClick={() => {
-                            if (!isReadOnly) openQuitActionModal('resume');
-                          }}
-                          className={cn(
-                            'w-full flex items-center justify-between gap-3 text-left group',
-                            !isReadOnly && 'cursor-pointer',
-                          )}
-                        >
-                          <span className="text-xs font-medium text-[var(--text-muted)] group-hover:text-[var(--text-secondary)] flex items-center gap-1.5 transition-colors shrink-0">
-                            <Play className="w-3 h-3" strokeWidth={1.75} />
-                            <span>{t('quitAutoResumeShortLabel')}</span>
-                          </span>
-                          <span className="text-[13px] font-semibold text-[var(--text-primary)] tabular-nums truncate group-hover:opacity-85 transition-opacity">
-                            {formatQuitSinceTimestamp(habit.quitScheduledResumeAt, lang)}
-                          </span>
-                        </button>
-                      </>
-                    ) : null}
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={isReadOnly}
-                    onClick={() => {
-                      if (!isReadOnly) openQuitEditModal();
-                    }}
-                    className={cn(
-                      'w-full rounded-2xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] px-4 py-3 text-center transition-colors',
-                      !isReadOnly && 'hover:border-[var(--border-strong)] cursor-pointer',
-                    )}
-                  >
-                    <div className="text-[11px] font-medium text-[var(--text-muted)]">
-                      {t('quitSinceLabel')}
-                    </div>
-                    <div className="text-sm font-semibold text-[var(--text-primary)] mt-0.5 tabular-nums">
-                      {formatQuitSinceTimestamp(habit.quitStartedAt, lang)}
-                    </div>
-                  </button>
-                )
-              ) : !isReadOnly ? (
-                <button
-                  type="button"
-                  onClick={() => openQuitActionModal('reset')}
-                  className="w-full rounded-2xl bg-[var(--bg-surface-2)]/60 border border-[var(--border-subtle)] hover:border-[var(--border-strong)] px-4 py-3.5 text-center text-xs font-medium text-[var(--text-secondary)] transition-colors cursor-pointer"
-                >
-                  {t('quitResetToStartPrompt')}
-                </button>
-              ) : null}
-            </div>
-          ) : (
-            <div className="flex flex-col items-center gap-3 py-2">
-              <button
-                type="button"
-                disabled={isReadOnly}
-                onClick={() => {
-                  if (isReadOnly) return;
-                  if (habit.type === 'weight') {
-                    onOpenWeightEntry?.(habit, null);
-                  } else {
-                    onOpenMeasureModal?.(habit, selectedDateKey);
-                  }
-                }}
-                className={cn(
-                  'w-44 h-40 rounded-[26px] border-2 border-[var(--border-subtle)] bg-[var(--bg-surface)] flex flex-col items-center justify-center px-4 text-center transition-colors',
-                  !isReadOnly && 'hover:border-[var(--border-strong)] cursor-pointer',
-                )}
-              >
-                <div className="text-xl font-bold tabular-nums">
-                  {habit.type === 'mood'
-                    ? selectedMeasureVal !== undefined
-                      ? formatMoodScoreDisplay(selectedMeasureVal, lang)
-                      : t('notLogged')
-                    : latestWeightOnDay
-                      ? `${formatWeightKgValue(latestWeightOnDay.value)} ${habit.unit || 'kg'}`
-                      : `— ${habit.unit || 'kg'}`}
-                </div>
-                {!isReadOnly ? (
-                  <div className="text-xs text-[var(--text-muted)] mt-2">{t('detailTapToLog')}</div>
-                ) : null}
-              </button>
-            </div>
-          )}
-
-          {/* 4-Button Quick Action Row (# Nhập | Bộ hẹn giờ | >> Bỏ qua | Ghi chú) */}
-          {!isReadOnly ? (
-            targetBased ? (
-              <div className="grid grid-cols-12 gap-2">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={openInputModal}
-                  className="col-span-4 h-11 lg:h-10 text-xs sm:text-[13px] font-semibold"
-                >
-                  <Hash className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.75} />
-                  <span>{t('detailActionInput')}</span>
-                </Button>
-
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={() => onOpenTimer?.(habit)}
-                  className="col-span-4 h-11 lg:h-10 text-xs sm:text-[13px] font-semibold"
-                >
-                  <Timer className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.75} />
-                  <span className="truncate">{t('detailActionTimer')}</span>
-                </Button>
-
-                <Button
-                  type="button"
-                  variant={selectedDaySkip ? 'primary' : 'secondary'}
-                  onClick={openSkipModal}
-                  title={t('detailActionSkip')}
-                  aria-label={t('detailActionSkip')}
-                  className="col-span-2 h-11 lg:h-10 px-0"
-                >
-                  <FastForward className="w-4 h-4" strokeWidth={1.75} />
-                </Button>
-
-                <Button
-                  type="button"
-                  variant={noteOpen ? 'primary' : 'secondary'}
-                  onClick={() => setNoteOpen((v) => !v)}
-                  title={t('detailActionNote')}
-                  aria-label={t('detailActionNote')}
-                  className="col-span-2 h-11 lg:h-10 px-0"
-                >
-                  <SquarePen className="w-4 h-4" strokeWidth={1.75} />
-                </Button>
-              </div>
-            ) : habit.type === 'quit' ? null : habit.type === 'weight' ? (
-              <div className="flex justify-center">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={() => onOpenWeightEntry?.(habit, null)}
-                  className="min-h-[44px] h-11 px-5 text-xs sm:text-[13px] font-semibold"
-                >
-                  <Plus className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.75} />
-                  <span>{t('weightEntryBtn')}</span>
-                </Button>
-              </div>
-            ) : (
-              <div className="flex justify-center">
-                <Button variant="secondary" onClick={() => setNoteOpen((v) => !v)}>
-                  <SquarePen className="w-4 h-4" strokeWidth={1.75} />
-                  {t('detailActionNote')}
-                </Button>
-              </div>
-            )
-          ) : null}
-
-          {/* Inline Note Composer */}
-          {!isReadOnly && noteOpen ? (
-            <form
-              className="flex items-center gap-2"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const trimmed = noteInput.trim();
-                if (!trimmed) return;
-                onAddNote?.(habit, selectedDateKey, trimmed);
-                setNoteInput('');
-                setNoteOpen(false);
-              }}
-            >
-              <Input
-                value={noteInput}
-                onChange={(e) => setNoteInput(e.target.value)}
-                placeholder={t('addQuickNotePlaceholder')}
-              />
-              <Button type="submit" variant="primary" size="icon" title={t('saveNote')}>
-                <Send className="w-4 h-4" strokeWidth={1.75} />
-              </Button>
-            </form>
-          ) : null}
-            </div>
-
-          {/* Selected Day Entry Cards */}
-          {selectedDayEntries.length === 0 ? (
-            <EmptyState compact description={t('detailNoLogsDay')} />
-          ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3 gap-2.5">
-              {selectedDayEntries.map((entry) => (
-                <button
-                  key={entry.id}
-                  type="button"
-                  disabled={isReadOnly}
-                  onClick={() => {
-                    if (isReadOnly) return;
-                    if (habit.type === 'weight' && entry.kind === 'measure') {
-                      onOpenWeightEntry?.(habit, entry);
-                    } else {
-                      openEditEntry(entry);
-                    }
-                  }}
-                  className={cn(
-                    'rounded-2xl bg-[var(--bg-surface-2)] lg:bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-3 py-3.5 text-center transition-colors',
-                    !isReadOnly && 'hover:border-[var(--border-strong)] cursor-pointer',
-                  )}
-                >
-                  <div className="text-[14px] font-bold tabular-nums text-[var(--text-primary)] truncate">
-                    {entry.kind === 'progress'
-                      ? isHoursHabit &&
-                        (hasFractionalMinutes(entry.value) ||
-                          hasFractionalMinutes(habit.target) ||
-                          (entry.value > 0 && entry.value < 1) ||
-                          (habit.target > 0 && habit.target < 1))
-                        ? formatHoursVerbose(entry.value, lang)
-                        : `${entry.value} ${unit}`
-                      : entry.kind === 'measure'
-                        ? habit.type === 'mood'
-                          ? formatMoodScoreDisplay(entry.value, lang)
-                          : `${formatWeightKgValue(entry.value)} ${habit.unit || 'kg'}`
-                        : entry.kind === 'reset'
-                          ? (
-                              <span
-                                aria-label={t('resetWithDuration', {
-                                  duration: formatElapsedAriaLabel(Math.max(0, entry.value) * 1000, lang),
-                                })}
-                              >
-                                {t('resetWithDuration', {
-                                  duration: formatElapsedFromSeconds(entry.value),
-                                })}
-                              </span>
-                            )
-                          : entry.kind === 'pause'
-                            ? t('quitPausedEntryBadge')
-                            : entry.kind === 'resume'
-                              ? t('quitResumedEntryBadge')
-                              : entry.kind === 'skip'
-                                ? entry.value >= 1
-                                  ? t('skipStatusPreserveBadge')
-                                  : t('skipStatusFailBadge')
-                                : t('noteLabel')}
-                  </div>
-                  <div className="text-[11px] text-[var(--text-muted)] tabular-nums mt-1">
-                    {habit.type === 'weight' && entry.kind === 'measure'
-                      ? formatWeightRecordDateParts(entry).dateTimeDMY
-                      : formatEntryDateTime(entry)}
-                  </div>
-                  {entry.note ? (
-                    <div className="text-[11px] text-[var(--text-secondary)] truncate mt-1">
-                      {entry.note}
-                    </div>
-                  ) : null}
-                </button>
-              ))}
-            </div>
-          )}
-          </div>
+          <DetailTrackRightPanel
+            habit={habit}
+            selectedDateKey={selectedDateKey}
+            todayKey={todayKey}
+            isReadOnly={isReadOnly}
+            targetBased={targetBased}
+            goalType={goalType}
+            goalPeriod={goalPeriod}
+            unit={unit}
+            target={target}
+            isHoursHabit={isHoursHabit}
+            currentValue={currentValue}
+            periodValue={periodValue}
+            periodSuffix={periodSuffix}
+            progressPercent={progressPercent}
+            heroRingState={heroRingState}
+            selectedDaySkip={selectedDaySkip}
+            selectedMeasureVal={selectedMeasureVal}
+            latestWeightOnDay={latestWeightOnDay}
+            selectedDayEntries={selectedDayEntries}
+            quitDetailDisplay={quitDetailDisplay}
+            quitMilestone={quitMilestone}
+            quitHasStartedOnSelected={quitHasStartedOnSelected}
+            isQuitPaused={isQuitPaused}
+            hasScheduledResume={hasScheduledResume}
+            quitOrbitShowDot={quitOrbitShowDot}
+            quitOrbitRunning={quitOrbitRunning}
+            quitOrbitKey={quitOrbitKey}
+            noteOpen={noteOpen}
+            setNoteOpen={setNoteOpen}
+            noteInput={noteInput}
+            setNoteInput={setNoteInput}
+            onOpenInputModal={openInputModal}
+            onOpenSkipModal={openSkipModal}
+            onOpenTimer={onOpenTimer}
+            onOpenQuitActionModal={openQuitActionModal}
+            onOpenQuitEditModal={openQuitEditModal}
+            onOpenWeightEntry={onOpenWeightEntry}
+            onOpenMeasureModal={onOpenMeasureModal}
+            onAddNote={onAddNote}
+            onEditEntry={openEditEntry}
+          />
         </div>
       ) : null}
 
@@ -2115,817 +1057,122 @@ export function HabitDetailSheet({
       ) : null}
 
       {/* TAB 3: HISTORY (Lịch sử) */}
-      {activeTab === 'history' && habit.type !== 'weight' && habit.type !== 'mood' && habit.type !== 'journal' ? (
-        <div className="space-y-3">
-          {!isReadOnly ? (
-            <form
-              className="flex items-center gap-2"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const trimmed = noteInput.trim();
-                if (!trimmed) return;
-                onAddNote?.(habit, selectedDateKey, trimmed);
-                setNoteInput('');
-              }}
-            >
-              <Input
-                value={noteInput}
-                onChange={(e) => setNoteInput(e.target.value)}
-                placeholder={t('addQuickNotePlaceholder')}
-              />
-              <Button type="submit" variant="primary" size="icon" title={t('saveNote')}>
-                <Send className="w-4 h-4" strokeWidth={1.75} />
-              </Button>
-            </form>
-          ) : null}
-
-          {habitEntries.length === 0 ? (
-            <EmptyState compact description={t('noHistoryYet')} />
-          ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
-              {habitEntries.map((entry) => (
-                <Card
-                  key={entry.id}
-                  className="rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs shadow-none"
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="font-semibold flex items-center gap-2 flex-wrap">
-                      <span className="text-[var(--text-muted)] tabular-nums">
-                        {formatEntryDateTime(entry)}
-                      </span>
-                      {entry.kind === 'progress' ? (
-                        <span className="tabular-nums">
-                          +
-                          {isHoursHabit &&
-                          (hasFractionalMinutes(entry.value) ||
-                            hasFractionalMinutes(habit.target) ||
-                            (entry.value > 0 && entry.value < 1) ||
-                            (habit.target > 0 && habit.target < 1))
-                            ? formatHoursVerbose(entry.value, lang)
-                            : `${entry.value} ${unit}`}
-                        </span>
-                      ) : entry.kind === 'measure' ? (
-                        <span className="tabular-nums">
-                          {habit.type === 'mood'
-                            ? formatMoodScoreDisplay(entry.value, lang)
-                            : `${entry.value} kg`}
-                        </span>
-                      ) : entry.kind === 'reset' ? (
-                        <span
-                          className="tabular-nums"
-                          aria-label={t('resetWithDuration', {
-                            duration: formatElapsedAriaLabel(Math.max(0, entry.value) * 1000, lang),
-                          })}
-                        >
-                          {t('resetWithDuration', {
-                            duration: formatElapsedFromSeconds(entry.value),
-                          })}
-                        </span>
-                      ) : entry.kind === 'pause' ? (
-                        <span>{t('quitPausedEntryBadge')}</span>
-                      ) : entry.kind === 'resume' ? (
-                        <span>{t('quitResumedEntryBadge')}</span>
-                      ) : entry.kind === 'skip' ? (
-                        <span>
-                          {entry.value >= 1
-                            ? t('skipStatusPreserveBadge')
-                            : t('skipStatusFailBadge')}
-                        </span>
-                      ) : (
-                        <span>{t('noteLabel')}</span>
-                      )}
-                    </div>
-                    {entry.note ? (
-                      <div className="text-[11px] text-[var(--text-secondary)] mt-1 break-words">
-                        {entry.note}
-                      </div>
-                    ) : null}
-                  </div>
-
-                  {!isReadOnly ? (
-                    <div className="flex items-center gap-1 shrink-0">
-                      <IconButton
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => openEditEntry(entry)}
-                        title={t('detailEditEntryTitle')}
-                        aria-label={t('detailEditEntryTitle')}
-                        className="text-[var(--text-muted)]"
-                      >
-                        <Pencil className="w-3.5 h-3.5" strokeWidth={1.75} />
-                      </IconButton>
-                      <IconButton
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => onDeleteEntry?.(entry.id)}
-                        title={t('delete')}
-                        aria-label={t('delete')}
-                        className="text-[var(--text-muted)]"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
-                      </IconButton>
-                    </div>
-                  ) : null}
-                </Card>
-              ))}
-            </div>
-          )}
-        </div>
+      {activeTab === 'history' &&
+      habit.type !== 'weight' &&
+      habit.type !== 'mood' &&
+      habit.type !== 'journal' ? (
+        <DetailHistoryListTab
+          habit={habit}
+          habitEntries={habitEntries}
+          selectedDateKey={selectedDateKey}
+          isReadOnly={isReadOnly}
+          isHoursHabit={isHoursHabit}
+          unit={unit}
+          noteInput={noteInput}
+          setNoteInput={setNoteInput}
+          onAddNote={onAddNote}
+          onEditEntry={openEditEntry}
+          onDeleteEntry={onDeleteEntry}
+        />
       ) : null}
 
-      {/* Modal: >> Bỏ qua mục thói quen (Skip Habit Entry) */}
-      <AppSheet
-        open={skipModalOpen}
-        onClose={() => setSkipModalOpen(false)}
-        size="compact"
-        title={t('skipModalTitle')}
-        subtitle={formatModalDate(selectedDateKey, lang)}
-        maxWidthClass="max-w-md"
-        dirty={skipNote.trim().length > 0}
-        primaryAction={{
-          label: t('skipConfirmBtn'),
-          onClick: () => {
-            onSkipDay?.(habit, selectedDateKey, skipMode, skipNote);
-            setSkipModalOpen(false);
-          },
-        }}
-      >
-        <div className="space-y-3">
-          <div className="space-y-2.5" role="radiogroup">
-            <RadioCard
-              selected={skipMode === 'fail'}
-              onSelect={() => setSkipMode('fail')}
-              title={t('skipFailTitle')}
-              helpText={t('skipFailDesc')}
-            />
-            <RadioCard
-              selected={skipMode === 'preserve'}
-              onSelect={() => setSkipMode('preserve')}
-              title={t('skipPreserveTitle')}
-              helpText={t('skipPreserveDesc')}
-            />
-          </div>
+      <DetailEntrySubSheets
+        habit={habit}
+        selectedDateKey={selectedDateKey}
+        isReadOnly={isReadOnly}
+        isHoursHabit={isHoursHabit}
+        unit={unit}
+        step={step}
+        currentValue={currentValue}
+        streakRuns={streakRuns}
+        onCloseDetail={onClose}
+        onArchiveHabit={onArchiveHabit}
+        onDeleteHabit={onDeleteHabit}
+        onSkipDay={onSkipDay}
+        onDeleteEntry={onDeleteEntry}
+        skipModalOpen={skipModalOpen}
+        setSkipModalOpen={setSkipModalOpen}
+        skipMode={skipMode}
+        setSkipMode={setSkipMode}
+        skipNoteOpen={skipNoteOpen}
+        setSkipNoteOpen={setSkipNoteOpen}
+        skipNote={skipNote}
+        setSkipNote={setSkipNote}
+        allStreaksOpen={allStreaksOpen}
+        setAllStreaksOpen={setAllStreaksOpen}
+        inputModalOpen={inputModalOpen}
+        setInputModalOpen={setInputModalOpen}
+        inputMode={inputMode}
+        setInputMode={setInputMode}
+        inputAmount={inputAmount}
+        setInputAmount={setInputAmount}
+        inputMins={inputMins}
+        setInputMins={setInputMins}
+        inputNote={inputNote}
+        setInputNote={setInputNote}
+        inputModalDirty={inputModalDirty}
+        onSubmitInputModal={submitInputModal}
+        editingEntry={editingEntry}
+        setEditingEntry={setEditingEntry}
+        editEntryVal={editEntryVal}
+        setEditEntryVal={setEditEntryVal}
+        editEntryMins={editEntryMins}
+        setEditEntryMins={setEditEntryMins}
+        editEntryNote={editEntryNote}
+        setEditEntryNote={setEditEntryNote}
+        editEntryDirty={editEntryDirty}
+        onSubmitEditEntry={submitEditEntry}
+        confirmDeleteOpen={confirmDeleteOpen}
+        setConfirmDeleteOpen={setConfirmDeleteOpen}
+      />
 
-          <div className="h-px bg-[var(--border-subtle)]" />
-
-          {/* Attach journal note row */}
-          <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => setSkipNoteOpen((v) => !v)}
-              className="flex-1 min-h-[44px] h-11 text-xs font-medium"
-            >
-              {t('skipAttachJournalNote')}
-            </Button>
-            <Button
-              type="button"
-              variant={skipNoteOpen ? 'primary' : 'secondary'}
-              size="icon"
-              onClick={() => setSkipNoteOpen((v) => !v)}
-              aria-label={t('skipAttachJournalNote')}
-              className="w-11 h-11 shrink-0"
-            >
-              <SquarePen className="w-4 h-4" strokeWidth={1.75} />
-            </Button>
-          </div>
-
-          {skipNoteOpen ? (
-            <Input
-              autoFocus
-              value={skipNote}
-              onChange={(e) => setSkipNote(e.target.value)}
-              placeholder={t('addQuickNotePlaceholder')}
-            />
-          ) : null}
-        </div>
-      </AppSheet>
-
-      {/* Modal: View All Streaks */}
-      <AppSheet
-        open={allStreaksOpen}
-        onClose={() => setAllStreaksOpen(false)}
-        size="compact"
-        title={t('statsAllStreaksTitle', { count: streakRuns.length })}
-        maxWidthClass="max-w-md"
-      >
-        {streakRuns.length === 0 ? (
-          <EmptyState compact description={t('statsNoStreakYet')} />
-        ) : (
-          <div className="space-y-2">
-            {[...streakRuns].reverse().map((run, idx) => (
-              <div
-                key={`${run.startKey}-${idx}`}
-                className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-4 py-3 flex items-center justify-between gap-3"
-              >
-                <div className="min-w-0">
-                  <div className="text-sm font-bold tabular-nums flex items-center gap-2">
-                    {habit.type === 'quit' ? (
-                      <Ban className="w-4 h-4 shrink-0" strokeWidth={1.75} />
-                    ) : (
-                      <Flame className="w-4 h-4 fill-current shrink-0" strokeWidth={1.75} />
-                    )}
-                    <span>
-                      {run.length} {t('daysUnit')}
-                    </span>
-                    {run.isCurrent ? (
-                      <ChipBadge variant="selected" size="xs">
-                        {t('statsActiveStreakBadge')}
-                      </ChipBadge>
-                    ) : null}
-                  </div>
-                  <div className="text-xs text-[var(--text-muted)] tabular-nums mt-0.5">
-                    {formatDateDMY(run.startKey)} → {formatDateDMY(run.endKey)}
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </AppSheet>
-
-      {/* Modal: # Nhập (Set Day Total or Add Amount) */}
-      <AppSheet
-        open={inputModalOpen}
-        onClose={() => setInputModalOpen(false)}
-        size="compact"
-        title={t('detailSetTotalTitle', { date: formatFullDate(selectedDateKey, lang) })}
-        subtitle={
-          isHoursHabit &&
-          (hasFractionalMinutes(habit.target) ||
-            hasFractionalMinutes(currentValue) ||
-            (habit.target > 0 && habit.target < 1))
-            ? `${formatFullDate(selectedDateKey, lang)} · ${formatHoursVerbose(currentValue, lang)} / ${formatHoursVerbose(habit.target, lang)}`
-            : t('quickModalSub', {
-                date: formatFullDate(selectedDateKey, lang),
-                current: currentValue,
-                target: habit.target,
-                unit,
-              })
-        }
-        maxWidthClass="max-w-md"
-        dirty={inputModalDirty}
-        primaryAction={{
-          label: t('detailApplyBtn'),
-          onClick: submitInputModal,
-        }}
-      >
-        <SegmentedControl
-          value={inputMode}
-          onValueChange={(next) => {
-            setInputMode(next);
-            if (next === 'set') {
-              if (isHoursHabit) {
-                const split = splitHoursAndMinutes(currentValue);
-                setInputAmount(String(split.hours));
-                setInputMins(String(split.minutes));
-              } else {
-                setInputAmount(String(currentValue));
-              }
-            } else if (isHoursHabit) {
-              const split = splitHoursAndMinutes(step);
-              setInputAmount(String(split.hours));
-              setInputMins(String(split.minutes));
-            } else {
-              setInputAmount(String(step));
-            }
-          }}
-          options={[
-            { value: 'set', label: t('detailSetTotalMode') },
-            { value: 'add', label: t('detailAddAmountMode') },
-          ]}
-        />
-
-        <form
-          id="habit-input-form"
-          className="space-y-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            submitInputModal();
-          }}
-        >
-          {isHoursHabit ? (
-            <div className="grid grid-cols-2 gap-2.5">
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium text-[var(--text-secondary)]">
-                  {t('unitOptionHours')}
-                </label>
-                <Input
-                  type="number"
-                  inputMode="numeric"
-                  min={0}
-                  max={9999}
-                  autoFocus
-                  value={inputAmount}
-                  onChange={(e) => setInputAmount(e.target.value)}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium text-[var(--text-secondary)]">
-                  {t('unitOptionMinutes')}
-                </label>
-                <Input
-                  type="number"
-                  inputMode="numeric"
-                  min={0}
-                  max={59}
-                  value={inputMins}
-                  onChange={(e) => setInputMins(e.target.value)}
-                />
-              </div>
-            </div>
-          ) : (
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium text-[var(--text-secondary)]">
-                {t('detailValueLabel', { unit })}
-              </label>
-              <Input
-                type="number"
-                inputMode="numeric"
-                min={0}
-                max={10000}
-                autoFocus
-                value={inputAmount}
-                onChange={(e) => setInputAmount(e.target.value)}
-              />
-            </div>
-          )}
-
-          <div className="space-y-1.5">
-            <label className="text-xs font-medium text-[var(--text-secondary)]">
-              {t('noteLabel')}
-            </label>
-            <Input
-              value={inputNote}
-              onChange={(e) => setInputNote(e.target.value)}
-              placeholder={t('quickNotePlaceholder')}
-            />
-          </div>
-        </form>
-      </AppSheet>
-
-      {/* Modal: Edit / Delete a Single Entry Card */}
-      <AppSheet
-        open={Boolean(editingEntry)}
-        onClose={() => setEditingEntry(null)}
-        size="compact"
-        title={t('detailEditEntryTitle')}
-        subtitle={editingEntry ? formatEntryDateTime(editingEntry) : ''}
-        maxWidthClass="max-w-md"
-        dirty={editEntryDirty}
-        headerActions={
-          editingEntry ? (
-            <IconButton
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                onDeleteEntry?.(editingEntry.id);
-                setEditingEntry(null);
-              }}
-              title={t('delete')}
-              aria-label={t('delete')}
-              className="text-[var(--destructive)] hover:bg-[var(--destructive)]/10"
-            >
-              <Trash2 className="w-4 h-4" strokeWidth={1.75} />
-            </IconButton>
-          ) : undefined
-        }
-        primaryAction={
-          editingEntry
-            ? {
-                label: t('save'),
-                onClick: submitEditEntry,
-              }
-            : undefined
-        }
-      >
-        {editingEntry ? (
-          <form
-            id="edit-entry-form"
-            className="space-y-3"
-            onSubmit={(e) => {
-              e.preventDefault();
-              submitEditEntry();
-            }}
-          >
-            {editingEntry.kind === 'progress' && isHoursHabit ? (
-              <div className="grid grid-cols-2 gap-2.5">
-                <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-[var(--text-secondary)]">
-                    {t('unitOptionHours')}
-                  </label>
-                  <Input
-                    type="number"
-                    inputMode="numeric"
-                    min={0}
-                    max={9999}
-                    value={editEntryVal}
-                    onChange={(e) => setEditEntryVal(e.target.value)}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-[var(--text-secondary)]">
-                    {t('unitOptionMinutes')}
-                  </label>
-                  <Input
-                    type="number"
-                    inputMode="numeric"
-                    min={0}
-                    max={59}
-                    value={editEntryMins}
-                    onChange={(e) => setEditEntryMins(e.target.value)}
-                  />
-                </div>
-              </div>
-            ) : editingEntry.kind === 'progress' || editingEntry.kind === 'measure' ? (
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium text-[var(--text-secondary)]">
-                  {t('detailEntryValueLabel', {
-                    unit: habit.type === 'weight' ? 'kg' : unit,
-                  })}
-                </label>
-                <Input
-                  type="number"
-                  inputMode={habit.type === 'weight' ? 'decimal' : 'numeric'}
-                  step={habit.type === 'weight' ? '0.1' : '1'}
-                  min={0}
-                  max={habit.type === 'mood' ? 5 : 10000}
-                  value={editEntryVal}
-                  onChange={(e) => setEditEntryVal(e.target.value)}
-                />
-              </div>
-            ) : null}
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium text-[var(--text-secondary)]">
-                {t('noteLabel')}
-              </label>
-              <Input
-                value={editEntryNote}
-                onChange={(e) => setEditEntryNote(e.target.value)}
-                placeholder={t('quickNotePlaceholder')}
-              />
-            </div>
-          </form>
-        ) : null}
-      </AppSheet>
-
-      {/* Modal: Ghi nhận mới (Quit Reset / Pause / Resume) */}
-      {(() => {
-        const selectedActionDt = parseDateKey(quitActionDateKey);
-        selectedActionDt.setHours(quitActionHour, quitActionMinute, 0, 0);
-        const isFutureResumeSelection =
-          quitActionMode === 'resume' && selectedActionDt.getTime() > nowMs;
-        const showResumeNow =
-          quitActionMode === 'resume' && (hasScheduledResume || isFutureResumeSelection);
-        const primaryLabel =
-          quitActionMode === 'reset'
-            ? t('quitResetBtn')
-            : quitActionMode === 'pause'
-              ? t('quitPauseBtn')
-              : isFutureResumeSelection
-                ? t('quitScheduleResumeBtn')
-                : t('quitResumeBtn');
-
-        return (
-          <AppSheet
-            open={quitActionModalOpen}
-            onClose={() => setQuitActionModalOpen(false)}
-            size="compact"
-            title={t('quitNewEntryTitle')}
-            maxWidthClass="max-w-md"
-            dirty={quitActionNote.trim().length > 0}
-            primaryAction={{
-              label: primaryLabel,
-              onClick: submitQuitAction,
-            }}
-          >
-            <div className="space-y-3">
-              {quitActionError ? (
-                <div className="rounded-2xl border border-[var(--destructive)]/45 bg-[var(--destructive)]/12 px-3.5 py-2.5 flex items-center gap-2 text-xs font-medium text-[var(--destructive)]">
-                  <AlertCircle className="w-4 h-4 shrink-0" strokeWidth={1.75} />
-                  <span>{quitActionError}</span>
-                </div>
-              ) : null}
-
-              <div className="space-y-2.5" role="radiogroup">
-                <RadioCard
-                  selected={quitActionMode === 'reset'}
-                  onSelect={() => {
-                    setQuitActionMode('reset');
-                    setQuitActionError(null);
-                  }}
-                  title={t('quitResetStartTitle')}
-                  helpText={t('quitResetStartDesc')}
-                />
-                <RadioCard
-                  selected={quitActionMode === 'pause' || quitActionMode === 'resume'}
-                  onSelect={() => {
-                    setQuitActionMode(isQuitPaused ? 'resume' : 'pause');
-                    setQuitActionError(null);
-                  }}
-                  title={isQuitPaused ? t('quitResumeTrackingTitle') : t('quitPauseTrackingTitle')}
-                  helpText={isQuitPaused ? t('quitResumeTrackingDesc') : t('quitPauseTrackingDesc')}
-                />
-              </div>
-
-              <WheelPickerFrame className="px-2 py-2">
-                <DateTimeWheelPicker
-                  dateKey={quitActionDateKey}
-                  todayKey={todayKey}
-                  includeTime={true}
-                  hour={quitActionHour}
-                  minute={quitActionMinute}
-                  visibleRows={5}
-                  showWeekday={true}
-                  futureDays={quitActionMode === 'resume' ? 90 : 7}
-                  onChangeDateKey={(dk) => {
-                    setQuitActionDateKey(dk);
-                    setQuitActionError(null);
-                  }}
-                  onChangeHour={(h) => {
-                    setQuitActionHour(h);
-                    setQuitActionError(null);
-                  }}
-                  onChangeMinute={(m) => {
-                    setQuitActionMinute(m);
-                    setQuitActionError(null);
-                  }}
-                />
-              </WheelPickerFrame>
-
-              <div className="flex items-center gap-2">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={() => setQuitActionNoteOpen((v) => !v)}
-                  className="flex-1 min-h-[44px] h-11 text-xs font-medium"
-                >
-                  {t('skipAttachJournalNote')}
-                </Button>
-                <Button
-                  type="button"
-                  variant={quitActionNoteOpen ? 'primary' : 'secondary'}
-                  size="icon"
-                  onClick={() => setQuitActionNoteOpen((v) => !v)}
-                  aria-label={t('skipAttachJournalNote')}
-                  className="w-11 h-11 shrink-0"
-                >
-                  <SquarePen className="w-4 h-4" strokeWidth={1.75} />
-                </Button>
-              </div>
-
-              {quitActionNoteOpen ? (
-                <Input
-                  autoFocus
-                  value={quitActionNote}
-                  onChange={(e) => setQuitActionNote(e.target.value)}
-                  placeholder={t('addQuickNotePlaceholder')}
-                />
-              ) : null}
-
-              {showResumeNow ? (
-                <div className="grid grid-cols-2 gap-2.5 pt-1">
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={() => {
-                      if (hasScheduledResume) {
-                        onCancelScheduledQuitResume?.(habit);
-                        setQuitActionModalOpen(false);
-                      } else {
-                        const nowDt = new Date();
-                        setQuitActionDateKey(formatDateKey(nowDt));
-                        setQuitActionHour(nowDt.getHours());
-                        setQuitActionMinute(nowDt.getMinutes());
-                        setQuitActionError(null);
-                      }
-                    }}
-                    className="min-h-[44px] h-11 text-xs font-semibold text-[var(--text-primary)] px-3"
-                  >
-                    <X className="w-3.5 h-3.5 shrink-0 text-[var(--text-primary)]" strokeWidth={1.75} />
-                    <span className="truncate">{t('quitCancelScheduleBtn')}</span>
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={() => {
-                      onQuitResumeAt?.(habit, new Date().toISOString(), quitActionNote);
-                      setQuitActionModalOpen(false);
-                    }}
-                    className="min-h-[44px] h-11 text-xs font-semibold text-[var(--text-primary)] px-3"
-                  >
-                    <Play className="w-3.5 h-3.5 shrink-0 text-[var(--text-primary)]" strokeWidth={1.75} />
-                    <span className="truncate">{t('quitResumeNowBtn')}</span>
-                  </Button>
-                </div>
-              ) : null}
-            </div>
-          </AppSheet>
-        );
-      })()}
-
-      {/* Modal: Sửa ghi nhận (Edit / Delete Quit Start) */}
-      <AppSheet
-        open={quitEditModalOpen}
-        onClose={() => setQuitEditModalOpen(false)}
-        size="compact"
-        title={t('quitEditEntryTitle')}
-        maxWidthClass="max-w-md"
-        headerActions={
-          <IconButton
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              onDeleteQuitStart?.(habit);
-              setQuitEditModalOpen(false);
-            }}
-            title={t('delete')}
-            aria-label={t('delete')}
-            className="text-[var(--destructive)] hover:bg-[var(--destructive)]/10"
-          >
-            <Trash2 className="w-4 h-4" strokeWidth={1.75} />
-          </IconButton>
-        }
-        primaryAction={{
-          label: t('save'),
-          onClick: submitQuitEdit,
-        }}
-      >
-        <div className="space-y-3">
-          {quitEditError ? (
-            <div className="rounded-2xl border border-[var(--destructive)]/45 bg-[var(--destructive)]/12 px-3.5 py-2.5 flex items-center gap-2 text-xs font-medium text-[var(--destructive)]">
-              <AlertCircle className="w-4 h-4 shrink-0" strokeWidth={1.75} />
-              <span>{quitEditError}</span>
-            </div>
-          ) : null}
-
-          <div className="text-xs font-medium text-[var(--text-secondary)] text-center">
-            {t('quitResetEntryLabel')}
-          </div>
-
-          <WheelPickerFrame className="px-2 py-2">
-            <DateTimeWheelPicker
-              dateKey={quitEditDateKey}
-              todayKey={todayKey}
-              includeTime={true}
-              hour={quitEditHour}
-              minute={quitEditMinute}
-              visibleRows={5}
-              showWeekday={true}
-              onChangeDateKey={(dk) => {
-                setQuitEditDateKey(dk);
-                setQuitEditError(null);
-              }}
-              onChangeHour={(h) => {
-                setQuitEditHour(h);
-                setQuitEditError(null);
-              }}
-              onChangeMinute={(m) => {
-                setQuitEditMinute(m);
-                setQuitEditError(null);
-              }}
-            />
-          </WheelPickerFrame>
-        </div>
-      </AppSheet>
-
-      {/* Modal: Xác nhận xử lý các mục từ bỏ sau ngày bắt đầu mới */}
-      <AppSheet
-        open={quitStartConflictOpen}
-        onClose={() => setQuitStartConflictOpen(false)}
-        size="compact"
-        title={t('quitEditEntryTitle')}
-        maxWidthClass="max-w-md"
-        primaryAction={{
-          label:
-            quitEditAfterPolicy === 'delete'
-              ? t('quitDeleteAndSaveBtn')
-              : t('quitKeepAndSaveBtn'),
-          onClick: () => {
-            if (quitEditPendingIso) {
-              onUpdateQuitStart?.(habit, quitEditPendingIso, quitEditAfterPolicy);
-            }
-            setQuitStartConflictOpen(false);
-            setQuitEditPendingIso(null);
-            setQuitEditConflictEntries([]);
-          },
-        }}
-      >
-        <div className="space-y-3.5">
-          <div className="text-center space-y-1">
-            <div className="text-sm text-[var(--text-primary)]">
-              <span className="font-medium">{t('quitNewStartPrefix')} </span>
-              <span className="font-bold tabular-nums">
-                {quitEditPendingIso ? formatDateTimeDMY(quitEditPendingIso) : ''}
-              </span>
-            </div>
-            <div className="text-xs text-[var(--text-secondary)]">
-              {t('quitEditConflictSubtitle')}
-            </div>
-          </div>
-
-          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-inset)] p-2.5 max-h-40 overflow-y-auto space-y-2">
-            {quitEditConflictEntries.map((entry) => {
-              const badgeLabel =
-                entry.kind === 'reset'
-                  ? t('quitResetBtn')
-                  : entry.kind === 'pause'
-                    ? t('quitPauseBtn')
-                    : t('quitResumeBtn');
-              return (
-                <div
-                  key={entry.id}
-                  className="flex items-center gap-2.5 text-xs"
-                >
-                  <ChipBadge variant="muted" size="xs" className="rounded-md bg-[var(--bg-surface-elevated)] text-[var(--text-primary)]">
-                    {badgeLabel}
-                  </ChipBadge>
-                  <span className="font-semibold tabular-nums text-[var(--text-primary)]">
-                    {formatDateTimeDMY(entry.occurredAt)}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-
-          <div className="space-y-2" role="radiogroup">
-            <RadioCard
-              compact
-              selected={quitEditAfterPolicy === 'delete'}
-              onSelect={() => setQuitEditAfterPolicy('delete')}
-              title={t('quitDeleteAfterTitle')}
-              helpText={t('quitDeleteAfterDesc')}
-            />
-            <RadioCard
-              compact
-              selected={quitEditAfterPolicy === 'keep'}
-              onSelect={() => setQuitEditAfterPolicy('keep')}
-              title={t('quitKeepAfterTitle')}
-              helpText={t('quitKeepAfterDesc')}
-            />
-          </div>
-        </div>
-      </AppSheet>
-
-      {/* Layer-2 Sub-Sheet: Delete Habit Confirmation */}
-      <AppSheet
-        open={confirmDeleteOpen}
-        onClose={() => setConfirmDeleteOpen(false)}
-        size="compact"
-        title={t('detailDeleteHabit')}
-        maxWidthClass="max-w-sm"
-        primaryAction={
-          isReadOnly || !onArchiveHabit
-            ? {
-                label: t('delete'),
-                variant: 'danger',
-                onClick: () => {
-                  setConfirmDeleteOpen(false);
-                  onDeleteHabit(habit);
-                  onClose();
-                },
-              }
-            : undefined
-        }
-        footer={
-          !isReadOnly && onArchiveHabit ? (
-            <div className="grid grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                onClick={() => {
-                  setConfirmDeleteOpen(false);
-                  onArchiveHabit(habit);
-                  onClose();
-                }}
-                className="min-h-[44px] h-11 px-4 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-sm font-semibold text-[var(--text-primary)] hover:border-[var(--border-strong)] active:scale-[0.98] transition-all cursor-pointer"
-              >
-                {t('archiveAction')}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setConfirmDeleteOpen(false);
-                  onDeleteHabit(habit);
-                  onClose();
-                }}
-                className="min-h-[44px] h-11 px-4 rounded-full border border-[var(--destructive)]/45 bg-[var(--destructive)]/12 text-sm font-semibold text-[var(--destructive)] hover:bg-[var(--destructive)]/18 active:scale-[0.98] transition-all cursor-pointer"
-              >
-                {t('delete')}
-              </button>
-            </div>
-          ) : undefined
-        }
-      >
-        <div className="space-y-2">
-          <p className="text-sm font-medium text-[var(--text-primary)]">
-            {t('detailDeleteConfirm', { name: habit.name })}
-          </p>
-          <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-            {t('detailDeleteWarning')}
-          </p>
-        </div>
-      </AppSheet>
+      <DetailQuitSubSheets
+        habit={habit}
+        todayKey={todayKey}
+        nowMs={nowMs}
+        isQuitPaused={isQuitPaused}
+        hasScheduledResume={hasScheduledResume}
+        onQuitResumeAt={onQuitResumeAt}
+        onCancelScheduledQuitResume={onCancelScheduledQuitResume}
+        onUpdateQuitStart={onUpdateQuitStart}
+        onDeleteQuitStart={onDeleteQuitStart}
+        quitActionModalOpen={quitActionModalOpen}
+        setQuitActionModalOpen={setQuitActionModalOpen}
+        quitActionMode={quitActionMode}
+        setQuitActionMode={setQuitActionMode}
+        quitActionDateKey={quitActionDateKey}
+        setQuitActionDateKey={setQuitActionDateKey}
+        quitActionHour={quitActionHour}
+        setQuitActionHour={setQuitActionHour}
+        quitActionMinute={quitActionMinute}
+        setQuitActionMinute={setQuitActionMinute}
+        quitActionNoteOpen={quitActionNoteOpen}
+        setQuitActionNoteOpen={setQuitActionNoteOpen}
+        quitActionNote={quitActionNote}
+        setQuitActionNote={setQuitActionNote}
+        quitActionError={quitActionError}
+        setQuitActionError={setQuitActionError}
+        onSubmitQuitAction={submitQuitAction}
+        quitEditModalOpen={quitEditModalOpen}
+        setQuitEditModalOpen={setQuitEditModalOpen}
+        quitEditDateKey={quitEditDateKey}
+        setQuitEditDateKey={setQuitEditDateKey}
+        quitEditHour={quitEditHour}
+        setQuitEditHour={setQuitEditHour}
+        quitEditMinute={quitEditMinute}
+        setQuitEditMinute={setQuitEditMinute}
+        quitEditError={quitEditError}
+        setQuitEditError={setQuitEditError}
+        onSubmitQuitEdit={submitQuitEdit}
+        quitStartConflictOpen={quitStartConflictOpen}
+        setQuitStartConflictOpen={setQuitStartConflictOpen}
+        quitEditPendingIso={quitEditPendingIso}
+        setQuitEditPendingIso={setQuitEditPendingIso}
+        quitEditConflictEntries={quitEditConflictEntries}
+        setQuitEditConflictEntries={setQuitEditConflictEntries}
+        quitEditAfterPolicy={quitEditAfterPolicy}
+        setQuitEditAfterPolicy={setQuitEditAfterPolicy}
+      />
     </AppSheet>
   );
 }
