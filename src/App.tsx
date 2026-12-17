@@ -10,7 +10,6 @@ import {
 import { HabitsView } from '@/components/HabitsView';
 import { JournalNoteSheet } from '@/components/JournalNoteSheet';
 import { JournalView } from '@/components/JournalView';
-import type { MeasureEntrySavePayload } from '@/components/measure';
 import { MonthlyView } from '@/components/MonthlyView';
 import { QuitResetModal } from '@/components/QuitResetModal';
 import { TaskFormModal, type TaskSavePayload } from '@/components/TaskFormModal';
