@@ -1833,8 +1833,11 @@ export function displayUnit(unit: string, lang: Lang): string {
   if (lower === 'page' || lower === 'pages' || lower === 'trang') {
     return lang === 'vi' ? 'trang' : 'pages';
   }
-  if (lower === 'glass' || lower === 'glasses' || lower === 'ly' || lower === 'cốc') {
+  if (lower === 'glass' || lower === 'glasses' || lower === 'ly') {
     return lang === 'vi' ? 'ly' : 'glasses';
+  }
+  if (lower === 'cốc') {
+    return lang === 'vi' ? unit : 'glasses';
   }
   if (lower === 'word' || lower === 'words' || lower === 'từ') {
     return lang === 'vi' ? 'từ' : 'words';
