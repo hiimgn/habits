@@ -12,7 +12,7 @@ import { JournalNoteSheet } from '@/components/JournalNoteSheet';
 import { JournalView } from '@/components/JournalView';
 import { MonthlyView } from '@/components/MonthlyView';
 import { QuitResetModal } from '@/components/QuitResetModal';
-import { TaskFormModal, type TaskSavePayload } from '@/components/TaskFormModal';
+import { TaskFormModal } from '@/components/TaskFormModal';
 import { TimerDrawer, formatClock, getTimerElapsedMs, getTimerElapsedSeconds } from '@/components/TimerDrawer';
 import { TimerQuickModal } from '@/components/TimerQuickModal';
 import { AppSheet, AppSidebar, BottomNav, HelpBubbleProvider } from '@/components/app';
@@ -20,14 +20,11 @@ import { Button } from '@/components/ui';
 import {
   buildHabitSkipsByDate,
   buildMeasureByDate,
-  formatDateKey,
   formatFullDate,
   formatHoursVerbose,
-  formatQuitSinceTimestamp,
   getEffectiveDateKey,
   getHabitStepAmount,
   getLatestMeasureOnOrBefore,
-  getQuitElapsedMs,
   hasFractionalMinutes,
   isHoursUnit,
   normalizeHabitGoalType,
@@ -86,12 +83,7 @@ import {
   syncWithServer,
 } from '@/lib/sync';
 import {
-  computeNextTaskDueDate,
-  formatTaskShortDayMonth,
   getQuickAddDefaultDueDateKey,
-  normalizeTaskNote,
-  normalizeTaskPriority,
-  normalizeTaskRecurrence,
   normalizeTasksWithEntries,
   type TaskCalendarMode,
 } from '@/lib/tasks';
@@ -106,6 +98,8 @@ import { useHealthConnect } from '@/hooks/useHealthConnect';
 import { useBackupActions } from '@/hooks/useBackupActions';
 import { useMeasureActions } from '@/hooks/useMeasureActions';
 import { useNoteActions } from '@/hooks/useNoteActions';
+import { useQuitActions } from '@/hooks/useQuitActions';
+import { useTaskActions } from '@/hooks/useTaskActions';
 import { useToast } from '@/hooks/useToast';
 import { cn, createId, findDuplicateHabit, getActiveHabits } from '@/lib/utils';
 import type {
@@ -858,182 +852,21 @@ export function App() {
     return true;
   };
 
-  const handleSaveTask = async (payload: TaskSavePayload, existingId?: string) => {
-    const nowIso = new Date().toISOString();
-    const cleanName = payload.name.trim();
-    if (!cleanName) return;
-    const cleanPriority = normalizeTaskPriority(payload.priority);
-    const cleanRecurrence = payload.dueDateKey
-      ? normalizeTaskRecurrence(payload.taskRecurrence)
-      : 'none';
-    const cleanNote = normalizeTaskNote(payload.note).trim();
-
-    if (existingId) {
-      const existing = habits.find((h) => h.id === existingId);
-      if (!existing) return;
-      await db.habits.put({
-        ...existing,
-        name: cleanName,
-        dueDateKey: payload.dueDateKey,
-        priority: cleanPriority,
-        taskRecurrence: cleanRecurrence,
-        note: cleanNote,
-        updatedAt: nowIso,
-      });
-      showToast(t('toastUpdated', { name: cleanName }));
-    } else {
-      const maxOrder = habits.reduce((m, h) => Math.max(m, h.sortOrder), -1);
-      await db.habits.put({
-        id: createId(),
-        name: cleanName,
-        type: 'task',
-        section: 'other',
-        target: 1,
-        unit: 'task',
-        weeklyDays: [0, 1, 2, 3, 4, 5, 6],
-        quitStartedAt: null,
-        dueDateKey: payload.dueDateKey,
-        priority: cleanPriority,
-        taskRecurrence: cleanRecurrence,
-        note: cleanNote,
-        completedAt: null,
-        completedDateKey: null,
-        sortOrder: maxOrder + 1,
-        archived: false,
-        createdAt: nowIso,
-        updatedAt: nowIso,
-        deletedAt: null,
-      });
-      showToast(t('toastAdded', { name: cleanName }));
-    }
-    await reloadFromDb();
-  };
-
-  const handleQuickAddTask = async (
-    rawName: string,
-    dueDateKey: string | null,
-    priority: TaskPriority = 'none',
-  ) => {
-    const cleanName = rawName.trim();
-    if (!cleanName) return;
-    const nowIso = new Date().toISOString();
-    const maxOrder = habits.reduce((m, h) => Math.max(m, h.sortOrder), -1);
-    await db.habits.put({
-      id: createId(),
-      name: cleanName,
-      type: 'task',
-      section: 'other',
-      target: 1,
-      unit: 'task',
-      weeklyDays: [0, 1, 2, 3, 4, 5, 6],
-      quitStartedAt: null,
-      dueDateKey,
-      priority: normalizeTaskPriority(priority),
-      note: '',
-      completedAt: null,
-      completedDateKey: null,
-      sortOrder: maxOrder + 1,
-      archived: false,
-      createdAt: nowIso,
-      updatedAt: nowIso,
-      deletedAt: null,
-    });
-    await reloadFromDb();
-  };
-
-  const handleToggleTask = async (task: Habit, dateKey = selectedDateKey) => {
-    const now = new Date();
-    const nowIso = now.toISOString();
-    const effectiveCompletedDateKey = getEffectiveDateKey(now, settings.dayRolloverHour);
-    const progressEntries = entries.filter(
-      (e) => !e.deletedAt && e.habitId === task.id && e.kind === 'progress',
-    );
-    const done = progressEntries.reduce((s, e) => s + e.value, 0) >= 1;
-
-    const recurrence = task.dueDateKey ? normalizeTaskRecurrence(task.taskRecurrence) : 'none';
-    const nextDueDateKey =
-      !done && recurrence !== 'none'
-        ? computeNextTaskDueDate(task.dueDateKey, recurrence, effectiveCompletedDateKey)
-        : null;
-
-    await db.transaction('rw', db.habits, db.entries, async () => {
-      if (done) {
-        if (progressEntries.length > 0) {
-          await db.entries.bulkPut(
-            progressEntries.map((e) => ({ ...e, deletedAt: nowIso, updatedAt: nowIso })),
-          );
-        }
-        await db.habits.put({
-          ...task,
-          completedAt: null,
-          completedDateKey: null,
-          updatedAt: nowIso,
-        });
-      } else {
-        await db.entries.put({
-          id: createId(),
-          habitId: task.id,
-          dateKey: dateKey || effectiveCompletedDateKey,
-          kind: 'progress',
-          value: 1,
-          note: '',
-          occurredAt: nowIso,
-          updatedAt: nowIso,
-          deletedAt: null,
-        });
-        await db.habits.put({
-          ...task,
-          completedAt: nowIso,
-          completedDateKey: effectiveCompletedDateKey,
-          updatedAt: nowIso,
-        });
-        if (nextDueDateKey) {
-          const maxOrder = habits.reduce((m, h) => Math.max(m, h.sortOrder), -1);
-          await db.habits.put({
-            id: createId(),
-            name: task.name,
-            type: 'task',
-            section: 'other',
-            target: 1,
-            unit: 'task',
-            weeklyDays: [0, 1, 2, 3, 4, 5, 6],
-            quitStartedAt: null,
-            dueDateKey: nextDueDateKey,
-            priority: normalizeTaskPriority(task.priority),
-            taskRecurrence: recurrence,
-            note: normalizeTaskNote(task.note),
-            completedAt: null,
-            completedDateKey: null,
-            sortOrder: maxOrder + 1,
-            archived: false,
-            createdAt: nowIso,
-            updatedAt: nowIso,
-            deletedAt: null,
-          });
-        }
-      }
-    });
-    await reloadFromDb();
-    if (nextDueDateKey) {
-      showToast(
-        t('toastTaskNextScheduled', {
-          date: formatTaskShortDayMonth(nextDueDateKey, settings.language),
-        }),
-      );
-    }
-  };
-
-  const handleDeleteCompletedTasks = async (taskIds: string[]) => {
-    if (taskIds.length === 0) return;
-    const idSet = new Set(taskIds);
-    const nowIso = new Date().toISOString();
-    const updates = habits
-      .filter((h) => idSet.has(h.id) && !h.deletedAt && h.type === 'task')
-      .map((h) => ({ ...h, deletedAt: nowIso, updatedAt: nowIso }));
-    if (updates.length === 0) return;
-    await db.habits.bulkPut(updates);
-    upsertLocalHabits(updates);
-  };
+  const {
+    handleSaveTask,
+    handleQuickAddTask,
+    handleToggleTask,
+    handleDeleteCompletedTasks,
+  } = useTaskActions({
+    habits,
+    entries,
+    settings,
+    selectedDateKey,
+    reloadFromDb,
+    upsertLocalHabits,
+    showToast,
+    t,
+  });
 
   const handleArchiveHabit = async (habit: Habit) => {
     const nowIso = new Date().toISOString();
@@ -1329,331 +1162,22 @@ export function App() {
     await reloadFromDb();
   };
 
-  const handleConfirmQuitReset = async (habit: Habit, elapsedSeconds: number, note: string) => {
-    const nowIso = new Date().toISOString();
-    const resetEntry: HabitEntry = {
-      id: createId(),
-      habitId: habit.id,
-      dateKey: todayKey,
-      kind: 'reset',
-      value: elapsedSeconds,
-      note,
-      previousQuitStart: habit.quitStartedAt,
-      occurredAt: nowIso,
-      updatedAt: nowIso,
-      deletedAt: null,
-    };
-    await db.transaction('rw', db.habits, db.entries, async () => {
-      await db.entries.put(resetEntry);
-      await db.habits.put({
-        ...habit,
-        quitStartedAt: nowIso,
-        quitPausedAt: null,
-        quitPausedMs: 0,
-        quitScheduledResumeAt: null,
-        quitScheduledResumeNote: undefined,
-        updatedAt: nowIso,
-      });
-    });
-    await reloadFromDb();
-    showToast(t('toastResetQuit', { name: habit.name }));
-  };
-
-  const handleQuitResetAt = async (habit: Habit, atIso: string, note: string) => {
-    const nowIso = new Date().toISOString();
-    const atMs = new Date(atIso).getTime();
-    const safeAtMs = Number.isFinite(atMs) ? atMs : Date.now();
-    const safeAtIso = new Date(safeAtMs).toISOString();
-    const atDateKey = formatDateKey(new Date(safeAtMs));
-    const elapsedSeconds = Math.floor(getQuitElapsedMs(habit, safeAtMs) / 1000);
-
-    await db.transaction('rw', db.habits, db.entries, async () => {
-      if (habit.quitStartedAt) {
-        await db.entries.put({
-          id: createId(),
-          habitId: habit.id,
-          dateKey: atDateKey,
-          kind: 'reset',
-          value: elapsedSeconds,
-          note: note.trim(),
-          previousQuitStart: habit.quitStartedAt,
-          occurredAt: safeAtIso,
-          updatedAt: nowIso,
-          deletedAt: null,
-        });
-      } else if (note.trim()) {
-        await db.entries.put({
-          id: createId(),
-          habitId: habit.id,
-          dateKey: atDateKey,
-          kind: 'note',
-          value: 0,
-          note: note.trim(),
-          occurredAt: safeAtIso,
-          updatedAt: nowIso,
-          deletedAt: null,
-        });
-      }
-      await db.habits.put({
-        ...habit,
-        quitStartedAt: safeAtIso,
-        quitPausedAt: null,
-        quitPausedMs: 0,
-        quitScheduledResumeAt: null,
-        quitScheduledResumeNote: undefined,
-        updatedAt: nowIso,
-      });
-    });
-    await reloadFromDb();
-    showToast(t('toastResetQuit', { name: habit.name }));
-  };
-
-  const handleQuitPauseAt = async (habit: Habit, atIso: string, note: string) => {
-    const nowIso = new Date().toISOString();
-    const atMs = new Date(atIso).getTime();
-    const safeAtMs = Number.isFinite(atMs) ? atMs : Date.now();
-    const safeAtIso = new Date(safeAtMs).toISOString();
-    const atDateKey = formatDateKey(new Date(safeAtMs));
-    const elapsedSeconds = Math.floor(getQuitElapsedMs(habit, safeAtMs) / 1000);
-
-    await db.transaction('rw', db.habits, db.entries, async () => {
-      await db.entries.put({
-        id: createId(),
-        habitId: habit.id,
-        dateKey: atDateKey,
-        kind: 'pause',
-        value: elapsedSeconds,
-        note: note.trim(),
-        occurredAt: safeAtIso,
-        updatedAt: nowIso,
-        deletedAt: null,
-      });
-      await db.habits.put({
-        ...habit,
-        quitPausedAt: safeAtIso,
-        quitScheduledResumeAt: null,
-        quitScheduledResumeNote: undefined,
-        updatedAt: nowIso,
-      });
-    });
-    await reloadFromDb();
-    showToast(t('toastPausedQuit', { name: habit.name }));
-  };
-
-  const handleQuitResumeAt = async (habit: Habit, atIso: string, note: string) => {
-    const nowMsVal = Date.now();
-    const nowIso = new Date(nowMsVal).toISOString();
-    const atMs = new Date(atIso).getTime();
-    const safeAtMs = Number.isFinite(atMs) ? atMs : nowMsVal;
-    const safeAtIso = new Date(safeAtMs).toISOString();
-    const trimmedNote = note.trim();
-
-    if (safeAtMs > nowMsVal) {
-      await db.habits.put({
-        ...habit,
-        quitScheduledResumeAt: safeAtIso,
-        quitScheduledResumeNote: trimmedNote || undefined,
-        updatedAt: nowIso,
-      });
-      await reloadFromDb();
-      showToast(
-        t('toastScheduledResumeQuit', {
-          name: habit.name,
-          time: formatQuitSinceTimestamp(safeAtIso, settings.language),
-        }),
-      );
-      return;
-    }
-
-    const atDateKey = formatDateKey(new Date(safeAtMs));
-    const pauseStartMs = habit.quitPausedAt ? new Date(habit.quitPausedAt).getTime() : safeAtMs;
-    const addedPauseMs = Number.isFinite(pauseStartMs) ? Math.max(0, safeAtMs - pauseStartMs) : 0;
-
-    await db.transaction('rw', db.habits, db.entries, async () => {
-      await db.entries.put({
-        id: createId(),
-        habitId: habit.id,
-        dateKey: atDateKey,
-        kind: 'resume',
-        value: 0,
-        note: trimmedNote,
-        occurredAt: safeAtIso,
-        updatedAt: nowIso,
-        deletedAt: null,
-      });
-      await db.habits.put({
-        ...habit,
-        quitPausedAt: null,
-        quitScheduledResumeAt: null,
-        quitScheduledResumeNote: undefined,
-        quitPausedMs: Math.max(0, habit.quitPausedMs || 0) + addedPauseMs,
-        updatedAt: nowIso,
-      });
-    });
-    await reloadFromDb();
-    showToast(t('toastResumedQuit', { name: habit.name }));
-  };
-
-  const handleCancelScheduledQuitResume = async (habit: Habit) => {
-    const nowIso = new Date().toISOString();
-    await db.habits.put({
-      ...habit,
-      quitScheduledResumeAt: null,
-      quitScheduledResumeNote: undefined,
-      updatedAt: nowIso,
-    });
-    await reloadFromDb();
-    showToast(t('toastCancelledScheduledResume', { name: habit.name }));
-  };
-
-  const handleUpdateQuitStart = async (
-    habit: Habit,
-    newIso: string,
-    afterPolicy: 'delete' | 'keep' = 'keep',
-  ) => {
-    const nowIso = new Date().toISOString();
-    const oldIso = habit.quitStartedAt;
-    const newMsRaw = new Date(newIso).getTime();
-    const safeNewMs = Number.isFinite(newMsRaw) ? newMsRaw : Date.now();
-    const safeNewIso = new Date(safeNewMs).toISOString();
-    const newDateKey = formatDateKey(new Date(safeNewIso));
-
-    const matchingReset = oldIso
-      ? entries.find(
-          (e) =>
-            !e.deletedAt &&
-            e.habitId === habit.id &&
-            e.kind === 'reset' &&
-            e.occurredAt === oldIso,
-        )
-      : undefined;
-
-    const laterQuitEntries = entries.filter((e) => {
-      if (e.deletedAt || e.habitId !== habit.id) return false;
-      if (e.kind !== 'reset' && e.kind !== 'pause' && e.kind !== 'resume') return false;
-      if (matchingReset && e.id === matchingReset.id) return false;
-      const tMs = new Date(e.occurredAt).getTime();
-      return Number.isFinite(tMs) && tMs > safeNewMs;
-    });
-
-    const earlierResets = entries
-      .filter((e) => {
-        if (e.deletedAt || e.habitId !== habit.id || e.kind !== 'reset') return false;
-        if (matchingReset && e.id === matchingReset.id) return false;
-        const tMs = new Date(e.occurredAt).getTime();
-        return Number.isFinite(tMs) && tMs <= safeNewMs;
-      })
-      .sort((a, b) => new Date(b.occurredAt).getTime() - new Date(a.occurredAt).getTime());
-
-    const pauseMs = habit.quitPausedAt ? new Date(habit.quitPausedAt).getTime() : NaN;
-    const invalidPause = Number.isFinite(pauseMs) && pauseMs < safeNewMs;
-
-    await db.transaction('rw', db.habits, db.entries, async () => {
-      if (afterPolicy === 'delete' && laterQuitEntries.length > 0) {
-        for (const entry of laterQuitEntries) {
-          await db.entries.put({
-            ...entry,
-            deletedAt: nowIso,
-            updatedAt: nowIso,
-          });
-        }
-      }
-
-      if (matchingReset) {
-        if (afterPolicy === 'delete') {
-          const latestEarlierReset = earlierResets[0];
-          const prevStartIso =
-            latestEarlierReset?.occurredAt ||
-            (matchingReset.previousQuitStart &&
-            new Date(matchingReset.previousQuitStart).getTime() < safeNewMs
-              ? matchingReset.previousQuitStart
-              : null);
-
-          if (!prevStartIso) {
-            await db.entries.put({
-              ...matchingReset,
-              deletedAt: nowIso,
-              updatedAt: nowIso,
-            });
-          } else {
-            const prevMs = new Date(prevStartIso).getTime();
-            const nextVal = Number.isFinite(prevMs)
-              ? Math.max(0, Math.floor((safeNewMs - prevMs) / 1000))
-              : matchingReset.value;
-            await db.entries.put({
-              ...matchingReset,
-              dateKey: newDateKey,
-              occurredAt: safeNewIso,
-              previousQuitStart: prevStartIso,
-              value: nextVal,
-              updatedAt: nowIso,
-            });
-          }
-        } else {
-          await db.entries.put({
-            ...matchingReset,
-            dateKey: newDateKey,
-            occurredAt: safeNewIso,
-            updatedAt: nowIso,
-          });
-        }
-      }
-
-      const clearPauseForDelete =
-        afterPolicy === 'delete' &&
-        (laterQuitEntries.some((e) => e.kind === 'pause' || e.kind === 'resume') ||
-          (Number.isFinite(pauseMs) && pauseMs > safeNewMs));
-
-      await db.habits.put({
-        ...habit,
-        quitStartedAt: safeNewIso,
-        quitPausedAt: invalidPause || clearPauseForDelete ? null : habit.quitPausedAt,
-        quitPausedMs: invalidPause || clearPauseForDelete ? 0 : habit.quitPausedMs,
-        quitScheduledResumeAt:
-          invalidPause || clearPauseForDelete ? null : habit.quitScheduledResumeAt,
-        quitScheduledResumeNote:
-          invalidPause || clearPauseForDelete ? undefined : habit.quitScheduledResumeNote,
-        updatedAt: nowIso,
-      });
-    });
-    await reloadFromDb();
-    showToast(t('toastUpdated', { name: habit.name }));
-  };
-
-  const handleDeleteQuitStart = async (habit: Habit) => {
-    const nowIso = new Date().toISOString();
-    const oldIso = habit.quitStartedAt;
-    const matchingReset = oldIso
-      ? entries.find(
-          (e) =>
-            !e.deletedAt &&
-            e.habitId === habit.id &&
-            e.kind === 'reset' &&
-            e.occurredAt === oldIso,
-        )
-      : undefined;
-
-    await db.transaction('rw', db.habits, db.entries, async () => {
-      if (matchingReset) {
-        await db.entries.put({
-          ...matchingReset,
-          deletedAt: nowIso,
-          updatedAt: nowIso,
-        });
-      }
-      await db.habits.put({
-        ...habit,
-        quitStartedAt: null,
-        quitPausedAt: null,
-        quitPausedMs: 0,
-        quitScheduledResumeAt: null,
-        quitScheduledResumeNote: undefined,
-        updatedAt: nowIso,
-      });
-    });
-    await reloadFromDb();
-    showToast(t('toastUpdated', { name: habit.name }));
-  };
+  const {
+    handleConfirmQuitReset,
+    handleQuitResetAt,
+    handleQuitPauseAt,
+    handleQuitResumeAt,
+    handleCancelScheduledQuitResume,
+    handleUpdateQuitStart,
+    handleDeleteQuitStart,
+  } = useQuitActions({
+    entries,
+    settings,
+    todayKey,
+    reloadFromDb,
+    showToast,
+    t,
+  });
 
   const {
     handleAddNote,
