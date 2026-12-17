@@ -7,6 +7,7 @@ dist/
 build/
 .vite/
 .cache/
+*.tsbuildinfo
 
 # Environment & Secrets
 .env
