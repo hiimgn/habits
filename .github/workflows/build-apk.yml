@@ -71,12 +71,12 @@ jobs:
           VITE_STANDALONE: '1'
         run: |
           npm run build
-          if grep -rq "/api/sync/overwrite" dist/assets/; then
+          if grep -rqE "/api/(sync|pin|export|health)" dist/assets/; then
             echo "::error::NAS sync code leaked into standalone web bundle!"
             exit 1
           fi
-          node -e '
-            const fs = require("fs");
+          node --input-type=module -e '
+            import fs from "node:fs";
             const cfg = JSON.parse(fs.readFileSync("capacitor.config.json", "utf8"));
             cfg.appId = "local.habits.standalone";
             fs.writeFileSync("capacitor.config.json", JSON.stringify(cfg, null, 2) + "\n");

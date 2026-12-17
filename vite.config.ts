@@ -3,15 +3,28 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
+const isStandaloneBuild = process.env.VITE_STANDALONE === '1';
+
 export default defineConfig({
   define: {
-    __HABITS_STANDALONE__: JSON.stringify(process.env.VITE_STANDALONE === '1'),
+    __HABITS_STANDALONE__: JSON.stringify(isStandaloneBuild),
   },
   plugins: [react(), tailwindcss()],
   resolve: {
-    alias: {
-      '@': path.resolve(import.meta.dirname, 'src'),
-    },
+    alias: [
+      ...(isStandaloneBuild
+        ? [
+            {
+              find: '@/lib/sync',
+              replacement: path.resolve(import.meta.dirname, 'src/lib/sync.standalone.ts'),
+            },
+          ]
+        : []),
+      {
+        find: '@',
+        replacement: path.resolve(import.meta.dirname, 'src'),
+      },
+    ],
   },
   server: {
     host: '0.0.0.0',
