@@ -93,13 +93,10 @@ import {
 import { addCustomMoodFactor, type AddMoodFactorResult } from '@/lib/mood';
 import {
   SyncConflictError,
-  changeServerSyncPin,
   exportBackupPayload,
   getEffectiveServerBaseUrl,
   getLastSyncedAt,
   importBackupJsonText,
-  pullServerReplaceLocal,
-  pushLocalOverwriteServer,
   syncWithServer,
 } from '@/lib/sync';
 import {
@@ -117,6 +114,7 @@ import { useIsDesktop } from '@/lib/useIsDesktop';
 import { createEmptyHealthConnectCache } from '@/integrations';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { useHabitNotifications } from '@/hooks/useHabitNotifications';
+import { useLanSync } from '@/hooks/useLanSync';
 import { useHealthConnect } from '@/hooks/useHealthConnect';
 import { useToast } from '@/hooks/useToast';
 import { cn, createId, findDuplicateHabit, getActiveHabits } from '@/lib/utils';
@@ -566,34 +564,6 @@ export function App() {
     };
   }, [reloadFromDb]);
 
-  // Android keeps the app alive in the background, so also auto-sync when it returns to the foreground.
-  const lastLanResumeSyncMsRef = useRef(0);
-  useEffect(() => {
-    if (!ready) return;
-    const handleResume = async () => {
-      if (document.visibilityState !== 'visible') return;
-      if (syncConflictRef.current) return;
-      if (Date.now() - lastLanResumeSyncMsRef.current < 30_000) return;
-      lastLanResumeSyncMsRef.current = Date.now();
-      try {
-        const current = await loadSettings();
-        if (!current.autoSync || getEffectiveServerBaseUrl(current.serverUrl) === null) return;
-        const res = await syncWithServer(current, false);
-        setSyncStatus((prev) => ({ ...prev, lastSyncedAt: res.syncedAt }));
-        if (res.pulled > 0) {
-          await reloadFromDb();
-        }
-      } catch (err) {
-        if (err instanceof SyncConflictError) {
-          setSyncConflict(err);
-        }
-        // Otherwise silently stay offline when away from dorm LAN.
-      }
-    };
-    document.addEventListener('visibilitychange', handleResume);
-    return () => document.removeEventListener('visibilitychange', handleResume);
-  }, [ready, reloadFromDb]);
-
   // Aligned 1-minute tick for >= 1 day Quit counters; 1s live clocks are isolated in leaf components
   // (FloatingLiveTimerPill, TimerDrawer clocks, and LiveQuitSubtitle in HabitCard).
   useEffect(() => {
@@ -936,73 +906,22 @@ export function App() {
     return () => window.clearTimeout(timeoutId);
   }, [timerDrawerOpen, activeTimer, handleUpdateTimer]);
 
-  const handleManualSync = async (
-    forceFull = false,
-    options?: { ignoreConflict?: boolean },
-  ) => {
-    setSyncStatus((prev) => ({ ...prev, state: 'syncing', message: t('toastSyncing') }));
-    try {
-      const res = await syncWithServer(settingsRef.current, forceFull, options);
-      setSyncConflict(null);
-      await reloadFromDb();
-      const msg = t('toastSyncDone', { pushed: res.pushed, pulled: res.pulled });
-      setSyncStatus({ state: 'success', message: msg, lastSyncedAt: res.syncedAt });
-      showToast(msg);
-    } catch (err) {
-      if (err instanceof SyncConflictError) {
-        setSyncConflict(err);
-        setSyncStatus((prev) => ({ ...prev, state: 'idle', message: err.message }));
-        return;
-      }
-      const msg = err instanceof Error ? err.message : t('toastSyncFailed');
-      setSyncStatus((prev) => ({ ...prev, state: 'error', message: msg }));
-      showToast(msg);
-    }
-  };
-
-  const handlePushOverwriteServer = async () => {
-    setSyncStatus((prev) => ({ ...prev, state: 'syncing', message: t('toastSyncing') }));
-    try {
-      const res = await pushLocalOverwriteServer(settingsRef.current);
-      setSyncConflict(null);
-      await reloadFromDb();
-      const msg = t('omvPushSuccessToast', {
-        habits: res.pushedHabits,
-        entries: res.pushedEntries,
-      });
-      setSyncStatus({ state: 'success', message: msg, lastSyncedAt: res.syncedAt });
-      showToast(msg);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : t('toastSyncFailed');
-      setSyncStatus((prev) => ({ ...prev, state: 'error', message: msg }));
-      showToast(msg);
-    }
-  };
-
-  const handlePullReplaceLocal = async () => {
-    setSyncStatus((prev) => ({ ...prev, state: 'syncing', message: t('toastSyncing') }));
-    try {
-      const res = await pullServerReplaceLocal(settingsRef.current);
-      setSyncConflict(null);
-      await reloadFromDb();
-      const msg = t('omvPullSuccessToast', {
-        habits: res.pulledHabits,
-        entries: res.pulledEntries,
-      });
-      setSyncStatus({ state: 'success', message: msg, lastSyncedAt: res.syncedAt });
-      showToast(msg);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : t('toastSyncFailed');
-      setSyncStatus((prev) => ({ ...prev, state: 'error', message: msg }));
-      showToast(msg);
-    }
-  };
-
-  const handleChangeServerPin = async (currentPin: string, newPin: string) => {
-    await changeServerSyncPin(settingsRef.current, currentPin, newPin);
-    await handleUpdateSettings({ syncPin: newPin.trim() });
-    showToast(t('omvPinUpdatedToast'));
-  };
+  const {
+    handleManualSync,
+    handlePushOverwriteServer,
+    handlePullReplaceLocal,
+    handleChangeServerPin,
+  } = useLanSync({
+    ready,
+    reloadFromDb,
+    settingsRef,
+    setSyncStatus,
+    setSyncConflict,
+    syncConflictRef,
+    showToast,
+    t,
+    handleUpdateSettings,
+  });
 
   const handleCreateCustomList = async (name: string): Promise<HabitList> => {
     const created: HabitList = { id: createId(), name: name.trim() };
