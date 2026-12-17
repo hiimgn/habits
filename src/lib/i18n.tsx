@@ -1830,8 +1830,28 @@ export function displayUnit(unit: string, lang: Lang): string {
   if (lower === 'task' || lower === 'việc') {
     return lang === 'vi' ? 'việc' : 'task';
   }
+  if (lower === 'page' || lower === 'pages' || lower === 'trang') {
+    return lang === 'vi' ? 'trang' : 'pages';
+  }
+  if (lower === 'glass' || lower === 'glasses' || lower === 'ly' || lower === 'cốc') {
+    return lang === 'vi' ? 'ly' : 'glasses';
+  }
+  if (lower === 'word' || lower === 'words' || lower === 'từ') {
+    return lang === 'vi' ? 'từ' : 'words';
+  }
+  if (lower === 'step' || lower === 'steps' || lower === 'bước') {
+    return lang === 'vi' ? 'bước' : 'steps';
+  }
+  if (lower === 'meal' || lower === 'meals' || lower === 'bữa') {
+    return lang === 'vi' ? 'bữa' : 'meals';
+  }
+  if (lower === 'pill' || lower === 'pills' || lower === 'viên') {
+    return lang === 'vi' ? 'viên' : 'pills';
+  }
   return unit;
 }
+
+export { canonicalHabitNameKey, displayHabitName } from './habitNames';
 
 export function displayHabitUnit(
   unit: string,

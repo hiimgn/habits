@@ -2,7 +2,7 @@ import type { MutableRefObject } from 'react';
 import { normalizeHabitGoalType } from '@/lib/date';
 import { db } from '@/lib/db';
 import { findExistingJournalHabit, resolveQuitHabitSaveFields } from '@/lib/habitForm';
-import type { TKey } from '@/lib/i18n';
+import { displayHabitName, type TKey } from '@/lib/i18n';
 import { requestNotificationPermission, type AppNotificationPermission } from '@/lib/notifications';
 import { createId, findDuplicateHabit, getActiveHabits } from '@/lib/utils';
 import type { ActiveTimerState, AppSettings, Habit, HabitDraft } from '@/types/habit';
@@ -40,7 +40,7 @@ export function useHabitLifecycle({
   const handleSaveHabit = async (values: HabitDraft, existingId?: string): Promise<boolean> => {
     const duplicate = findDuplicateHabit(habits, values.name, existingId);
     if (duplicate) {
-      showToast(t('duplicateHabitToast', { name: duplicate.name }));
+      showToast(t('duplicateHabitToast', { name: displayHabitName(duplicate.name, settings.language) }));
       return false;
     }
     if (values.type === 'journal') {
@@ -71,7 +71,7 @@ export function useHabitLifecycle({
         updatedAt: nowIso,
       };
       await db.habits.put(updated);
-      showToast(t('toastUpdated', { name: values.name }));
+      showToast(t('toastUpdated', { name: displayHabitName(values.name, settings.language) }));
     } else {
       const maxOrder = habits.reduce((m, h) => Math.max(m, h.sortOrder), -1);
       const quitFields = resolveQuitHabitSaveFields(values, null, nowIso);
@@ -117,7 +117,7 @@ export function useHabitLifecycle({
         deletedAt: null,
       };
       await db.habits.put(created);
-      showToast(t('toastAdded', { name: values.name }));
+      showToast(t('toastAdded', { name: displayHabitName(values.name, settings.language) }));
     }
     await reloadFromDb();
     const linkedToHealth =
@@ -147,7 +147,7 @@ export function useHabitLifecycle({
     if (activeTimer?.habitId === habit.id) {
       handleUpdateTimer({ ...activeTimer, habitId: '' });
     }
-    showToast(t('toastArchived', { name: habit.name }));
+    showToast(t('toastArchived', { name: displayHabitName(habit.name, settings.language) }));
   };
 
   const handleDeleteHabit = async (habit: Habit) => {
@@ -158,14 +158,14 @@ export function useHabitLifecycle({
     if (activeTimer?.habitId === habit.id) {
       handleUpdateTimer({ ...activeTimer, habitId: '' });
     }
-    showToast(t('toastDeleted', { name: habit.name }));
+    showToast(t('toastDeleted', { name: displayHabitName(habit.name, settings.language) }));
   };
 
   const handleRestoreHabit = async (habit: Habit): Promise<boolean> => {
     const activeHabitsList = getActiveHabits(habits).filter((h) => h.id !== habit.id);
     const activeConflict = findDuplicateHabit(activeHabitsList, habit.name);
     if (activeConflict) {
-      showToast(t('restoreDuplicateBlockedToast', { name: activeConflict.name }));
+      showToast(t('restoreDuplicateBlockedToast', { name: displayHabitName(activeConflict.name, settings.language) }));
       return false;
     }
     if (habit.type === 'journal' && findExistingJournalHabit(activeHabitsList)) {
@@ -176,7 +176,7 @@ export function useHabitLifecycle({
     const updated = { ...habit, archived: false, updatedAt: nowIso };
     await db.habits.put(updated);
     upsertLocalHabits([updated]);
-    showToast(t('toastRestoredHabit', { name: habit.name }));
+    showToast(t('toastRestoredHabit', { name: displayHabitName(habit.name, settings.language) }));
     return true;
   };
 

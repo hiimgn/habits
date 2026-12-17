@@ -3,7 +3,7 @@ import { RotateCcw } from 'lucide-react';
 import { HabitDetailSheet } from '@/components/HabitDetailSheet';
 import { AppSheet, EmptyState } from '@/components/app';
 import { Button } from '@/components/ui';
-import { useI18n } from '@/lib/i18n';
+import { displayHabitName, useI18n } from '@/lib/i18n';
 import { getArchivedHabits } from '@/lib/utils';
 import type { Habit, HabitEntry } from '@/types/habit';
 
@@ -33,7 +33,7 @@ export function ArchivedHabitsSheet({
   onRestoreHabit,
   onDeleteHabit,
 }: ArchivedHabitsSheetProps) {
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
   const [selectedHabitId, setSelectedHabitId] = useState<string | null>(null);
   const archivedHabits = getArchivedHabits(habits);
 
@@ -71,7 +71,7 @@ export function ArchivedHabitsSheet({
                 className="flex-1 min-w-0 min-h-[48px] px-4 py-3 text-left cursor-pointer"
               >
                 <div className="text-sm font-medium text-[var(--text-primary)] truncate">
-                  {habit.name}
+                  {displayHabitName(habit.name, lang)}
                 </div>
               </button>
               <div className="pr-3 shrink-0">

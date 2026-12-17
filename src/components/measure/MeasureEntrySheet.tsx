@@ -6,7 +6,7 @@ import { ConfirmActionDialog } from '@/components/measure/ConfirmActionDialog';
 import { WeightNumberInput } from '@/components/measure/WeightNumberInput';
 import { Input, Textarea } from '@/components/ui';
 import { formatDateKey } from '@/lib/date';
-import { useI18n } from '@/lib/i18n';
+import { displayHabitName, useI18n } from '@/lib/i18n';
 import {
   MEASURE_NOTE_MAX_LENGTH,
   composeLocalTimestamp,
@@ -323,7 +323,7 @@ export function MeasureEntrySheet({
       size="compact"
       closeIcon={layer === 2 ? 'back' : 'close'}
       title={isMood ? t('moodEntryTitle') : t('weightEntryTitle')}
-      subtitle={habit?.name}
+      subtitle={habit ? displayHabitName(habit.name, lang) : undefined}
       maxWidthClass="max-w-md"
       dirty={isDirty}
       primaryAction={

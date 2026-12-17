@@ -11,7 +11,7 @@ import {
   isHabitGoalSatisfied,
   isTargetHabit,
 } from '@/lib/date';
-import { useI18n } from '@/lib/i18n';
+import { displayHabitName, useI18n } from '@/lib/i18n';
 import { buildHabitTotalsByDateForHabit } from '@/lib/journalNotes';
 import { cn, getActiveHabits } from '@/lib/utils';
 import type { Habit, HabitEntry } from '@/types/habit';
@@ -41,7 +41,7 @@ export function MonthlyHabitGrids({
   onSelectHabit,
   onCellQuickToggle,
 }: MonthlyHabitGridsProps) {
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
   const displayHabits = getActiveHabits(habits, 'habits');
   const monthDays = getMonthDays(year, monthIndex0);
   const grid = getMonthCalendarGrid(year, monthIndex0);
@@ -87,7 +87,7 @@ export function MonthlyHabitGrids({
               className="w-full rounded-xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] px-2 py-2 text-center cursor-pointer hover:border-[var(--border-strong)] transition-colors"
             >
               <div className="text-[12px] font-semibold truncate text-[var(--text-primary)]">
-                {habit.name}
+                {displayHabitName(habit.name, lang)}
               </div>
               <div className="inline-flex items-center justify-center gap-1 text-[11px] font-medium text-[var(--text-secondary)] mt-0.5 tabular-nums">
                 <CircleCheck className="w-3 h-3 shrink-0" strokeWidth={1.75} />
@@ -128,7 +128,7 @@ export function MonthlyHabitGrids({
                   return (
                     <div
                       key={cell.dateKey}
-                      title={`${habit.name} · ${cell.dateKey}`}
+                      title={`${displayHabitName(habit.name, lang)} · ${cell.dateKey}`}
                       style={{ backgroundColor: getIntensityBarStyle(level) }}
                       className={cn(
                         'aspect-square rounded-[4px] w-full',
@@ -144,7 +144,7 @@ export function MonthlyHabitGrids({
                     key={cell.dateKey}
                     type="button"
                     onClick={() => onCellQuickToggle(habit, cell.dateKey)}
-                    title={`${habit.name} · ${cell.dateKey}`}
+                    title={`${displayHabitName(habit.name, lang)} · ${cell.dateKey}`}
                     style={{ backgroundColor: getIntensityBarStyle(level) }}
                     className={cn(
                       'aspect-square rounded-[4px] w-full cursor-pointer hover:opacity-85 transition-opacity',

@@ -45,7 +45,7 @@ import {
 } from '@/lib/date';
 import { useBackStack } from '@/lib/backStack';
 import { isHabitCompletedInPeriod } from '@/lib/grouping';
-import { displayHabitUnit, useI18n } from '@/lib/i18n';
+import { displayHabitName, displayHabitUnit, useI18n } from '@/lib/i18n';
 import { buildHabitTotalsByDateForHabit, isFreeNoteEntry } from '@/lib/journalNotes';
 import {
   getActiveMoodEntries,
@@ -706,7 +706,7 @@ export function HabitDetailSheet({
       onClose={onClose}
       size="form"
       maxWidthClass="max-w-4xl"
-      title={habit.name}
+      title={displayHabitName(habit.name, lang)}
       subtitle={
         isReadOnly ? (
           <div className="flex items-center gap-2 flex-wrap">

@@ -31,7 +31,7 @@ import {
   isHoursUnit,
   parseDateKey,
 } from '@/lib/date';
-import { useI18n } from '@/lib/i18n';
+import { displayHabitName, useI18n } from '@/lib/i18n';
 import {
   computeHabitPeriodStats,
   computeOverviewPeriodStats,
@@ -284,7 +284,7 @@ export function StatsView({
 
     // Header
     const titleStr = isSingle && selectedHabit
-      ? `${selectedHabit.name} · ${activeStats.bounds.label}`
+      ? `${displayHabitName(selectedHabit.name, lang)} · ${activeStats.bounds.label}`
       : `${t('reportTitle')} · ${activeStats.bounds.label}`;
     ctx.fillStyle = textPrimary;
     ctx.font = 'bold 22px sans-serif';
@@ -600,7 +600,7 @@ export function StatsView({
 
         ctx.fillStyle = textPrimary;
         ctx.font = '600 13px sans-serif';
-        ctx.fillText(row.habit.name.slice(0, 36), padX + 12, cursorY + 20);
+        ctx.fillText(displayHabitName(row.habit.name, lang).slice(0, 36), padX + 12, cursorY + 20);
 
         ctx.fillStyle = textSecondary;
         ctx.font = '600 13px sans-serif';
@@ -621,11 +621,11 @@ export function StatsView({
   // Share or copy text summary
   const handleShareReport = async () => {
     const lines = overviewStats.habitRows.map(
-      (r) => `- ${r.habit.name}: ${r.ratePct}% (${r.summaryText})`,
+      (r) => `- ${displayHabitName(r.habit.name, lang)}: ${r.ratePct}% (${r.summaryText})`,
     );
     const activeBounds = singleHabitStats?.bounds ?? overviewStats.bounds;
     const header = selectedHabit
-      ? `${selectedHabit.name} (${activeBounds.label})`
+      ? `${displayHabitName(selectedHabit.name, lang)} (${activeBounds.label})`
       : `${t('reportTitle')} (${activeBounds.label})`;
     const body = selectedHabit && singleHabitStats
       ? `${singleHabitStats.headlineValue}${singleHabitStats.headlineUnit ? ` ${singleHabitStats.headlineUnit}` : ''}${
@@ -711,7 +711,7 @@ export function StatsView({
               size="md"
               onClick={() => setSelectedHabitId(h.id)}
             >
-              {h.name}
+              {displayHabitName(h.name, lang)}
             </Chip>
           ))}
         </ChipScroller>
@@ -743,7 +743,7 @@ export function StatsView({
             onClick={() => onSelectHabit(selectedHabit)}
             className="w-full"
           >
-            <span>{selectedHabit.name}</span>
+            <span>{displayHabitName(selectedHabit.name, lang)}</span>
             <ChevronRight className="w-4 h-4 shrink-0" strokeWidth={1.75} />
           </Button>
         </div>
@@ -985,7 +985,7 @@ export function StatsView({
                     <Card className="px-4 py-3 flex items-center justify-between gap-3 group-hover:border-[var(--border-strong)] transition-colors">
                       <div className="min-w-0">
                         <div className="text-sm font-semibold truncate text-[var(--text-primary)]">
-                          {row.habit.name}
+                          {displayHabitName(row.habit.name, lang)}
                         </div>
                         <div className="text-xs text-[var(--text-muted)] truncate mt-0.5 tabular-nums">
                           {row.summaryText}

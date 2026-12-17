@@ -18,7 +18,7 @@ import {
   type SkipMode,
   type getHabitStreakRuns,
 } from '@/lib/date';
-import { useI18n } from '@/lib/i18n';
+import { displayHabitName, useI18n } from '@/lib/i18n';
 import type { Habit, HabitEntry } from '@/types/habit';
 import { formatEntryDateTime, formatModalDate } from './habitDetailShared';
 
@@ -513,7 +513,7 @@ export function DetailEntrySubSheets({
       >
         <div className="space-y-2">
           <p className="text-sm font-medium text-[var(--text-primary)]">
-            {t('detailDeleteConfirm', { name: habit.name })}
+            {t('detailDeleteConfirm', { name: displayHabitName(habit.name, lang) })}
           </p>
           <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
             {t('detailDeleteWarning')}

@@ -1,5 +1,6 @@
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
+import { canonicalHabitNameKey } from './habitNames';
 
 /** Merge Tailwind utility classes without conflicts (shadcn/ui standard helper). */
 export function cn(...inputs: ClassValue[]) {
@@ -88,14 +89,14 @@ export function findDuplicateHabit<
     archived?: boolean;
   },
 >(habits: T[], name: string, excludeId?: string): T | undefined {
-  const key = normalizeHabitNameKey(name);
+  const key = canonicalHabitNameKey(name);
   if (!key) return undefined;
   const matches = habits.filter(
     (h) =>
       !h.deletedAt &&
       h.type !== 'task' &&
       h.id !== excludeId &&
-      normalizeHabitNameKey(h.name) === key,
+      canonicalHabitNameKey(h.name) === key,
   );
   return matches.find((h) => !h.archived) ?? matches[0];
 }

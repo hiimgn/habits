@@ -18,7 +18,7 @@ import {
   SelectValue,
   Switch,
 } from '@/components/ui';
-import { displayHabitUnit, useI18n } from '@/lib/i18n';
+import { displayHabitName, displayHabitUnit, useI18n } from '@/lib/i18n';
 import {
   getNotificationPermissionStatus,
   requestNotificationPermission,
@@ -702,7 +702,7 @@ export function HabitFormSubSheets({
         {editingHabit && onDelete ? (
           <div className="space-y-2">
             <p className="text-sm font-medium text-[var(--text-primary)]">
-              {t('detailDeleteConfirm', { name: editingHabit.name })}
+              {t('detailDeleteConfirm', { name: displayHabitName(editingHabit.name, lang) })}
             </p>
             <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
               {t('detailDeleteWarning')}

@@ -12,14 +12,14 @@ import { Chip, HelpBubble } from '@/components/app';
 import { Button, Popover, PopoverArrow, PopoverContent, PopoverTrigger } from '@/components/ui';
 import { useBackStack } from '@/lib/backStack';
 import { findExistingJournalHabit } from '@/lib/habitForm';
-import { useI18n } from '@/lib/i18n';
+import { canonicalHabitNameKey, useI18n } from '@/lib/i18n';
 import {
   SUGGESTION_SECTIONS,
   toHabitDraft,
   type Suggestion,
   type SuggestionSection,
 } from '@/lib/suggestions';
-import { cn, normalizeHabitNameKey } from '@/lib/utils';
+import { cn } from '@/lib/utils';
 import type { Habit, HabitDraft } from '@/types/habit';
 
 interface NewHabitPageProps {
@@ -181,7 +181,7 @@ function SuggestionChipRow({
   return (
     <div ref={containerRef} className="flex flex-wrap gap-2">
       {items.map((item, idx) => {
-        const key = normalizeHabitNameKey(item.label[lang]);
+        const key = canonicalHabitNameKey(item.label[lang]);
         const nameMatch = key.length > 0 ? existingByKey.get(key) : undefined;
         const journalMatch = item.type === 'journal' ? existingJournalHabit : undefined;
         const existingHabit = journalMatch || nameMatch;
@@ -242,7 +242,7 @@ export function NewHabitPage({
     const map = new Map<string, Habit>();
     for (const h of existingHabits) {
       if (h.deletedAt || h.type === 'task') continue;
-      const key = normalizeHabitNameKey(h.name);
+      const key = canonicalHabitNameKey(h.name);
       if (!key) continue;
       const prev = map.get(key);
       if (!prev || (prev.archived && !h.archived)) {

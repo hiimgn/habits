@@ -1,6 +1,6 @@
 import { formatDateKey, formatQuitSinceTimestamp, getQuitElapsedMs } from '@/lib/date';
 import { db } from '@/lib/db';
-import type { TKey } from '@/lib/i18n';
+import { displayHabitName, type TKey } from '@/lib/i18n';
 import { createId } from '@/lib/utils';
 import type { AppSettings, Habit, HabitEntry } from '@/types/habit';
 
@@ -49,7 +49,7 @@ export function useQuitActions({
       });
     });
     await reloadFromDb();
-    showToast(t('toastResetQuit', { name: habit.name }));
+    showToast(t('toastResetQuit', { name: displayHabitName(habit.name, settings.language) }));
   };
 
   const handleQuitResetAt = async (habit: Habit, atIso: string, note: string) => {
@@ -98,7 +98,7 @@ export function useQuitActions({
       });
     });
     await reloadFromDb();
-    showToast(t('toastResetQuit', { name: habit.name }));
+    showToast(t('toastResetQuit', { name: displayHabitName(habit.name, settings.language) }));
   };
 
   const handleQuitPauseAt = async (habit: Habit, atIso: string, note: string) => {
@@ -130,7 +130,7 @@ export function useQuitActions({
       });
     });
     await reloadFromDb();
-    showToast(t('toastPausedQuit', { name: habit.name }));
+    showToast(t('toastPausedQuit', { name: displayHabitName(habit.name, settings.language) }));
   };
 
   const handleQuitResumeAt = async (habit: Habit, atIso: string, note: string) => {
@@ -151,7 +151,7 @@ export function useQuitActions({
       await reloadFromDb();
       showToast(
         t('toastScheduledResumeQuit', {
-          name: habit.name,
+          name: displayHabitName(habit.name, settings.language),
           time: formatQuitSinceTimestamp(safeAtIso, settings.language),
         }),
       );
@@ -184,7 +184,7 @@ export function useQuitActions({
       });
     });
     await reloadFromDb();
-    showToast(t('toastResumedQuit', { name: habit.name }));
+    showToast(t('toastResumedQuit', { name: displayHabitName(habit.name, settings.language) }));
   };
 
   const handleCancelScheduledQuitResume = async (habit: Habit) => {
@@ -196,7 +196,7 @@ export function useQuitActions({
       updatedAt: nowIso,
     });
     await reloadFromDb();
-    showToast(t('toastCancelledScheduledResume', { name: habit.name }));
+    showToast(t('toastCancelledScheduledResume', { name: displayHabitName(habit.name, settings.language) }));
   };
 
   const handleUpdateQuitStart = async (
@@ -310,7 +310,7 @@ export function useQuitActions({
       });
     });
     await reloadFromDb();
-    showToast(t('toastUpdated', { name: habit.name }));
+    showToast(t('toastUpdated', { name: displayHabitName(habit.name, settings.language) }));
   };
 
   const handleDeleteQuitStart = async (habit: Habit) => {
@@ -345,7 +345,7 @@ export function useQuitActions({
       });
     });
     await reloadFromDb();
-    showToast(t('toastUpdated', { name: habit.name }));
+    showToast(t('toastUpdated', { name: displayHabitName(habit.name, settings.language) }));
   };
 
   return {

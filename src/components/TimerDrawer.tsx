@@ -33,7 +33,7 @@ import {
 } from '@/components/ui';
 import { isHoursUnit } from '@/lib/date';
 import { loadLastCountdownSeconds, saveLastCountdownSeconds } from '@/lib/db';
-import { displayUnit, useI18n, type Lang } from '@/lib/i18n';
+import { displayHabitName, displayUnit, useI18n, type Lang } from '@/lib/i18n';
 import { cn, createId, getActiveHabits } from '@/lib/utils';
 import type { ActiveTimerState, Habit, TimerEvent, TimerLap } from '@/types/habit';
 
@@ -672,7 +672,7 @@ export function TimerDrawer({
                 value={h.id}
                 className="[&>span:first-child]:truncate"
               >
-                {h.name}
+                {displayHabitName(h.name, lang)}
               </SelectItem>
             ))}
             <SelectItem value="__none__" className="[&>span:first-child]:truncate">
@@ -915,7 +915,7 @@ export function TimerDrawer({
         onClose={() => setSaveModalOpen(false)}
         size="compact"
         title={t('timerNewEntryTitle')}
-        subtitle={saveHabit ? saveHabit.name : undefined}
+        subtitle={saveHabit ? displayHabitName(saveHabit.name, lang) : undefined}
         maxWidthClass="max-w-md"
         dirty={entryNote.trim().length > 0 || entryDateKey !== todayKey}
         primaryAction={{
@@ -964,7 +964,7 @@ export function TimerDrawer({
                   <SelectContent>
                     {eligibleHabits.map((h) => (
                       <SelectItem key={h.id} value={h.id}>
-                        {h.name}
+                        {displayHabitName(h.name, lang)}
                       </SelectItem>
                     ))}
                   </SelectContent>

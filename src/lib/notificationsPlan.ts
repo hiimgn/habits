@@ -1,4 +1,5 @@
 import { QUIT_MILESTONES } from '@/lib/date';
+import { displayHabitName } from './habitNames';
 import type { Lang } from '@/lib/i18n';
 import type { ActiveTimerState, Habit } from '@/types/habit';
 
@@ -207,7 +208,7 @@ export function buildNotificationPlan({
         category: 'countdown',
         channelId: HABITS_TIMER_CHANNEL_ID,
         habitId: activeTimer.habitId,
-        title: timerHabit?.name || 'Habits',
+        title: timerHabit ? displayHabitName(timerHabit.name, lang) : 'Habits',
         body: getCountdownBody(lang),
         schedule: {
           kind: 'once',
@@ -237,7 +238,7 @@ export function buildNotificationPlan({
           category: 'reminder',
           channelId: HABITS_REMINDER_CHANNEL_ID,
           habitId: habit.id,
-          title: habit.name,
+          title: displayHabitName(habit.name, lang),
           body,
           schedule: {
             kind: 'repeating',
@@ -254,7 +255,7 @@ export function buildNotificationPlan({
             category: 'reminder',
             channelId: HABITS_REMINDER_CHANNEL_ID,
             habitId: habit.id,
-            title: habit.name,
+            title: displayHabitName(habit.name, lang),
             body,
             schedule: {
               kind: 'repeating',
@@ -294,7 +295,7 @@ export function buildNotificationPlan({
         category: 'milestone',
         channelId: HABITS_REMINDER_CHANNEL_ID,
         habitId: habit.id,
-        title: habit.name,
+        title: displayHabitName(habit.name, lang),
         body: getMilestoneBody(label, lang),
         schedule: {
           kind: 'once',

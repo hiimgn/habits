@@ -20,7 +20,7 @@ import {
   findExistingJournalHabit,
   getTimerModeSummary,
 } from '@/lib/habitForm';
-import { displayHabitUnit, displayUnit, useI18n } from '@/lib/i18n';
+import { displayHabitName, displayHabitUnit, displayUnit, useI18n } from '@/lib/i18n';
 import { formatWeightKgValue, parseWeightInput } from '@/lib/measureRecords';
 import { findDuplicateHabit } from '@/lib/utils';
 import type { HealthConnectAutoSource } from '@/integrations/types';
@@ -236,7 +236,8 @@ export function useHabitFormState({
           ? formatWeightKgValue(editingHabit.weightGoalKg)
           : '';
 
-      setName(editingHabit.name);
+      const editName = displayHabitName(editingHabit.name, lang);
+      setName(editName);
       setType(editingHabit.type);
       setSection(editingHabit.section);
       setGoalType(initGoalType);
@@ -268,7 +269,7 @@ export function useHabitFormState({
       setHealthAutoSource(initHealthAutoSource);
 
       baselineSnapshotRef.current = JSON.stringify({
-        name: editingHabit.name,
+        name: editName,
         type: editingHabit.type,
         section: editingHabit.section,
         goalType: initGoalType,

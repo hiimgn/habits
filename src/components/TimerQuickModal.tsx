@@ -8,7 +8,7 @@ import {
   hasFractionalMinutes,
   isHoursUnit,
 } from '@/lib/date';
-import { displayUnit, useI18n } from '@/lib/i18n';
+import { displayHabitName, displayUnit, useI18n } from '@/lib/i18n';
 import type { Habit } from '@/types/habit';
 
 interface TimerQuickModalProps {
@@ -58,7 +58,7 @@ export function TimerQuickModal({
       open={Boolean(habit)}
       onClose={onClose}
       size="compact"
-      title={habit?.name || ''}
+      title={habit ? displayHabitName(habit.name, lang) : ''}
       subtitle={subtitleText}
       maxWidthClass="max-w-md"
       dirty={note.trim().length > 0}

@@ -54,7 +54,7 @@ import {
   isTaskCompleted,
   sortHabitsInGroup,
 } from '@/lib/grouping';
-import { I18nContext, displayUnit, translate, type TKey } from '@/lib/i18n';
+import { I18nContext, displayHabitName, displayUnit, translate, type TKey } from '@/lib/i18n';
 import { buildHabitTotalsByDateForHabit } from '@/lib/journalNotes';
 import { initLayoutDebugMonitor, recordLayoutRender } from '@/lib/layoutDebug';
 import { SHEET_CLOSE_SETTLE_MS, SORT_DELAY_MS, prefersReducedMotion } from '@/lib/motionTiming';
@@ -1515,11 +1515,11 @@ export function App() {
                 isHours && (hasFractionalMinutes(value) || value < 1)
                   ? ''
                   : displayUnit(h.unit, settings.language);
-              showToast(
+                showToast(
                 t('toastTimerCommitted', {
                   mins: toastAmount,
                   unit: toastUnit,
-                  name: h.name,
+                  name: displayHabitName(h.name, settings.language),
                 }).replace(/\s{2,}/g, ' '),
               );
             }}

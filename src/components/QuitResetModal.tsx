@@ -3,7 +3,7 @@ import { AppSheet } from '@/components/app';
 import { Input } from '@/components/ui';
 import { getQuitElapsedMs } from '@/lib/date';
 import { formatElapsedAriaLabel, formatElapsedCompact } from '@/lib/elapsed';
-import { useI18n } from '@/lib/i18n';
+import { displayHabitName, useI18n } from '@/lib/i18n';
 import type { Habit } from '@/types/habit';
 
 interface QuitResetModalProps {
@@ -30,7 +30,7 @@ export function QuitResetModal({
       open={Boolean(habit)}
       onClose={onClose}
       size="compact"
-      title={habit ? t('quitResetTitle', { name: habit.name }) : ''}
+      title={habit ? t('quitResetTitle', { name: displayHabitName(habit.name, lang) }) : ''}
       titleHelpText={t('quitResetSub')}
       maxWidthClass="max-w-md"
       dirty={note.trim().length > 0}

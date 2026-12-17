@@ -43,7 +43,7 @@ import {
   formatElapsedTwoLines,
 } from '@/lib/elapsed';
 import { isHabitCompletedInPeriod, isHabitNamePillDimmed } from '@/lib/grouping';
-import { displayHabitUnit, useI18n } from '@/lib/i18n';
+import { displayHabitName, displayHabitUnit, useI18n } from '@/lib/i18n';
 import { getLatestMoodEntry, getLatestWeightEntry } from '@/lib/measureRecords';
 import { formatMoodScoreDisplay } from '@/lib/mood';
 import { computeMoodMiniSparkline } from '@/lib/moodStats';
@@ -332,7 +332,7 @@ export const HabitCard = memo(function HabitCard({
                 : 'bg-[var(--pill-bg)] text-[var(--pill-fg)]',
             )}
           >
-            {habit.name}
+            {displayHabitName(habit.name, lang)}
           </span>
 
           {habit.type === 'quit' ? (
@@ -545,7 +545,7 @@ export const HabitCard = memo(function HabitCard({
                   e.stopPropagation();
                   onQuickAction(habit);
                 }}
-                aria-label={t('quickActionAria', { name: habit.name })}
+                aria-label={t('quickActionAria', { name: displayHabitName(habit.name, lang) })}
                 className={cn(
                   'relative w-11 h-11 rounded-full flex items-center justify-center shrink-0 transition-[background-color,color,border-color,transform,opacity] duration-300 ease-out motion-reduce:transition-none active:scale-95 cursor-pointer',
                   actionDimmed && 'opacity-40',
