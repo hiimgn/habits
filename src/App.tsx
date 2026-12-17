@@ -8,7 +8,7 @@ import {
   Repeat,
 } from 'lucide-react';
 import { HabitsView } from '@/components/HabitsView';
-import { JournalNoteSheet, type JournalNoteSavePayload } from '@/components/JournalNoteSheet';
+import { JournalNoteSheet } from '@/components/JournalNoteSheet';
 import { JournalView } from '@/components/JournalView';
 import type { MeasureEntrySavePayload } from '@/components/measure';
 import { MonthlyView } from '@/components/MonthlyView';
@@ -43,7 +43,6 @@ import {
   ensureSeedData,
   loadActiveTimer,
   loadDesktopSidebarOpen,
-  loadHealthConnectCache,
   loadLastCountdownSeconds,
   loadSettings,
   saveActiveTimer,
@@ -67,7 +66,7 @@ import {
 } from '@/lib/grouping';
 import { findExistingJournalHabit, resolveQuitHabitSaveFields } from '@/lib/habitForm';
 import { I18nContext, displayUnit, translate, type TKey } from '@/lib/i18n';
-import { JOURNAL_FREE_NOTE_HABIT_ID, buildHabitTotalsByDateForHabit, createFreeNote, softDeleteFreeNote, updateFreeNote } from '@/lib/journalNotes';
+import { JOURNAL_FREE_NOTE_HABIT_ID, buildHabitTotalsByDateForHabit, updateFreeNote } from '@/lib/journalNotes';
 import { initLayoutDebugMonitor, recordLayoutRender } from '@/lib/layoutDebug';
 import { SHEET_CLOSE_SETTLE_MS, SORT_DELAY_MS, prefersReducedMotion } from '@/lib/motionTiming';
 import { requestNotificationPermission } from '@/lib/notifications';
@@ -78,24 +77,13 @@ import {
   type GroupCollapseSyncItem,
 } from '@/lib/useDelayedCompletionMap';
 import {
-  buildMoodCsv,
-  buildWeightCsv,
-  createMoodEntry,
-  createWeightEntry,
-  deleteAllMeasureEntriesForHabit,
-  deleteWeightEntry,
   getLatestWeightEntry,
   normalizeMeasureEntriesWithHabits,
-  updateMoodEntry,
-  updateWeightEntry,
 } from '@/lib/measureRecords';
-import { addCustomMoodFactor, type AddMoodFactorResult } from '@/lib/mood';
 import {
   SyncConflictError,
-  exportBackupPayload,
   getEffectiveServerBaseUrl,
   getLastSyncedAt,
-  importBackupJsonText,
   syncWithServer,
 } from '@/lib/sync';
 import {
@@ -116,6 +104,9 @@ import { useClockTicks } from '@/hooks/useClockTicks';
 import { useHabitNotifications } from '@/hooks/useHabitNotifications';
 import { useLanSync } from '@/hooks/useLanSync';
 import { useHealthConnect } from '@/hooks/useHealthConnect';
+import { useBackupActions } from '@/hooks/useBackupActions';
+import { useMeasureActions } from '@/hooks/useMeasureActions';
+import { useNoteActions } from '@/hooks/useNoteActions';
 import { useToast } from '@/hooks/useToast';
 import { cn, createId, findDuplicateHabit, getActiveHabits } from '@/lib/utils';
 import type {
@@ -1214,110 +1205,20 @@ export function App() {
     }
   };
 
-  const handleSaveWeightEntry = async (habit: Habit, payload: MeasureEntrySavePayload) => {
-    if (payload.existingEntry) {
-      const updated = updateWeightEntry(payload.existingEntry, {
-        value: payload.value,
-        timestamp: payload.timestamp,
-        dayRolloverHour: settings.dayRolloverHour,
-        note: payload.note,
-      });
-      await db.entries.put(updated);
-    } else {
-      const created = createWeightEntry({
-        id: createId(),
-        habitId: habit.id,
-        value: payload.value,
-        timestamp: payload.timestamp,
-        dayRolloverHour: settings.dayRolloverHour,
-        note: payload.note,
-      });
-      await db.entries.put(created);
-    }
-    await reloadFromDb();
-  };
-
-  const handleSaveMoodEntry = async (habit: Habit, payload: MeasureEntrySavePayload) => {
-    if (payload.existingEntry) {
-      const updated = updateMoodEntry(payload.existingEntry, {
-        value: payload.value,
-        factorIds: payload.factorIds ?? [],
-        timestamp: payload.timestamp,
-        dayRolloverHour: settings.dayRolloverHour,
-        note: payload.note,
-      });
-      await db.entries.put(updated);
-    } else {
-      const created = createMoodEntry({
-        id: createId(),
-        habitId: habit.id,
-        value: payload.value,
-        factorIds: payload.factorIds ?? [],
-        timestamp: payload.timestamp,
-        dayRolloverHour: settings.dayRolloverHour,
-        note: payload.note,
-      });
-      await db.entries.put(created);
-    }
-    await reloadFromDb();
-  };
-
-  const handleDeleteMeasureEntry = async (entry: HabitEntry) => {
-    await db.entries.put(deleteWeightEntry(entry));
-    await reloadFromDb();
-  };
-
-  const handleDeleteAllMeasureEntries = async (habit: Habit) => {
-    const updates = deleteAllMeasureEntriesForHabit(entries, habit.id);
-    if (updates.length > 0) {
-      await db.entries.bulkPut(updates);
-      await reloadFromDb();
-    }
-  };
-
-  const handleExportWeightCsv = (habit: Habit, weightEntries: HabitEntry[]) => {
-    const csv = buildWeightCsv(weightEntries, {
-      unit: habit.unit || 'kg',
-      lang: settings.language,
-    });
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `weight-${formatDateKey(new Date())}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
-  const handleExportMoodCsv = (habit: Habit, moodEntries: HabitEntry[]) => {
-    const csv = buildMoodCsv(moodEntries, habit, {
-      lang: settings.language,
-    });
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `mood-${formatDateKey(new Date())}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
-  const handleAddMoodFactor = async (
-    habit: Habit,
-    rawLabel: string,
-  ): Promise<AddMoodFactorResult> => {
-    const latestHabit = habits.find((h) => h.id === habit.id) || habit;
-    const res = addCustomMoodFactor(latestHabit.moodFactors, rawLabel);
-    if (!res.ok) return res;
-    const nowIso = new Date().toISOString();
-    await db.habits.put({
-      ...latestHabit,
-      moodFactors: res.nextMoodFactors,
-      updatedAt: nowIso,
-    });
-    await reloadFromDb();
-    return res;
-  };
+  const {
+    handleSaveWeightEntry,
+    handleSaveMoodEntry,
+    handleDeleteMeasureEntry,
+    handleDeleteAllMeasureEntries,
+    handleExportWeightCsv,
+    handleExportMoodCsv,
+    handleAddMoodFactor,
+  } = useMeasureActions({
+    habits,
+    entries,
+    settings,
+    reloadFromDb,
+  });
 
   const subtractProgressFromDay = async (habit: Habit, dateKey: string, amount: number) => {
     let remaining = Math.max(0, amount);
@@ -1755,85 +1656,19 @@ export function App() {
     showToast(t('toastUpdated', { name: habit.name }));
   };
 
-  const handleAddNote = async (habitId: string, dateKey: string, note: string) => {
-    const trimmed = note.trim();
-    if (!trimmed) return;
-    const targetHabit = habits.find((h) => h.id === habitId);
-    if (habitId === JOURNAL_FREE_NOTE_HABIT_ID || targetHabit?.type === 'journal') {
-      const entry = createFreeNote({
-        id: createId(),
-        note: trimmed,
-        dateKey,
-        dayRolloverHour: settings.dayRolloverHour,
-      });
-      await db.entries.put(entry);
-      upsertLocalEntries([entry]);
-      showToast(t('toastSavedNote'));
-      return;
-    }
-    const nowIso = new Date().toISOString();
-    const entry: HabitEntry = {
-      id: createId(),
-      habitId,
-      dateKey,
-      kind: 'note',
-      value: 0,
-      note: trimmed,
-      occurredAt: nowIso,
-      updatedAt: nowIso,
-      deletedAt: null,
-    };
-    await db.entries.put(entry);
-    upsertLocalEntries([entry]);
-    showToast(t('toastSavedNote'));
-  };
-
-  const handleDeleteEntry = async (entryId: string) => {
-    const existing = entries.find((e) => e.id === entryId);
-    if (!existing) return;
-    const nowIso = new Date().toISOString();
-    const deleted = { ...existing, deletedAt: nowIso, updatedAt: nowIso };
-    await db.entries.put(deleted);
-    upsertLocalEntries([deleted]);
-  };
-
-  const handleSaveFreeNote = async (payload: JournalNoteSavePayload) => {
-    const now = new Date();
-    if (payload.entryId) {
-      const existing = entries.find((e) => e.id === payload.entryId);
-      if (!existing) return;
-      const updated = updateFreeNote(
-        existing,
-        {
-          note: payload.note,
-          occurredAt: payload.occurredAt,
-          dateKey: payload.dateKey,
-          hasTime: payload.hasTime,
-        },
-        now,
-      );
-      await db.entries.put(updated);
-      upsertLocalEntries([updated]);
-    } else {
-      const created = createFreeNote({
-        id: createId(),
-        note: payload.note,
-        dateKey: payload.dateKey,
-        dayRolloverHour: settings.dayRolloverHour,
-        occurredAt: payload.occurredAt,
-        hasTime: payload.hasTime,
-        now,
-      });
-      await db.entries.put(created);
-      upsertLocalEntries([created]);
-    }
-  };
-
-  const handleDeleteFreeNote = async (entry: HabitEntry) => {
-    const deleted = softDeleteFreeNote(entry);
-    await db.entries.put(deleted);
-    upsertLocalEntries([deleted]);
-  };
+  const {
+    handleAddNote,
+    handleDeleteEntry,
+    handleSaveFreeNote,
+    handleDeleteFreeNote,
+  } = useNoteActions({
+    habits,
+    entries,
+    settings,
+    upsertLocalEntries,
+    showToast,
+    t,
+  });
 
   const handleSkipDay = async (
     habit: Habit,
@@ -1867,29 +1702,15 @@ export function App() {
     showToast(t('toastSkippedDay', { date: formatFullDate(dateKey, settings.language) }));
   };
 
-  const handleExportJson = async () => {
-    const payload = await exportBackupPayload();
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `habits-backup-${formatDateKey(new Date())}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    showToast(t('toastExported'));
-  };
-
-  const handleImportJsonFile = async (file: File) => {
-    try {
-      const text = await file.text();
-      const res = await importBackupJsonText(text);
-      await reloadFromDb();
-      setHealthConnectCache(await loadHealthConnectCache());
-      showToast(t('toastImported', { habits: res.mergedHabits, entries: res.mergedEntries }));
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : t('toastImportErr'));
-    }
-  };
+  const {
+    handleExportJson,
+    handleImportJsonFile,
+  } = useBackupActions({
+    reloadFromDb,
+    setHealthConnectCache,
+    showToast,
+    t,
+  });
 
   const detailHabit = habits.find((h) => h.id === detailHabitId) || null;
   const timerQuickHabit = habits.find((h) => h.id === timerQuickHabitId) || null;
