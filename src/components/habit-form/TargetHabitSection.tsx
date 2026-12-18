@@ -17,7 +17,6 @@ import type {
   HabitGoalType,
   HabitList,
   HabitReminder,
-  HabitType,
 } from '@/types/habit';
 import {
   FORM_SELECT_NO_TRUNCATE_CLASS,
@@ -33,7 +32,6 @@ import {
 
 export interface TargetHabitSectionProps {
   open: boolean;
-  type: HabitType;
   goalType: HabitGoalType;
   setGoalType: (next: HabitGoalType) => void;
   target: string;
@@ -83,7 +81,6 @@ export interface TargetHabitSectionProps {
 
 export function TargetHabitSection({
   open,
-  type,
   goalType,
   setGoalType,
   target,

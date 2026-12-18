@@ -308,7 +308,6 @@ export function HabitFormBody({
       {s.isTargetBased ? (
         <TargetHabitSection
           open={open}
-          type={s.type}
           goalType={s.goalType}
           setGoalType={s.setGoalType}
           target={s.target}
