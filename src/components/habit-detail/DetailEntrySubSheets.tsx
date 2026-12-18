@@ -1,26 +1,23 @@
-import type { Dispatch, SetStateAction } from 'react';
-import { Ban, Flame, SquarePen, Trash2 } from 'lucide-react';
+import { Ban, Flame, Trash2 } from 'lucide-react';
 import {
   AppSheet,
   ChipBadge,
   EmptyState,
   IconButton,
-  RadioCard,
   SegmentedControl,
 } from '@/components/app';
-import { Button, Input } from '@/components/ui';
+import { Input } from '@/components/ui';
 import {
   formatDateDMY,
   formatFullDate,
   formatHoursVerbose,
   hasFractionalMinutes,
   splitHoursAndMinutes,
-  type SkipMode,
   type getHabitStreakRuns,
 } from '@/lib/date';
 import { displayHabitName, useI18n } from '@/lib/i18n';
 import type { Habit, HabitEntry } from '@/types/habit';
-import { formatEntryDateTime, formatModalDate } from './habitDetailShared';
+import { formatEntryDateTime } from './habitDetailShared';
 
 export interface DetailEntrySubSheetsProps {
   habit: Habit;
@@ -34,16 +31,7 @@ export interface DetailEntrySubSheetsProps {
   onCloseDetail: () => void;
   onArchiveHabit?: (habit: Habit) => void;
   onDeleteHabit: (habit: Habit) => void;
-  onSkipDay?: (habit: Habit, dateKey: string, mode: SkipMode, note: string) => void;
   onDeleteEntry?: (entryId: string) => void;
-  skipModalOpen: boolean;
-  setSkipModalOpen: (next: boolean) => void;
-  skipMode: SkipMode;
-  setSkipMode: (next: SkipMode) => void;
-  skipNoteOpen: boolean;
-  setSkipNoteOpen: Dispatch<SetStateAction<boolean>>;
-  skipNote: string;
-  setSkipNote: (next: string) => void;
   allStreaksOpen: boolean;
   setAllStreaksOpen: (next: boolean) => void;
   inputModalOpen: boolean;
@@ -84,16 +72,7 @@ export function DetailEntrySubSheets({
   onCloseDetail,
   onArchiveHabit,
   onDeleteHabit,
-  onSkipDay,
   onDeleteEntry,
-  skipModalOpen,
-  setSkipModalOpen,
-  skipMode,
-  setSkipMode,
-  skipNoteOpen,
-  setSkipNoteOpen,
-  skipNote,
-  setSkipNote,
   allStreaksOpen,
   setAllStreaksOpen,
   inputModalOpen,
@@ -125,74 +104,6 @@ export function DetailEntrySubSheets({
 
   return (
     <>
-      {/* Modal: >> Bỏ qua mục thói quen (Skip Habit Entry) */}
-      <AppSheet
-        open={skipModalOpen}
-        onClose={() => setSkipModalOpen(false)}
-        size="compact"
-        title={t('skipModalTitle')}
-        subtitle={formatModalDate(selectedDateKey, lang)}
-        maxWidthClass="max-w-md"
-        dirty={skipNote.trim().length > 0}
-        primaryAction={{
-          label: t('skipConfirmBtn'),
-          onClick: () => {
-            onSkipDay?.(habit, selectedDateKey, skipMode, skipNote);
-            setSkipModalOpen(false);
-          },
-        }}
-      >
-        <div className="space-y-3">
-          <div className="space-y-2.5" role="radiogroup">
-            <RadioCard
-              selected={skipMode === 'fail'}
-              onSelect={() => setSkipMode('fail')}
-              title={t('skipFailTitle')}
-              helpText={t('skipFailDesc')}
-            />
-            <RadioCard
-              selected={skipMode === 'preserve'}
-              onSelect={() => setSkipMode('preserve')}
-              title={t('skipPreserveTitle')}
-              helpText={t('skipPreserveDesc')}
-            />
-          </div>
-
-          <div className="h-px bg-[var(--border-subtle)]" />
-
-          {/* Attach journal note row */}
-          <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => setSkipNoteOpen((v) => !v)}
-              className="flex-1 min-h-[44px] h-11 text-xs font-medium"
-            >
-              {t('skipAttachJournalNote')}
-            </Button>
-            <Button
-              type="button"
-              variant={skipNoteOpen ? 'primary' : 'secondary'}
-              size="icon"
-              onClick={() => setSkipNoteOpen((v) => !v)}
-              aria-label={t('skipAttachJournalNote')}
-              className="w-11 h-11 shrink-0"
-            >
-              <SquarePen className="w-4 h-4" strokeWidth={1.75} />
-            </Button>
-          </div>
-
-          {skipNoteOpen ? (
-            <Input
-              autoFocus
-              value={skipNote}
-              onChange={(e) => setSkipNote(e.target.value)}
-              placeholder={t('addQuickNotePlaceholder')}
-            />
-          ) : null}
-        </div>
-      </AppSheet>
-
       {/* Modal: View All Streaks */}
       <AppSheet
         open={allStreaksOpen}

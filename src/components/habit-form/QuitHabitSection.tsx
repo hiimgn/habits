@@ -30,13 +30,9 @@ export interface QuitHabitSectionProps {
   customLists: HabitList[];
   setListId: (next: string) => void;
   onOpenCreateList: () => void;
-  remindersOpen: boolean;
-  onToggleRemindersOpen: () => void;
-  remindersCount: number;
   sortedReminders: HabitReminder[];
   onToggleReminderEnabled: (id: string, enabled: boolean) => void;
-  onDeleteReminder: (id: string) => void;
-  onOpenSchedule: () => void;
+  onEditReminder: (reminder: HabitReminder) => void;
   onOpenAddReminder: () => void;
 }
 
@@ -58,13 +54,9 @@ export function QuitHabitSection({
   customLists,
   setListId,
   onOpenCreateList,
-  remindersOpen,
-  onToggleRemindersOpen,
-  remindersCount,
   sortedReminders,
   onToggleReminderEnabled,
-  onDeleteReminder,
-  onOpenSchedule,
+  onEditReminder,
   onOpenAddReminder,
 }: QuitHabitSectionProps) {
   const { lang, t } = useI18n();
@@ -165,13 +157,9 @@ export function QuitHabitSection({
 
       <HabitRemindersSection
         withTopDivider={false}
-        remindersOpen={remindersOpen}
-        onToggleRemindersOpen={onToggleRemindersOpen}
-        remindersCount={remindersCount}
         sortedReminders={sortedReminders}
         onToggleReminderEnabled={onToggleReminderEnabled}
-        onDeleteReminder={onDeleteReminder}
-        onOpenSchedule={onOpenSchedule}
+        onEditReminder={onEditReminder}
         onOpenAddReminder={onOpenAddReminder}
       />
     </>

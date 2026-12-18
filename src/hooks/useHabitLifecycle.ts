@@ -5,7 +5,7 @@ import { findExistingJournalHabit, resolveQuitHabitSaveFields } from '@/lib/habi
 import { displayHabitName, type TKey } from '@/lib/i18n';
 import { requestNotificationPermission, type AppNotificationPermission } from '@/lib/notifications';
 import { createId, findDuplicateHabit, getActiveHabits } from '@/lib/utils';
-import type { ActiveTimerState, AppSettings, Habit, HabitDraft } from '@/types/habit';
+import type { ActiveTimerState, AppSettings, Habit, HabitDraft, HabitReminder } from '@/types/habit';
 
 export interface UseHabitLifecycleParams {
   habits: Habit[];
@@ -180,10 +180,30 @@ export function useHabitLifecycle({
     return true;
   };
 
+  const handleUpdateHabitReminders = async (habit: Habit, reminders: HabitReminder[]) => {
+    const nowIso = new Date().toISOString();
+    const updated: Habit = {
+      ...habit,
+      reminders,
+      updatedAt: nowIso,
+    };
+    await db.habits.put(updated);
+    upsertLocalHabits([updated]);
+    const hasEnabledReminder = reminders.some((r) => r.enabled);
+    if (
+      hasEnabledReminder &&
+      settings.notificationsEnabled !== false &&
+      notificationPermission === 'prompt'
+    ) {
+      void requestNotificationPermission().then((perm) => setNotificationPermission(perm));
+    }
+  };
+
   return {
     handleSaveHabit,
     handleArchiveHabit,
     handleDeleteHabit,
     handleRestoreHabit,
+    handleUpdateHabitReminders,
   };
 }

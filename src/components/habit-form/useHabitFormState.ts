@@ -102,14 +102,11 @@ export function useHabitFormState({
   const [nowCheckMs, setNowCheckMs] = useState(() => Date.now());
   const baselineSnapshotRef = useRef<string | null>(null);
 
-  // Accordion open states
-  const [remindersOpen, setRemindersOpen] = useState(true);
-
   // Sub-modals
   const [customUnitOpen, setCustomUnitOpen] = useState(false);
   const [customPeriodOpen, setCustomPeriodOpen] = useState(false);
-  const [scheduleOpen, setScheduleOpen] = useState(false);
-  const [addReminderOpen, setAddReminderOpen] = useState(false);
+  const [reminderEditorOpen, setReminderEditorOpen] = useState(false);
+  const [editingReminderId, setEditingReminderId] = useState<string | null>(null);
   const [createListOpen, setCreateListOpen] = useState(false);
   const [incrementOpen, setIncrementOpen] = useState(false);
   const [timerSettingsOpen, setTimerSettingsOpen] = useState(false);
@@ -169,8 +166,8 @@ export function useHabitFormState({
     setNameLimitHintOpen(false);
     setCustomUnitOpen(false);
     setCustomPeriodOpen(false);
-    setScheduleOpen(false);
-    setAddReminderOpen(false);
+    setReminderEditorOpen(false);
+    setEditingReminderId(null);
     setCreateListOpen(false);
     setIncrementOpen(false);
     setTimerSettingsOpen(false);
@@ -1000,12 +997,23 @@ export function useHabitFormState({
   };
 
   const openAddReminderModal = () => {
+    setEditingReminderId(null);
     setDraftRemHour(8);
     setDraftRemMinute(0);
     setDraftRemDays([0, 1, 2, 3, 4, 5, 6]);
     setDraftRemLabel('');
     setRemEditingCol(null);
-    setAddReminderOpen(true);
+    setReminderEditorOpen(true);
+  };
+
+  const openEditReminderModal = (rem: HabitReminder) => {
+    setEditingReminderId(rem.id);
+    setDraftRemHour(rem.hour);
+    setDraftRemMinute(rem.minute);
+    setDraftRemDays(rem.days.length > 0 ? [...rem.days] : [0, 1, 2, 3, 4, 5, 6]);
+    setDraftRemLabel(rem.label ?? '');
+    setRemEditingCol(null);
+    setReminderEditorOpen(true);
   };
 
   const openIncrementModal = () => {
@@ -1074,16 +1082,14 @@ export function useHabitFormState({
     weightGoalInput,
     setWeightGoalInput,
     setNowCheckMs,
-    remindersOpen,
-    setRemindersOpen,
     customUnitOpen,
     setCustomUnitOpen,
     customPeriodOpen,
     setCustomPeriodOpen,
-    scheduleOpen,
-    setScheduleOpen,
-    addReminderOpen,
-    setAddReminderOpen,
+    reminderEditorOpen,
+    setReminderEditorOpen,
+    editingReminderId,
+    setEditingReminderId,
     createListOpen,
     setCreateListOpen,
     incrementOpen,
@@ -1151,6 +1157,7 @@ export function useHabitFormState({
     openCustomPeriodModal,
     openCreateListModal,
     openAddReminderModal,
+    openEditReminderModal,
     openIncrementModal,
     openTimerSettingsModal,
   };

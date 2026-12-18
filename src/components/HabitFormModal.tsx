@@ -2,6 +2,7 @@ import { useRef, useState, type MutableRefObject } from 'react';
 import { AlertCircle, ChevronRight, Trash2, X } from 'lucide-react';
 import { AppSheet, HelpBubble, IconButton } from '@/components/app';
 import { Button, Input } from '@/components/ui';
+import { shouldShowHealthConnectAutoRow } from '@/lib/habitForm';
 import { useI18n } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import type { Habit, HabitDraft, HabitList, HabitType } from '@/types/habit';
@@ -35,6 +36,7 @@ export interface HabitFormBodyProps {
   onFormStateChange?: (state: { dirty: boolean; canSubmit: boolean }) => void;
   confirmDeleteOpen?: boolean;
   onConfirmDeleteOpenChange?: (open: boolean) => void;
+  healthConnectConnected?: boolean;
 }
 
 interface HabitFormModalProps {
@@ -44,6 +46,7 @@ interface HabitFormModalProps {
   initialValues?: HabitDraft | null;
   existingHabits?: Habit[];
   customLists: HabitList[];
+  healthConnectConnected?: boolean;
   onCreateCustomList: (name: string) => Promise<HabitList> | HabitList;
   onClose: () => void;
   onSave: (values: HabitDraft, existingId?: string) => Promise<boolean> | boolean | void;
@@ -71,6 +74,7 @@ export function HabitFormBody({
   onFormStateChange,
   confirmDeleteOpen: controlledConfirmDeleteOpen,
   onConfirmDeleteOpenChange,
+  healthConnectConnected = false,
 }: HabitFormBodyProps) {
   const s = useHabitFormState({
     open,
@@ -338,20 +342,24 @@ export function HabitFormBody({
           setListId={s.setListId}
           healthAutoSource={s.healthAutoSource}
           setHealthAutoSource={s.setHealthAutoSource}
+          showHealthAutoRow={shouldShowHealthConnectAutoRow({
+            type: s.type,
+            goalType: s.goalType,
+            name: s.name,
+            unit: s.unit,
+            healthAutoSource: s.healthAutoSource,
+            healthConnectConnected,
+          })}
           timerSettingsSummary={s.timerSettingsSummary}
-          remindersOpen={s.remindersOpen}
-          onToggleRemindersOpen={() => s.setRemindersOpen((v) => !v)}
-          remindersCount={s.reminders.length}
           sortedReminders={s.sortedReminders}
           onToggleReminderEnabled={s.toggleReminderEnabled}
-          onDeleteReminder={s.deleteReminder}
+          onEditReminder={s.openEditReminderModal}
           handleSelectUnit={s.handleSelectUnit}
           onOpenCustomUnit={s.openCustomUnitModal}
           onOpenCustomPeriod={s.openCustomPeriodModal}
           onOpenIncrement={s.openIncrementModal}
           onOpenCreateList={s.openCreateListModal}
           onOpenTimerSettings={s.openTimerSettingsModal}
-          onOpenSchedule={() => s.setScheduleOpen(true)}
           onOpenAddReminder={s.openAddReminderModal}
         />
       ) : null}
@@ -385,13 +393,9 @@ export function HabitFormBody({
           customLists={customLists}
           setListId={s.setListId}
           onOpenCreateList={s.openCreateListModal}
-          remindersOpen={s.remindersOpen}
-          onToggleRemindersOpen={() => s.setRemindersOpen((v) => !v)}
-          remindersCount={s.reminders.length}
           sortedReminders={s.sortedReminders}
           onToggleReminderEnabled={s.toggleReminderEnabled}
-          onDeleteReminder={s.deleteReminder}
-          onOpenSchedule={() => s.setScheduleOpen(true)}
+          onEditReminder={s.openEditReminderModal}
           onOpenAddReminder={s.openAddReminderModal}
         />
       ) : null}
@@ -416,13 +420,9 @@ export function HabitFormBody({
           customLists={customLists}
           setListId={s.setListId}
           onOpenCreateList={s.openCreateListModal}
-          remindersOpen={s.remindersOpen}
-          onToggleRemindersOpen={() => s.setRemindersOpen((v) => !v)}
-          remindersCount={s.reminders.length}
           sortedReminders={s.sortedReminders}
           onToggleReminderEnabled={s.toggleReminderEnabled}
-          onDeleteReminder={s.deleteReminder}
-          onOpenSchedule={() => s.setScheduleOpen(true)}
+          onEditReminder={s.openEditReminderModal}
           onOpenAddReminder={s.openAddReminderModal}
         />
       ) : null}
@@ -436,9 +436,8 @@ export function HabitFormBody({
         unit={s.unit}
         unitPlural={s.unitPlural}
         weekdays={s.weekdays}
-        sortedReminders={s.sortedReminders}
         setReminders={s.setReminders}
-        onToggleReminderEnabled={s.toggleReminderEnabled}
+        onDeleteReminder={s.deleteReminder}
         handleSelectUnit={s.handleSelectUnit}
         toggleReminderDay={s.toggleReminderDay}
         setCustomPeriodDays={s.setCustomPeriodDays}
@@ -458,10 +457,10 @@ export function HabitFormBody({
         setCustomPeriodOpen={s.setCustomPeriodOpen}
         draftPeriodDays={s.draftPeriodDays}
         setDraftPeriodDays={s.setDraftPeriodDays}
-        scheduleOpen={s.scheduleOpen}
-        setScheduleOpen={s.setScheduleOpen}
-        addReminderOpen={s.addReminderOpen}
-        setAddReminderOpen={s.setAddReminderOpen}
+        reminderEditorOpen={s.reminderEditorOpen}
+        setReminderEditorOpen={s.setReminderEditorOpen}
+        editingReminderId={s.editingReminderId}
+        setEditingReminderId={s.setEditingReminderId}
         draftRemHour={s.draftRemHour}
         setDraftRemHour={s.setDraftRemHour}
         draftRemMinute={s.draftRemMinute}
@@ -506,6 +505,7 @@ export function HabitFormModal({
   initialValues,
   existingHabits = [],
   customLists,
+  healthConnectConnected = false,
   onCreateCustomList,
   onClose,
   onSave,
@@ -553,6 +553,7 @@ export function HabitFormModal({
         initialValues={initialValues}
         existingHabits={existingHabits}
         customLists={customLists}
+        healthConnectConnected={healthConnectConnected}
         onCreateCustomList={onCreateCustomList}
         onClose={onClose}
         onSave={onSave}

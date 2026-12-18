@@ -670,6 +670,7 @@ export function App() {
     handleArchiveHabit,
     handleDeleteHabit,
     handleRestoreHabit,
+    handleUpdateHabitReminders,
   } = useHabitLifecycle({
     habits,
     settings,
@@ -800,7 +801,6 @@ export function App() {
     handleAdjustDayProgress,
     handleSetDayTotal,
     handleUpdateEntry,
-    handleSkipDay,
   } = useProgressActions({
     entries,
     settings,
@@ -1181,7 +1181,7 @@ export function App() {
                 onUpdateEntry={handleUpdateEntry}
                 onDeleteEntry={handleDeleteEntry}
                 onAddNote={(h, dk, note) => handleAddNote(h.id, dk, note)}
-                onSkipDay={handleSkipDay}
+                onUpdateHabitReminders={handleUpdateHabitReminders}
                 onOpenTimer={(h) => requestStartTimerForHabit(h, false)}
                 onQuitResetAt={handleQuitResetAt}
                 onQuitPauseAt={handleQuitPauseAt}
@@ -1218,6 +1218,9 @@ export function App() {
                 open={newHabitOpen}
                 existingHabits={nonTaskHabits}
                 customLists={settings.customLists || []}
+                healthConnectConnected={
+                  settings.integrationStates?.healthConnect?.status === 'connected'
+                }
                 onClose={() => setNewHabitOpen(false)}
                 onCreateCustomList={handleCreateCustomList}
                 onRestoreHabit={handleRestoreHabit}
@@ -1239,6 +1242,9 @@ export function App() {
                 initialValues={formInitial}
                 existingHabits={nonTaskHabits}
                 customLists={settings.customLists || []}
+                healthConnectConnected={
+                  settings.integrationStates?.healthConnect?.status === 'connected'
+                }
                 onCreateCustomList={handleCreateCustomList}
                 onClose={() => {
                   setFormOpen(false);

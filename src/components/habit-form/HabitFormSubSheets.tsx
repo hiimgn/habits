@@ -2,8 +2,6 @@ import type { Dispatch, SetStateAction } from 'react';
 import { ChevronDown, ChevronUp, RefreshCw } from 'lucide-react';
 import {
   AppSheet,
-  Chip,
-  EmptyState,
   IconButton,
   NumericUnitEditor,
   WheelColumn,
@@ -16,7 +14,6 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Switch,
 } from '@/components/ui';
 import { displayHabitName, displayHabitUnit, useI18n } from '@/lib/i18n';
 import {
@@ -30,15 +27,13 @@ import type {
   HabitList,
   HabitReminder,
 } from '@/types/habit';
+import { ReminderEditorSheet } from './HabitReminderComponents';
 import {
   FORM_SELECT_NO_TRUNCATE_CLASS,
-  HOUR_OPTIONS,
   HelpLabel,
-  MINUTE_OPTIONS,
   TIMER_HOURS_OPTIONS,
   TIMER_MINUTES_OPTIONS,
   TOUCH_PAD,
-  formatReminderDays,
 } from './habitFormShared';
 
 export interface HabitFormSubSheetsProps {
@@ -50,9 +45,8 @@ export interface HabitFormSubSheetsProps {
   unit: string;
   unitPlural: string;
   weekdays: Array<{ jsDay: number; label: string }>;
-  sortedReminders: HabitReminder[];
   setReminders: Dispatch<SetStateAction<HabitReminder[]>>;
-  onToggleReminderEnabled: (id: string, enabled: boolean) => void;
+  onDeleteReminder: (id: string) => void;
   handleSelectUnit: (nextUnit: string, nextPlural?: string) => void;
   toggleReminderDay: (jsDay: number) => void;
   setCustomPeriodDays: (next: number) => void;
@@ -72,10 +66,10 @@ export interface HabitFormSubSheetsProps {
   setCustomPeriodOpen: (next: boolean) => void;
   draftPeriodDays: string;
   setDraftPeriodDays: (next: string) => void;
-  scheduleOpen: boolean;
-  setScheduleOpen: (next: boolean) => void;
-  addReminderOpen: boolean;
-  setAddReminderOpen: (next: boolean) => void;
+  reminderEditorOpen: boolean;
+  setReminderEditorOpen: (next: boolean) => void;
+  editingReminderId: string | null;
+  setEditingReminderId: (next: string | null) => void;
   draftRemHour: number;
   setDraftRemHour: (next: number) => void;
   draftRemMinute: number;
@@ -116,9 +110,8 @@ export function HabitFormSubSheets({
   unit,
   unitPlural,
   weekdays,
-  sortedReminders,
   setReminders,
-  onToggleReminderEnabled,
+  onDeleteReminder,
   handleSelectUnit,
   toggleReminderDay,
   setCustomPeriodDays,
@@ -138,10 +131,10 @@ export function HabitFormSubSheets({
   setCustomPeriodOpen,
   draftPeriodDays,
   setDraftPeriodDays,
-  scheduleOpen,
-  setScheduleOpen,
-  addReminderOpen,
-  setAddReminderOpen,
+  reminderEditorOpen,
+  setReminderEditorOpen,
+  editingReminderId,
+  setEditingReminderId,
   draftRemHour,
   setDraftRemHour,
   draftRemMinute,
@@ -298,53 +291,30 @@ export function HabitFormSubSheets({
         </div>
       </AppSheet>
 
-      {/* Layer-2 Sub-Modal: Xem lịch lời nhắc */}
-      <AppSheet
-        open={scheduleOpen}
-        onClose={() => setScheduleOpen(false)}
-        size="compact"
-        title={t('reminderScheduleTitle')}
-        maxWidthClass="max-w-sm"
-      >
-        {sortedReminders.length === 0 ? (
-          <EmptyState compact description={t('reminderScheduleEmpty')} />
-        ) : (
-          <div className="space-y-2">
-            {sortedReminders.map((rem) => (
-              <div
-                key={rem.id}
-                className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-3.5 py-2.5 flex items-center justify-between gap-2"
-              >
-                <div>
-                  <div className="text-sm font-bold tabular-nums">
-                    {String(rem.hour).padStart(2, '0')}:{String(rem.minute).padStart(2, '0')}
-                    {rem.label ? ` · ${rem.label}` : ''}
-                  </div>
-                  <div className="text-[11px] text-[var(--text-muted)]">
-                    {formatReminderDays(rem.days, lang)}
-                  </div>
-                </div>
-                <Switch
-                  checked={rem.enabled}
-                  onCheckedChange={(checked) => onToggleReminderEnabled(rem.id, checked)}
-                  label={t('remindersSectionTitle')}
-                />
-              </div>
-            ))}
-          </div>
-        )}
-      </AppSheet>
-
-      {/* Layer-2 Sub-Modal: Thêm lời nhắc */}
-      <AppSheet
-        open={addReminderOpen}
-        onClose={() => setAddReminderOpen(false)}
-        size="compact"
-        title={t('addReminderBtn')}
-        maxWidthClass="max-w-sm"
-        primaryAction={{
-          label: t('save'),
-          onClick: () => {
+      {/* Layer-2 Sub-Modal: Thêm / Sửa lời nhắc */}
+      <ReminderEditorSheet
+        open={reminderEditorOpen}
+        isEditing={Boolean(editingReminderId)}
+        onClose={() => {
+          setReminderEditorOpen(false);
+          setEditingReminderId(null);
+        }}
+        onSave={() => {
+          if (editingReminderId) {
+            setReminders((prev) =>
+              prev.map((r) =>
+                r.id === editingReminderId
+                  ? {
+                      ...r,
+                      hour: draftRemHour,
+                      minute: draftRemMinute,
+                      days: [...draftRemDays],
+                      label: draftRemLabel.trim() || undefined,
+                    }
+                  : r,
+              ),
+            );
+          } else {
             setReminders((prev) => [
               ...prev,
               {
@@ -356,98 +326,36 @@ export function HabitFormSubSheets({
                 label: draftRemLabel.trim() || undefined,
               },
             ]);
-            setAddReminderOpen(false);
-            void getNotificationPermissionStatus().then((perm) => {
-              if (perm === 'prompt') {
-                void requestNotificationPermission();
-              }
-            });
-          },
+          }
+          setReminderEditorOpen(false);
+          setEditingReminderId(null);
+          void getNotificationPermissionStatus().then((perm) => {
+            if (perm === 'prompt') {
+              void requestNotificationPermission();
+            }
+          });
         }}
-      >
-        <div className="space-y-4">
-          <div className="space-y-1.5">
-            <div className="text-xs font-medium text-[var(--text-secondary)] text-center">
-              {t('reminderTimeLabel')}
-            </div>
-            <WheelPickerFrame className="bg-[var(--bg-surface-2)] p-3 flex items-center justify-center gap-3">
-              <WheelColumn
-                items={HOUR_OPTIONS}
-                value={draftRemHour}
-                onChange={setDraftRemHour}
-                ariaLabel="Reminder Hour"
-                className="w-[68px]"
-                isEditing={remEditingCol === 'hour'}
-                onStartEdit={() => setRemEditingCol('hour')}
-                renderEditor={() => (
-                  <NumericUnitEditor
-                    value={draftRemHour}
-                    max={23}
-                    ariaLabel="Reminder Hour"
-                    onCommit={(h) => {
-                      setDraftRemHour(h);
-                      setRemEditingCol(null);
-                    }}
-                    onCancel={() => setRemEditingCol(null)}
-                  />
-                )}
-              />
-              <span className="text-lg font-bold text-[var(--text-primary)]">:</span>
-              <WheelColumn
-                items={MINUTE_OPTIONS}
-                value={draftRemMinute}
-                onChange={setDraftRemMinute}
-                ariaLabel="Reminder Minute"
-                className="w-[68px]"
-                isEditing={remEditingCol === 'minute'}
-                onStartEdit={() => setRemEditingCol('minute')}
-                renderEditor={() => (
-                  <NumericUnitEditor
-                    value={draftRemMinute}
-                    max={59}
-                    ariaLabel="Reminder Minute"
-                    onCommit={(m) => {
-                      setDraftRemMinute(m);
-                      setRemEditingCol(null);
-                    }}
-                    onCancel={() => setRemEditingCol(null)}
-                  />
-                )}
-              />
-            </WheelPickerFrame>
-          </div>
-
-          <div className="space-y-1.5">
-            <div className="text-xs font-medium text-[var(--text-secondary)]">
-              {t('reminderDaysLabel')}
-            </div>
-            <div className="grid grid-cols-7 gap-1.5">
-              {weekdays.map((d) => {
-                const active = draftRemDays.includes(d.jsDay);
-                return (
-                  <Chip
-                    key={d.jsDay}
-                    size="sm"
-                    variant={active ? 'selected' : 'default'}
-                    onClick={() => toggleReminderDay(d.jsDay)}
-                    aria-pressed={active}
-                    className="w-full h-9 px-0 font-semibold"
-                  >
-                    {d.label}
-                  </Chip>
-                );
-              })}
-            </div>
-          </div>
-
-          <Input
-            value={draftRemLabel}
-            onChange={(e) => setDraftRemLabel(e.target.value)}
-            placeholder={t('reminderLabelOptional')}
-            className="rounded-full"
-          />
-        </div>
-      </AppSheet>
+        onDelete={
+          editingReminderId
+            ? () => {
+                onDeleteReminder(editingReminderId);
+                setReminderEditorOpen(false);
+                setEditingReminderId(null);
+              }
+            : undefined
+        }
+        weekdays={weekdays}
+        draftHour={draftRemHour}
+        setDraftHour={setDraftRemHour}
+        draftMinute={draftRemMinute}
+        setDraftMinute={setDraftRemMinute}
+        draftDays={draftRemDays}
+        onToggleDay={toggleReminderDay}
+        draftLabel={draftRemLabel}
+        setDraftLabel={setDraftRemLabel}
+        editingCol={remEditingCol}
+        setEditingCol={setRemEditingCol}
+      />
 
       {/* Layer-2 Sub-Modal: Tạo danh sách */}
       <AppSheet

@@ -2,15 +2,12 @@ import type { ReactNode } from 'react';
 import {
   Ban,
   Bell,
-  CalendarClock,
-  ChevronDown,
   CircleCheck,
   NotebookPen,
   Plus,
   Scale,
   Smile,
   Timer,
-  Trash2,
 } from 'lucide-react';
 import {
   HelpBubble,
@@ -18,19 +15,18 @@ import {
   type WheelOption,
 } from '@/components/app';
 import {
-  Button,
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Switch,
 } from '@/components/ui';
 import { getWeekdayPickerOrder } from '@/lib/date';
 import { useI18n, type Lang } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import type { HealthConnectAutoSource } from '@/integrations/types';
 import type { HabitList, HabitReminder, HabitType } from '@/types/habit';
+import { ReminderCardList } from './HabitReminderComponents';
 
 export const HOUR_OPTIONS: WheelOption<number>[] = Array.from({ length: 24 }, (_, h) => ({
   value: h,
@@ -231,125 +227,50 @@ export function HabitHealthAutoRow({
 
 export function HabitRemindersSection({
   withTopDivider,
-  remindersOpen,
-  onToggleRemindersOpen,
-  remindersCount,
   sortedReminders,
   onToggleReminderEnabled,
-  onDeleteReminder,
-  onOpenSchedule,
+  onEditReminder,
   onOpenAddReminder,
 }: {
   withTopDivider: boolean;
-  remindersOpen: boolean;
-  onToggleRemindersOpen: () => void;
-  remindersCount: number;
   sortedReminders: HabitReminder[];
   onToggleReminderEnabled: (id: string, enabled: boolean) => void;
-  onDeleteReminder: (id: string) => void;
-  onOpenSchedule: () => void;
+  onEditReminder: (reminder: HabitReminder) => void;
   onOpenAddReminder: () => void;
 }) {
-  const { lang, t } = useI18n();
+  const { t } = useI18n();
 
   return (
     <section
       className={cn(
-        'space-y-3',
+        'space-y-2.5',
         withTopDivider && 'pt-2 border-t border-[var(--border-subtle)]',
       )}
     >
-      <button
-        type="button"
-        onClick={onToggleRemindersOpen}
-        className="w-full min-h-[44px] flex items-center justify-between py-1 cursor-pointer"
-      >
-        <div className="flex items-center gap-2">
-          <Bell className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.75} />
-          <span className="text-[14px] font-semibold text-[var(--text-primary)]">
+      <div className="min-h-[44px] flex items-center justify-between gap-2 py-0.5">
+        <div className="flex items-center gap-2 min-w-0">
+          <Bell className="w-4 h-4 text-[var(--text-secondary)] shrink-0" strokeWidth={1.75} />
+          <span className="text-[14px] font-semibold text-[var(--text-primary)] truncate">
             {t('remindersSectionTitle')}
           </span>
         </div>
-        <ChevronDown
-          className={cn(
-            'w-4 h-4 text-[var(--text-secondary)] transition-transform',
-            !remindersOpen && '-rotate-90',
-          )}
-          strokeWidth={1.75}
-        />
-      </button>
 
-      {remindersOpen ? (
-        <div className="space-y-3">
-          <p className="text-xs text-[var(--text-secondary)] text-center">
-            {t('remindersCountSummary', { count: remindersCount })}
-          </p>
+        <IconButton
+          variant="surface-elevated"
+          size="sm"
+          onClick={onOpenAddReminder}
+          aria-label={t('addReminderBtn')}
+          title={t('addReminderBtn')}
+        >
+          <Plus className="w-4 h-4" strokeWidth={2} />
+        </IconButton>
+      </div>
 
-          {remindersCount > 0 ? (
-            <div className="space-y-2">
-              {sortedReminders.map((rem) => (
-                <div
-                  key={rem.id}
-                  className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-3.5 py-2.5 flex items-center justify-between gap-3"
-                >
-                  <div className="min-w-0">
-                    <div className="text-sm font-bold tabular-nums text-[var(--text-primary)]">
-                      {String(rem.hour).padStart(2, '0')}:{String(rem.minute).padStart(2, '0')}
-                      {rem.label ? (
-                        <span className="ml-2 text-xs font-medium text-[var(--text-secondary)]">
-                          · {rem.label}
-                        </span>
-                      ) : null}
-                    </div>
-                    <div className="text-[11px] text-[var(--text-muted)]">
-                      {formatReminderDays(rem.days, lang)}
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2 shrink-0">
-                    <Switch
-                      checked={rem.enabled}
-                      onCheckedChange={(checked) => onToggleReminderEnabled(rem.id, checked)}
-                      label={t('remindersSectionTitle')}
-                    />
-                    <IconButton
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => onDeleteReminder(rem.id)}
-                      aria-label={t('delete')}
-                      className="text-[var(--text-muted)] hover:bg-[var(--bg-surface)]"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
-                    </IconButton>
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : null}
-
-          <div className="grid grid-cols-2 gap-2.5">
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={onOpenSchedule}
-              className="h-10 text-xs sm:text-[13px]"
-            >
-              <CalendarClock className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.75} />
-              <span>{t('viewScheduleBtn')}</span>
-            </Button>
-
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={onOpenAddReminder}
-              className="h-10 text-xs sm:text-[13px]"
-            >
-              <Plus className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.75} />
-              <span>{t('addReminderBtn')}</span>
-            </Button>
-          </div>
-        </div>
-      ) : null}
+      <ReminderCardList
+        sortedReminders={sortedReminders}
+        onEditReminder={onEditReminder}
+        onToggleReminderEnabled={onToggleReminderEnabled}
+      />
     </section>
   );
 }

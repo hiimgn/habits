@@ -60,11 +60,12 @@ import {
 import { getProgressRingState } from '@/lib/progressRing';
 import type { StatsPeriod } from '@/lib/stats';
 import type { MeasurePeriod } from '@/lib/weightStats';
-import type { Habit, HabitEntry } from '@/types/habit';
+import type { Habit, HabitEntry, HabitReminder } from '@/types/habit';
 import { DetailEntrySubSheets } from './habit-detail/DetailEntrySubSheets';
 import { DetailHistoryListTab } from './habit-detail/DetailHistoryListTab';
 import { DetailMonthCalendarCard } from './habit-detail/DetailMonthCalendarCard';
 import { DetailQuitSubSheets } from './habit-detail/DetailQuitSubSheets';
+import { DetailRemindersSheet } from './habit-detail/DetailRemindersSheet';
 import { DetailTrackRightPanel } from './habit-detail/DetailTrackRightPanel';
 import type { DetailTab } from './habit-detail/habitDetailShared';
 
@@ -86,7 +87,7 @@ interface HabitDetailSheetProps {
   onUpdateEntry?: (entryId: string, value: number, note: string) => void;
   onDeleteEntry?: (entryId: string) => void;
   onAddNote?: (habit: Habit, dateKey: string, note: string) => void;
-  onSkipDay?: (habit: Habit, dateKey: string, mode: SkipMode, note: string) => void;
+  onUpdateHabitReminders?: (habit: Habit, reminders: HabitReminder[]) => Promise<void> | void;
   onOpenTimer?: (habit: Habit) => void;
   onQuitResetAt?: (habit: Habit, atIso: string, note: string) => void;
   onQuitPauseAt?: (habit: Habit, atIso: string, note: string) => void;
@@ -123,7 +124,7 @@ export function HabitDetailSheet({
   onUpdateEntry,
   onDeleteEntry,
   onAddNote,
-  onSkipDay,
+  onUpdateHabitReminders,
   onOpenTimer,
   onQuitResetAt,
   onQuitPauseAt,
@@ -176,11 +177,8 @@ export function HabitDetailSheet({
   const [inputMins, setInputMins] = useState('0');
   const [inputNote, setInputNote] = useState('');
 
-  // >> Skip modal state
-  const [skipModalOpen, setSkipModalOpen] = useState(false);
-  const [skipMode, setSkipMode] = useState<SkipMode>('fail');
-  const [skipNoteOpen, setSkipNoteOpen] = useState(false);
-  const [skipNote, setSkipNote] = useState('');
+  // Quick Reminders modal state
+  const [remindersModalOpen, setRemindersModalOpen] = useState(false);
 
   // Quit action modal ("Ghi nhận mới": Reset / Pause / Resume)
   const [quitActionModalOpen, setQuitActionModalOpen] = useState(false);
@@ -236,9 +234,7 @@ export function HabitDetailSheet({
     setNoteOpen(false);
     setNoteInput('');
     setInputModalOpen(false);
-    setSkipModalOpen(false);
-    setSkipNoteOpen(false);
-    setSkipNote('');
+    setRemindersModalOpen(false);
     setQuitActionModalOpen(false);
     setQuitActionError(null);
     setQuitEditModalOpen(false);
@@ -440,13 +436,6 @@ export function HabitDetailSheet({
     }
     setInputNote('');
     setInputModalOpen(true);
-  };
-
-  const openSkipModal = () => {
-    setSkipMode(selectedDaySkip === 'preserve' ? 'preserve' : 'fail');
-    setSkipNote('');
-    setSkipNoteOpen(false);
-    setSkipModalOpen(true);
   };
 
   const openQuitActionModal = (mode: 'reset' | 'pause' | 'resume') => {
@@ -999,7 +988,7 @@ export function HabitDetailSheet({
             noteInput={noteInput}
             setNoteInput={setNoteInput}
             onOpenInputModal={openInputModal}
-            onOpenSkipModal={openSkipModal}
+            onOpenRemindersModal={() => setRemindersModalOpen(true)}
             onOpenTimer={onOpenTimer}
             onOpenQuitActionModal={openQuitActionModal}
             onOpenQuitEditModal={openQuitEditModal}
@@ -1088,16 +1077,7 @@ export function HabitDetailSheet({
         onCloseDetail={onClose}
         onArchiveHabit={onArchiveHabit}
         onDeleteHabit={onDeleteHabit}
-        onSkipDay={onSkipDay}
         onDeleteEntry={onDeleteEntry}
-        skipModalOpen={skipModalOpen}
-        setSkipModalOpen={setSkipModalOpen}
-        skipMode={skipMode}
-        setSkipMode={setSkipMode}
-        skipNoteOpen={skipNoteOpen}
-        setSkipNoteOpen={setSkipNoteOpen}
-        skipNote={skipNote}
-        setSkipNote={setSkipNote}
         allStreaksOpen={allStreaksOpen}
         setAllStreaksOpen={setAllStreaksOpen}
         inputModalOpen={inputModalOpen}
@@ -1124,6 +1104,13 @@ export function HabitDetailSheet({
         onSubmitEditEntry={submitEditEntry}
         confirmDeleteOpen={confirmDeleteOpen}
         setConfirmDeleteOpen={setConfirmDeleteOpen}
+      />
+
+      <DetailRemindersSheet
+        open={remindersModalOpen}
+        habit={habit}
+        onClose={() => setRemindersModalOpen(false)}
+        onUpdateHabitReminders={onUpdateHabitReminders}
       />
 
       <DetailQuitSubSheets

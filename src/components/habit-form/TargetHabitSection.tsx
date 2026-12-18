@@ -67,20 +67,17 @@ export interface TargetHabitSectionProps {
   setListId: (next: string) => void;
   healthAutoSource: HealthConnectAutoSource;
   setHealthAutoSource: (next: HealthConnectAutoSource) => void;
+  showHealthAutoRow: boolean;
   timerSettingsSummary: string;
-  remindersOpen: boolean;
-  onToggleRemindersOpen: () => void;
-  remindersCount: number;
   sortedReminders: HabitReminder[];
   onToggleReminderEnabled: (id: string, enabled: boolean) => void;
-  onDeleteReminder: (id: string) => void;
+  onEditReminder: (reminder: HabitReminder) => void;
   handleSelectUnit: (nextUnit: string, nextPlural?: string) => void;
   onOpenCustomUnit: () => void;
   onOpenCustomPeriod: () => void;
   onOpenIncrement: () => void;
   onOpenCreateList: () => void;
   onOpenTimerSettings: () => void;
-  onOpenSchedule: () => void;
   onOpenAddReminder: () => void;
 }
 
@@ -120,20 +117,17 @@ export function TargetHabitSection({
   setListId,
   healthAutoSource,
   setHealthAutoSource,
+  showHealthAutoRow,
   timerSettingsSummary,
-  remindersOpen,
-  onToggleRemindersOpen,
-  remindersCount,
   sortedReminders,
   onToggleReminderEnabled,
-  onDeleteReminder,
+  onEditReminder,
   handleSelectUnit,
   onOpenCustomUnit,
   onOpenCustomPeriod,
   onOpenIncrement,
   onOpenCreateList,
   onOpenTimerSettings,
-  onOpenSchedule,
   onOpenAddReminder,
 }: TargetHabitSectionProps) {
   const { lang, t } = useI18n();
@@ -611,8 +605,8 @@ export function TargetHabitSection({
           onOpenCreateList={onOpenCreateList}
         />
 
-        {/* Tự động từ Health Connect (chỉ cho thói quen Số lượng & Hẹn giờ) */}
-        {type === 'count' || type === 'timer' ? (
+        {/* Tự động từ Health Connect (chỉ hiển thị khi phù hợp ngữ cảnh) */}
+        {showHealthAutoRow ? (
           <HabitHealthAutoRow
             healthAutoSource={healthAutoSource}
             onChangeHealthAutoSource={setHealthAutoSource}
@@ -650,13 +644,9 @@ export function TargetHabitSection({
 
       <HabitRemindersSection
         withTopDivider={false}
-        remindersOpen={remindersOpen}
-        onToggleRemindersOpen={onToggleRemindersOpen}
-        remindersCount={remindersCount}
         sortedReminders={sortedReminders}
         onToggleReminderEnabled={onToggleReminderEnabled}
-        onDeleteReminder={onDeleteReminder}
-        onOpenSchedule={onOpenSchedule}
+        onEditReminder={onEditReminder}
         onOpenAddReminder={onOpenAddReminder}
       />
     </>

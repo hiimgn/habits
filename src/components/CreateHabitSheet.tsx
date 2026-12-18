@@ -12,6 +12,7 @@ interface CreateHabitSheetProps {
   open: boolean;
   existingHabits: Habit[];
   customLists: HabitList[];
+  healthConnectConnected?: boolean;
   onClose: () => void;
   onCreateCustomList: (name: string) => Promise<HabitList> | HabitList;
   onSave: (values: HabitDraft) => Promise<boolean> | boolean | void;
@@ -114,6 +115,7 @@ export function CreateHabitSheet({
   open,
   existingHabits,
   customLists,
+  healthConnectConnected = false,
   onClose,
   onCreateCustomList,
   onSave,
@@ -219,6 +221,7 @@ export function CreateHabitSheet({
           initialValues={formDraft}
           existingHabits={existingHabits}
           customLists={customLists}
+          healthConnectConnected={healthConnectConnected}
           onCreateCustomList={onCreateCustomList}
           onClose={onClose}
           onSave={async (values) => {

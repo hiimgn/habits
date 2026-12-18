@@ -7,7 +7,7 @@ import {
   type SetStateAction,
 } from 'react';
 import {
-  FastForward,
+  Bell,
   Hash,
   Pause,
   Play,
@@ -76,7 +76,7 @@ export interface DetailTrackRightPanelProps {
   noteInput: string;
   setNoteInput: (next: string) => void;
   onOpenInputModal: () => void;
-  onOpenSkipModal: () => void;
+  onOpenRemindersModal: () => void;
   onOpenTimer?: (habit: Habit) => void;
   onOpenQuitActionModal: (mode: 'reset' | 'pause' | 'resume') => void;
   onOpenQuitEditModal: () => void;
@@ -119,7 +119,7 @@ export function DetailTrackRightPanel({
   noteInput,
   setNoteInput,
   onOpenInputModal,
-  onOpenSkipModal,
+  onOpenRemindersModal,
   onOpenTimer,
   onOpenQuitActionModal,
   onOpenQuitEditModal,
@@ -495,39 +495,39 @@ export function DetailTrackRightPanel({
           </div>
         )}
 
-        {/* 4-Button Quick Action Row (# Nhập | Bộ hẹn giờ | >> Bỏ qua | Ghi chú) */}
+        {/* 4-Button Quick Action Row (# Nhập | Bộ hẹn giờ | 🔔 Lời nhắc | Ghi chú) */}
         {!isReadOnly ? (
           targetBased ? (
-            <div className="grid grid-cols-12 gap-2">
+            <div className="flex items-center gap-2">
               <Button
                 type="button"
                 variant="secondary"
                 onClick={onOpenInputModal}
-                className="col-span-4 h-11 lg:h-10 text-xs sm:text-[13px] font-semibold"
+                className="flex-1 min-w-0 h-11 lg:h-10 px-3 text-xs sm:text-[13px] font-semibold"
               >
-                <Hash className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.75} />
-                <span>{t('detailActionInput')}</span>
+                <Hash className="w-4 h-4 text-[var(--text-secondary)] shrink-0" strokeWidth={1.75} />
+                <span className="truncate">{t('detailActionInput')}</span>
               </Button>
 
               <Button
                 type="button"
                 variant="secondary"
                 onClick={() => onOpenTimer?.(habit)}
-                className="col-span-4 h-11 lg:h-10 text-xs sm:text-[13px] font-semibold"
+                className="flex-1 min-w-0 h-11 lg:h-10 px-3 text-xs sm:text-[13px] font-semibold"
               >
-                <Timer className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.75} />
+                <Timer className="w-4 h-4 text-[var(--text-secondary)] shrink-0" strokeWidth={1.75} />
                 <span className="truncate">{t('detailActionTimer')}</span>
               </Button>
 
               <Button
                 type="button"
-                variant={selectedDaySkip ? 'primary' : 'secondary'}
-                onClick={onOpenSkipModal}
-                title={t('detailActionSkip')}
-                aria-label={t('detailActionSkip')}
-                className="col-span-2 h-11 lg:h-10 px-0"
+                variant={(habit.reminders ?? []).some((r) => r.enabled) ? 'primary' : 'secondary'}
+                onClick={onOpenRemindersModal}
+                title={t('remindersSectionTitle')}
+                aria-label={t('remindersSectionTitle')}
+                className="w-11 h-11 lg:w-10 lg:h-10 shrink-0 rounded-full p-0"
               >
-                <FastForward className="w-4 h-4" strokeWidth={1.75} />
+                <Bell className="w-4 h-4" strokeWidth={1.75} />
               </Button>
 
               <Button
@@ -536,7 +536,7 @@ export function DetailTrackRightPanel({
                 onClick={() => setNoteOpen((v) => !v)}
                 title={t('detailActionNote')}
                 aria-label={t('detailActionNote')}
-                className="col-span-2 h-11 lg:h-10 px-0"
+                className="w-11 h-11 lg:w-10 lg:h-10 shrink-0 rounded-full p-0"
               >
                 <SquarePen className="w-4 h-4" strokeWidth={1.75} />
               </Button>
