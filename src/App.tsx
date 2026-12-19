@@ -807,13 +807,10 @@ export function App() {
     handleUpdateEntry,
   } = useProgressActions({
     entries,
-    settings,
     todayKey,
     reloadFromDb,
     upsertLocalEntries,
     handleAddNote,
-    showToast,
-    t,
   });
 
   const {
