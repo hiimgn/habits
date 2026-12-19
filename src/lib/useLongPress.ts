@@ -5,8 +5,8 @@ export interface UseLongPressOptions {
   delayMs?: number;
   /** Pointer movement threshold (px) that cancels the long-press (prevents firing while scrolling). */
   moveTolerancePx?: number;
-  /** Called once when the user holds long enough without moving past `moveTolerancePx`. */
-  onLongPress: () => void;
+  /** Called once when the user holds long enough without moving past `moveTolerancePx`. Receives the pressed element. */
+  onLongPress: (target: HTMLElement) => void;
   /** Disable long-press detection. */
   disabled?: boolean;
 }
@@ -42,6 +42,7 @@ export function useLongPress({
       firedRef.current = false;
       clearTimer();
       startPosRef.current = { x: e.clientX, y: e.clientY };
+      const target = e.currentTarget as HTMLElement;
       timerRef.current = window.setTimeout(() => {
         timerRef.current = null;
         startPosRef.current = null;
@@ -53,7 +54,7 @@ export function useLongPress({
             // Ignore vibration failures on unsupported devices
           }
         }
-        onLongPress();
+        onLongPress(target);
       }, delayMs);
     },
     [disabled, delayMs, clearTimer, onLongPress],

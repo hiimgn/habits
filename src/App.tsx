@@ -14,7 +14,7 @@ import { MonthlyView } from '@/components/MonthlyView';
 import { QuitResetModal } from '@/components/QuitResetModal';
 import { TaskFormModal } from '@/components/TaskFormModal';
 import { DetailRemindersSheet } from '@/components/habit-detail/DetailRemindersSheet';
-import { HabitQuickActionsSheet } from '@/components/habit-detail/HabitQuickActionsSheet';
+import { HabitContextMenu, type HabitContextMenuTarget } from '@/components/HabitContextMenu';
 import { TimerDrawer, formatClock, getTimerElapsedMs, getTimerElapsedSeconds } from '@/components/TimerDrawer';
 import { TimerQuickModal } from '@/components/TimerQuickModal';
 import { AppSheet, AppSidebar, BottomNav, HelpBubbleProvider } from '@/components/app';
@@ -274,7 +274,7 @@ export function App() {
     getEffectiveDateKey(new Date(), DEFAULT_SETTINGS.dayRolloverHour),
   );
   const [detailHabitId, setDetailHabitId] = useState<string | null>(null);
-  const [quickActionsHabitId, setQuickActionsHabitId] = useState<string | null>(null);
+  const [habitContextMenu, setHabitContextMenu] = useState<{ habitId: string; anchor: HTMLElement } | null>(null);
   const [quickRemindersHabitId, setQuickRemindersHabitId] = useState<string | null>(null);
   const [returnToDetailId, setReturnToDetailId] = useState<string | null>(null);
   const isDesktop = useIsDesktop();
@@ -824,52 +824,13 @@ export function App() {
   });
 
   const detailHabit = habits.find((h) => h.id === detailHabitId) || null;
-  const quickActionsHabit = habits.find((h) => h.id === quickActionsHabitId && !h.deletedAt && !h.archived) || null;
+  const habitContextMenuTarget = useMemo<HabitContextMenuTarget | null>(() => {
+    if (!habitContextMenu) return null;
+    const habit = habits.find((h) => h.id === habitContextMenu.habitId && !h.deletedAt && !h.archived);
+    return habit ? { habit, anchor: habitContextMenu.anchor } : null;
+  }, [habitContextMenu, habits]);
   const quickRemindersHabit = habits.find((h) => h.id === quickRemindersHabitId && !h.deletedAt && !h.archived) || null;
 
-  const quickActionsGroupInfo = useMemo(() => {
-    if (!quickActionsHabit) return { index: -1, siblings: [] as Habit[] };
-    const grouped = groupHabitsByPeriod(getActiveHabits(habits).filter((h) => h.type !== 'task'));
-    for (const g of grouped) {
-      const idx = g.habits.findIndex((h) => h.id === quickActionsHabit.id);
-      if (idx >= 0) {
-        const siblings = [...g.habits].sort((a, b) => a.sortOrder - b.sortOrder);
-        return {
-          index: siblings.findIndex((h) => h.id === quickActionsHabit.id),
-          siblings,
-        };
-      }
-    }
-    return { index: -1, siblings: [] as Habit[] };
-  }, [quickActionsHabit, habits]);
-
-  const handleMoveHabit = useCallback(
-    async (habit: Habit, direction: 'up' | 'down') => {
-      const grouped = groupHabitsByPeriod(getActiveHabits(habits).filter((h) => h.type !== 'task'));
-      let siblings: Habit[] = [];
-      for (const g of grouped) {
-        if (g.habits.some((h) => h.id === habit.id)) {
-          siblings = [...g.habits].sort((a, b) => a.sortOrder - b.sortOrder);
-          break;
-        }
-      }
-      const idx = siblings.findIndex((h) => h.id === habit.id);
-      const swapIdx = direction === 'up' ? idx - 1 : idx + 1;
-      if (idx < 0 || swapIdx < 0 || swapIdx >= siblings.length) return;
-      const reordered = [...siblings];
-      const [moved] = reordered.splice(idx, 1);
-      reordered.splice(swapIdx, 0, moved);
-      const nowIso = new Date().toISOString();
-      const updates: Habit[] = reordered.map((h, i) => ({
-        ...h,
-        sortOrder: i,
-        updatedAt: nowIso,
-      }));
-      await db.habits.bulkPut(updates);
-      upsertLocalHabits(updates);
-    },
-    [habits, upsertLocalHabits],
-  );
   const timerQuickHabit = habits.find((h) => h.id === timerQuickHabitId) || null;
   const quitResetHabit = habits.find((h) => h.id === quitResetHabitId) || null;
   const moodHabit = moodEntryModal
@@ -1009,7 +970,9 @@ export function App() {
                 onOpenTimer={() => setTimerDrawerOpen(true)}
                 onSelectHabit={(h) => setDetailHabitId(h.id)}
                 onQuickAction={handleQuickAction}
-                onLongPressHabit={(h) => setQuickActionsHabitId(h.id)}
+                onLongPressHabit={(h, anchor) =>
+                  setHabitContextMenu((prev) => (prev?.habitId === h.id ? prev : { habitId: h.id, anchor }))
+                }
                 onRefresh={async () => {
                   if (!IS_STANDALONE && getEffectiveServerBaseUrl(settings.serverUrl) !== null) {
                     try {
@@ -1530,17 +1493,9 @@ export function App() {
             onConfirmReset={handleConfirmQuitReset}
           />
 
-          <HabitQuickActionsSheet
-            habit={quickActionsHabit}
-            canMoveUp={quickActionsGroupInfo.index > 0}
-            canMoveDown={
-              quickActionsGroupInfo.index >= 0 &&
-              quickActionsGroupInfo.index < quickActionsGroupInfo.siblings.length - 1
-            }
-            onClose={() => setQuickActionsHabitId(null)}
-            onMove={(h, dir) => {
-              void handleMoveHabit(h, dir);
-            }}
+          <HabitContextMenu
+            target={habitContextMenuTarget}
+            onClose={() => setHabitContextMenu(null)}
             onOpenReminders={(h) => setQuickRemindersHabitId(h.id)}
             onEdit={(h) => {
               setEditingHabit(h);
@@ -1652,7 +1607,7 @@ interface HabitsTabStageProps {
   onOpenTimer: () => void;
   onSelectHabit: (habit: Habit) => void;
   onQuickAction: (habit: Habit) => void;
-  onLongPressHabit?: (habit: Habit) => void;
+  onLongPressHabit?: (habit: Habit, anchor: HTMLElement) => void;
   onRefresh: () => Promise<void>;
 }
 
