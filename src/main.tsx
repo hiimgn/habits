@@ -40,6 +40,16 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, BoundaryState>
   }
 }
 
+// Native-app feel: suppress the long-press context menu on touch devices,
+// except inside editable fields or opt-in `.select-text` content.
+if (typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches) {
+  document.addEventListener('contextmenu', (e) => {
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('input, textarea, [contenteditable="true"], .select-text')) return;
+    e.preventDefault();
+  });
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <AppErrorBoundary>

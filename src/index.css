@@ -344,6 +344,28 @@ html, body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+/* Native-app feel: no long-press text selection, callout or drag ghost on UI chrome */
+body {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+img,
+svg {
+  -webkit-user-drag: none;
+}
+
+/* Keep editing & copying working inside form fields and opt-in content */
+input,
+textarea,
+[contenteditable="true"],
+.select-text {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+
 main {
   overflow-anchor: none;
 }
