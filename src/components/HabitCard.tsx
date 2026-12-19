@@ -48,6 +48,7 @@ import { getLatestMoodEntry, getLatestWeightEntry } from '@/lib/measureRecords';
 import { formatMoodScoreDisplay } from '@/lib/mood';
 import { computeMoodMiniSparkline } from '@/lib/moodStats';
 import { getProgressRingState } from '@/lib/progressRing';
+import { useLongPress } from '@/lib/useLongPress';
 import { cn } from '@/lib/utils';
 import {
   computeWeightMiniSparkline,
@@ -75,6 +76,7 @@ interface HabitCardProps {
   onSelectHabit: (habit: Habit) => void;
   onSelectDateKey: (dateKey: string) => void;
   onQuickAction: (habit: Habit) => void;
+  onLongPressHabit?: (habit: Habit) => void;
 }
 
 function LiveQuitSubtitle({
@@ -171,8 +173,13 @@ export const HabitCard = memo(function HabitCard({
   onSelectHabit,
   onSelectDateKey,
   onQuickAction,
+  onLongPressHabit,
 }: HabitCardProps) {
   const { lang, t } = useI18n();
+  const { handlers: longPressHandlers, consumeLongPressClick } = useLongPress({
+    disabled: !onLongPressHabit,
+    onLongPress: () => onLongPressHabit?.(habit),
+  });
   const sparklineGradId = useId().replace(/:/g, '');
   const goalType = habit.goalType || 'positive';
   const targetBased = isTargetHabit(habit);
@@ -308,7 +315,11 @@ export const HabitCard = memo(function HabitCard({
 
   return (
     <Card
-      onClick={() => onSelectHabit(habit)}
+      {...longPressHandlers}
+      onClick={() => {
+        if (consumeLongPressClick()) return;
+        onSelectHabit(habit);
+      }}
       className={cn(
         'hover:border-[var(--border-strong)]/80 transition-colors overflow-hidden cursor-pointer',
         viewMode === 'compact' ? 'px-3.5 py-2.5' : 'p-3.5',
@@ -320,6 +331,7 @@ export const HabitCard = memo(function HabitCard({
           type="button"
           onClick={(e) => {
             e.stopPropagation();
+            if (consumeLongPressClick()) return;
             onSelectHabit(habit);
           }}
           className="flex items-center gap-2 min-w-0 text-left cursor-pointer group"

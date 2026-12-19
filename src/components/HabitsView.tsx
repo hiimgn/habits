@@ -99,6 +99,7 @@ interface HabitsViewProps {
   onOpenTimer: () => void;
   onSelectHabit: (habit: Habit) => void;
   onQuickAction: (habit: Habit) => void;
+  onLongPressHabit?: (habit: Habit) => void;
   onRefresh?: () => Promise<void> | void;
 }
 
@@ -157,6 +158,7 @@ interface PeriodHabitGridProps {
   onSelectHabit: (habit: Habit) => void;
   onSelectDateKey: (dateKey: string) => void;
   onQuickAction: (habit: Habit) => void;
+  onLongPressHabit?: (habit: Habit) => void;
 }
 
 function PeriodHabitGrid({
@@ -176,6 +178,7 @@ function PeriodHabitGrid({
   onSelectHabit,
   onSelectDateKey,
   onQuickAction,
+  onLongPressHabit,
 }: PeriodHabitGridProps) {
   recordLayoutRender('PeriodHabitGrid');
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -403,6 +406,7 @@ function PeriodHabitGrid({
               onSelectHabit={onSelectHabit}
               onSelectDateKey={onSelectDateKey}
               onQuickAction={onQuickAction}
+              onLongPressHabit={onLongPressHabit}
             />
           </div>
         </div>
@@ -677,6 +681,7 @@ export const HabitsView = memo(function HabitsView({
   onOpenTimer,
   onSelectHabit,
   onQuickAction,
+  onLongPressHabit,
   onRefresh,
 }: HabitsViewProps) {
   recordLayoutRender('HabitsView');
@@ -1328,6 +1333,7 @@ export const HabitsView = memo(function HabitsView({
                             onSelectHabit={onSelectHabit}
                             onSelectDateKey={onSelectDateKey}
                             onQuickAction={onQuickAction}
+                            onLongPressHabit={onLongPressHabit}
                           />
                         );
                       }}
@@ -1350,6 +1356,7 @@ export const HabitsView = memo(function HabitsView({
                       onSelectHabit={onSelectHabit}
                       onSelectDateKey={onSelectDateKey}
                       onQuickAction={onQuickAction}
+                      onLongPressHabit={onLongPressHabit}
                     />
                   )
                 }
