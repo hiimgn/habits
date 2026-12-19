@@ -76,7 +76,7 @@ interface HabitCardProps {
   onSelectHabit: (habit: Habit) => void;
   onSelectDateKey: (dateKey: string) => void;
   onQuickAction: (habit: Habit) => void;
-  onLongPressHabit?: (habit: Habit) => void;
+  onLongPressHabit?: (habit: Habit, anchor: HTMLElement) => void;
 }
 
 function LiveQuitSubtitle({
@@ -178,7 +178,7 @@ export const HabitCard = memo(function HabitCard({
   const { lang, t } = useI18n();
   const { handlers: longPressHandlers, consumeLongPressClick } = useLongPress({
     disabled: !onLongPressHabit,
-    onLongPress: () => onLongPressHabit?.(habit),
+    onLongPress: (anchor) => onLongPressHabit?.(habit, anchor),
   });
   const sparklineGradId = useId().replace(/:/g, '');
   const goalType = habit.goalType || 'positive';
@@ -316,6 +316,12 @@ export const HabitCard = memo(function HabitCard({
   return (
     <Card
       {...longPressHandlers}
+      onContextMenu={(e) => {
+        // Right-click on desktop, and the native long-press menu on touch devices.
+        if (!onLongPressHabit) return;
+        e.preventDefault();
+        onLongPressHabit(habit, e.currentTarget);
+      }}
       onClick={() => {
         if (consumeLongPressClick()) return;
         onSelectHabit(habit);

@@ -99,7 +99,7 @@ interface HabitsViewProps {
   onOpenTimer: () => void;
   onSelectHabit: (habit: Habit) => void;
   onQuickAction: (habit: Habit) => void;
-  onLongPressHabit?: (habit: Habit) => void;
+  onLongPressHabit?: (habit: Habit, anchor: HTMLElement) => void;
   onRefresh?: () => Promise<void> | void;
 }
 
@@ -158,7 +158,7 @@ interface PeriodHabitGridProps {
   onSelectHabit: (habit: Habit) => void;
   onSelectDateKey: (dateKey: string) => void;
   onQuickAction: (habit: Habit) => void;
-  onLongPressHabit?: (habit: Habit) => void;
+  onLongPressHabit?: (habit: Habit, anchor: HTMLElement) => void;
 }
 
 function PeriodHabitGrid({
