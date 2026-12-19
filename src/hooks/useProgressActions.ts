@@ -1,32 +1,25 @@
-import { formatFullDate, getHabitStepAmount, isHoursUnit, resolveEntryTimestampIso, type SkipMode } from '@/lib/date';
+import { getHabitStepAmount, isHoursUnit, resolveEntryTimestampIso } from '@/lib/date';
 import { db } from '@/lib/db';
-import type { TKey } from '@/lib/i18n';
 import { JOURNAL_FREE_NOTE_HABIT_ID, updateFreeNote } from '@/lib/journalNotes';
 import { createId } from '@/lib/utils';
-import type { AppSettings, Habit, HabitEntry } from '@/types/habit';
+import type { Habit, HabitEntry } from '@/types/habit';
 
 export interface UseProgressActionsParams {
   entries: HabitEntry[];
-  settings: AppSettings;
   todayKey: string;
   reloadFromDb: () => Promise<void>;
   upsertLocalEntries: (updated: HabitEntry[]) => void;
   /** From useNoteActions. */
   handleAddNote: (habitId: string, dateKey: string, note: string) => Promise<void>;
-  showToast: (msg: string) => void;
-  t: (key: TKey, params?: Record<string, string | number>) => string;
 }
 
-/** Progress entries per day: add / toggle / subtract / adjust / set total / edit entry / skip day. */
+/** Progress entries per day: add / toggle / subtract / adjust / set total / edit entry. */
 export function useProgressActions({
   entries,
-  settings,
   todayKey,
   reloadFromDb,
   upsertLocalEntries,
   handleAddNote,
-  showToast,
-  t,
 }: UseProgressActionsParams) {
   const addProgressEntry = async (
     habit: Habit,
@@ -222,38 +215,6 @@ export function useProgressActions({
     await reloadFromDb();
   };
 
-  const handleSkipDay = async (
-    habit: Habit,
-    dateKey: string,
-    mode: SkipMode,
-    note: string,
-  ) => {
-    if (dateKey > todayKey) return;
-    const nowIso = new Date().toISOString();
-    const existingSkips = entries.filter(
-      (e) => !e.deletedAt && e.habitId === habit.id && e.dateKey === dateKey && e.kind === 'skip',
-    );
-    const updates: HabitEntry[] = existingSkips.map((e) => ({
-      ...e,
-      deletedAt: nowIso,
-      updatedAt: nowIso,
-    }));
-    updates.push({
-      id: createId(),
-      habitId: habit.id,
-      dateKey,
-      kind: 'skip',
-      value: mode === 'preserve' ? 1 : 0,
-      note: note.trim(),
-      occurredAt: nowIso,
-      updatedAt: nowIso,
-      deletedAt: null,
-    });
-    await db.entries.bulkPut(updates);
-    upsertLocalEntries(updates);
-    showToast(t('toastSkippedDay', { date: formatFullDate(dateKey, settings.language) }));
-  };
-
   return {
     addProgressEntry,
     toggleDayProgress,
@@ -261,6 +222,5 @@ export function useProgressActions({
     handleAdjustDayProgress,
     handleSetDayTotal,
     handleUpdateEntry,
-    handleSkipDay,
   };
 }

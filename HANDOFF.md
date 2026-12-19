@@ -1,117 +1,97 @@
-# HANDOFF.md — Habits (Monochrome Tracker)
+# HANDOFF.md — Habits
 
-## 1. Tổng quan ứng dụng & Mục tiêu chính
-**Habits** là ứng dụng theo dõi thói quen, công việc, bấm giờ và nhật ký cá nhân, thiết kế theo phong cách tối giản **Đen - Trắng (Monochrome)** với giao diện Tối và Sáng tương phản cao.
+Tài liệu kỹ thuật cho người (hoặc AI) tiếp tục phát triển. Quy tắc giao diện nằm ở [DESIGN.md](DESIGN.md) và là bắt buộc khi sửa UI. Cách cài đặt nằm ở [HUONG_DAN_CAI_DAT.md](HUONG_DAN_CAI_DAT.md).
 
-Mục tiêu cốt lõi:
-- **Không giới hạn** số lượng thói quen.
-- **Offline-First:** Lưu toàn bộ dữ liệu cục bộ trên trình duyệt/điện thoại bằng `IndexedDB` (`Dexie`), dùng được ở giảng đường hoặc khi mất mạng.
-- **Đồng bộ 2 chiều qua mạng LAN (`:1606`):** Đồng bộ delta theo `UUID` + `updatedAt` + `server_seq` về **NAS OpenMediaVault (OMV)** chạy Docker + SQLite, kèm tính năng **Xuất/Nhập gộp file `.json`** qua cáp USB Type-C.
-- **Hỗ trợ đa thiết bị:** Chạy trên trình duyệt PC/Web, đóng gói Android `.apk` qua **Capacitor** (cấu hình sẵn cho Samsung Galaxy S20 FE / Android 13 với `usesCleartextTraffic="true"` để gọi HTTP nội bộ tới NAS).
+## 1. Công nghệ
 
----
+- **Frontend:** React 19, TypeScript 7, Vite 8, Tailwind CSS 4, Radix UI, `vaul` (sheet), Recharts, `lucide-react`.
+- **Dữ liệu client:** Dexie (IndexedDB), DB `habits-db` hiện ở **version 6**, 3 bảng `habits`, `entries`, `meta`.
+- **Server:** Node.js 22+, chỉ dùng module có sẵn (`node:http`, `node:sqlite`, `node:crypto`), không có dependency lúc chạy.
+- **Android:** Capacitor 9, `minSdk 26`, `targetSdk 35`. Có hai plugin native: `HealthConnectPlugin.kt`, `SystemBarsPlugin.java`.
+- **Deploy:** Docker (`node:22-alpine`, nhiều stage), compose mở cổng `1606`.
+- **CI:** `.github/workflows/build-apk.yml` chạy `npm ci`, `npm test`, rồi build hai APK debug.
 
-## 2. Tech Stack
-- **Frontend:** `React 19`, `TypeScript 7`, `Vite 8`, `Capacitor 9`, `Tailwind CSS v4` (`@tailwindcss/vite`), `lucide-react`, `clsx`, `tailwind-merge`.
-- **Offline Database (Client):** `Dexie.js` (`IndexedDB`, lưu `habits`, `entries`, `meta`).
-- **Backend (NAS Sync & Static Host):** `Node.js 22 LTS` sử dụng các module tích hợp sẵn (`node:http`, `node:sqlite` `DatabaseSync`, `node:fs`, `node:path`) — **không cần dependencies bên ngoài lúc runtime**.
-- **Mobile Packaging:** `Capacitor 7` (`@capacitor/core`, `@capacitor/cli`, `@capacitor/android`) + GitHub Actions workflow `.github/workflows/build-apk.yml` build Debug APK.
-- **Containerization:** `Dockerfile` (`node:22-alpine` multi-stage) + `docker-compose.yml` (cổng `1606`).
-- **Auth / Bảo mật LAN:** Tùy chọn biến môi trường `SYNC_PIN` kiểm tra qua header `x-sync-pin` trên `/api/sync` và `/api/export`.
+`targetSdk` được giữ dưới 37 có chủ đích: API 37 đòi quyền runtime `ACCESS_LOCAL_NETWORK` để gọi LAN. Đừng nâng nếu chưa xử lý quyền này.
 
----
+## 2. Hai bản build
 
-## 3. Cấu trúc thư mục & Vai trò từng module
+| | Bản chính | Standalone |
+|---|---|---|
+| Cờ build | mặc định | `VITE_STANDALONE=1` |
+| `appId` | `local.habits.mono` | `local.habits.standalone` |
+| Đồng bộ NAS | có | không |
+
+Bản standalone dùng alias của Vite thay `@/lib/sync` bằng `src/lib/sync.standalone.ts` (bản rỗng). CI kiểm tra bundle standalone không còn chuỗi `/api/(sync|pin|export|health)`. Cờ đọc ở runtime qua `IS_STANDALONE` trong `src/lib/buildMode.ts`.
+
+## 3. Cấu trúc thư mục
 
 ```text
-habits/
-├── server/
-│   ├── index.mjs              # Server HTTP cổng 1606 + SQLite WAL + API /api/health, /api/sync, /api/export + static SPA
-│   └── sync.test.mjs          # Unit test (node:test) kiểm tra gộp offline 2 thiết bị, sinceSeq và SYNC_PIN
-├── src/
-│   ├── App.tsx                # Root component: state chính, Dexie reload, I18nContext, điều hướng Mobile/Desktop, modals
-│   ├── main.tsx               # Entry point React
-│   ├── index.css              # Biến CSS chủ đề Monochrome (OLED / Dark / Light), chip tones & scrollbar
-│   ├── types/
-│   │   └── habit.ts           # Định nghĩa Habit, HabitDraft, HabitEntry, AppSettings, ActiveTimerState
-│   ├── lib/
-│   │   ├── db.ts              # Dexie schema, DEFAULT_SETTINGS, seed dữ liệu mẫu, clear/restore data
-│   │   ├── sync.ts            # Đồng bộ 2 chiều qua LAN (/api/sync), ping server, Export/Import Smart Merge JSON
-│   │   ├── date.ts            # Xử lý ngày (dayRolloverHour), tuần T2..CN, chuỗi Streak, tính ngày Từ bỏ theo ngày chọn
-│   │   ├── i18n.tsx           # Từ điển song ngữ Tiếng Việt / English (mặc định vi) + displayUnit()
-│   │   ├── mood.ts            # 5 mức Tâm trạng (1..5) song ngữ
-│   │   ├── suggestions.ts     # Danh mục gợi ý thói quen song ngữ cho trang Thói quen mới
-│   │   └── utils.ts           # cn(), createId(), normalizeVietnamese(), matchesSearch()
-│   └── components/
-│       ├── ui.tsx             # Các component cơ bản chuẩn monochrome (Button, Card, Input, Switch, ModalSheet)
-│       ├── HabitsView.tsx     # Màn hình chính: thanh tuần, menu trượt bên trái (nút 3 gạch), lọc/tìm kiếm, speed-dial +
-│       ├── HabitCard.tsx      # Thẻ thói quen hỗ trợ 4 chế độ hiển thị: Thu gọn / Hằng tuần / Hằng tháng / Hằng năm
-│       ├── TaskCard.tsx       # Thẻ công việc (Tasks) với trạng thái Hôm nay / Quá hạn / Hoàn thành
-│       ├── NewHabitPage.tsx   # Trang "Thói quen mới" với các nhóm gợi ý cuộn ngang, Tìm thói quen & Tự tạo thói quen
-│       ├── HabitFormModal.tsx # Hộp thoại tạo/sửa thói quen (Số lượng, Bấm giờ, Từ bỏ, Tâm trạng, Cân nặng)
-│       ├── TaskFormModal.tsx  # Hộp thoại tạo/sửa công việc + chọn ngày hạn / Không có hạn
-│       ├── HabitDetailSheet.tsx # Chi tiết thói quen: KPI, lịch tháng tương tác tích bù, lịch sử giữ chuỗi, ghi chú
-│       ├── MeasureModals.tsx  # MoodPickerModal (1–5) và WeightLogModal (kg)
-│       ├── TimerDrawer.tsx    # Bộ bấm giờ Đếm tiến / Đếm ngược theo mốc thời gian thực
-│       ├── TimerQuickModal.tsx# Cộng nhanh phút (+15/30/45/60) hoặc mở Timer cho thói quen Bấm giờ
-│       ├── QuitResetModal.tsx # Xác nhận đặt lại bộ đếm Từ bỏ và lưu khoảng thời gian vào lịch sử
-│       ├── StatsView.tsx      # Trang "Báo cáo thói quen" (Tuần / Tháng / Năm, ô vuông không số, Lưu ảnh PNG, Chia sẻ)
-│       ├── MonthlyHabitGrids.tsx # Lưới ô vuông cả tháng không đánh số cho từng thói quen
-│       ├── MonthlyView.tsx    # Tab "Lịch" chuyên biệt điều hướng tháng
-│       ├── TaskCalendar.tsx   # Lưới lịch tháng T2..CN hiển thị trực tiếp chip công việc trên ô ngày
-│       ├── JournalView.tsx    # Nhật ký & Ghi chú tổng hợp theo thói quen
-│       └── SettingsView.tsx   # Cài đặt Ngôn ngữ (VI/EN), kết nối NAS OMV (:1606), USB JSON, Giao diện, Giờ sang ngày mới
-├── android/                   # Dự án Capacitor Android (đã bật usesCleartextTraffic)
-├── .github/workflows/build-apk.yml # CI tự động build file Debug APK
-├── Dockerfile                 # Docker image node:22-alpine chạy trên cổng 1606
-├── docker-compose.yml         # Cấu hình compose gắn volume /data cho OMV
-├── .env.example               # Mẫu biến môi trường cho server/Docker
-└── HUONG_DAN_CAI_DAT.md       # Hướng dẫn triển khai trên OMV và cài đặt APK trên S20 FE
+server/
+  index.mjs          HTTP server, SQLite (WAL), API đồng bộ, phục vụ web tĩnh
+  sync.test.mjs      test server: gộp 2 thiết bị, sinceSeq, PIN, ghi đè
+src/
+  App.tsx            gốc: state chính, điều hướng 3 tab, các sheet
+  hooks/             logic tách khỏi App: useLanSync, useProgressActions, useTimerActions,
+                     useMeasureActions, useTaskActions, useNoteActions, useQuitActions,
+                     useHabitLifecycle, useHabitNotifications, useBackupActions, ...
+  components/
+    app/             thành phần dùng chung: AppSheet, BottomNav, AppSidebar, PageHeader, ...
+    habit-detail/    các phần của HabitDetailSheet
+    habit-form/      state và các khối của form tạo/sửa thói quen
+    measure/         cân nặng, tâm trạng (nhập, biểu đồ, lịch sử)
+    stats/           KPI, biểu đồ kỳ, bảng thống kê
+    ui/              nền shadcn: button, input, checkbox, select, drawer, ...
+  lib/               logic thuần: date, streak/stats (lib/stats), grouping, tasks, journalNotes,
+                     measureRecords, notifications, backup, sync, db, i18n, theme, ...
+  integrations/      Health Connect: cầu nối native, engine, nhập lịch sử tập luyện
+  types/habit.ts     kiểu dữ liệu: Habit, HabitEntry, AppSettings, ...
+android/             dự án Capacitor Android
 ```
 
----
+## 4. Mô hình dữ liệu
 
-## 4. Tính năng đã hoàn thành
-- **Màn hình chính (`Thói quen`):**
-  - Xem & thao tác dữ liệu **theo từng ngày được chọn** trên thanh tuần (`T2..CN`), nút **Hôm nay** khi xem ngày khác, gạch ngang tên thói quen đã đạt mục tiêu, chuỗi Streak & số ngày Từ bỏ tính đúng tại ngày đang chọn.
-  - **Thanh trượt bên trái (nút 3 gạch):** Lọc *Chế độ xem hôm nay / Tất cả công việc / Tất cả thói quen*, chuyển nhanh 4 chế độ hiển thị ngay trên thẻ (*Thu gọn / Hằng tuần / Hằng tháng / Hằng năm*), tìm kiếm công việc & thói quen không dấu, và hộp thoại *Quản lý danh sách / bộ lọc*.
-  - **Menu tạo nhanh (`+`):** Speed-dial chọn **Công việc** hoặc **Thói quen**, trang **Thói quen mới** với đầy đủ gợi ý theo danh mục.
-- **5 loại theo dõi thói quen + Công việc:** Số lượng, Bấm giờ, Từ bỏ (Quit Tracker), Tâm trạng (1–5), Cân nặng (kg) và Công việc (`task`).
-- **Báo cáo thói quen (nút biểu đồ cột):** Xem theo **Tuần / Tháng / Năm** với ô vuông không đánh số, **Lưu ảnh (`.png`)** và **Chia sẻ báo cáo**.
-- **Tab Lịch:** Lịch tháng `T2..CN` hiển thị thẻ công việc ngay trong ô ngày, xem/sửa/tích hoàn thành theo từng ngày.
-- **Tab Ghi chú & Nhật ký:** Dòng thời gian ghi chú và lịch sử đặt lại thói quen Từ bỏ.
-- **Đa ngôn ngữ:** 100% Tiếng Việt mặc định + chuyển đổi **Tiếng Việt / English** trong Cài đặt.
-- **Đồng bộ & Sao lưu:** Server Node.js + SQLite WAL cổng `1606`, bảo vệ `SYNC_PIN`, Xuất/Nhập gộp `.json` qua cáp USB Type-C.
+- `Habit.type`: `count | timer | quit | mood | weight | journal | task`. Công việc (`task`) dùng chung bảng `habits`.
+- `HabitEntry.kind`: `progress | reset | note | measure | skip | pause | resume`.
+- Mọi bản ghi có `id` (UUID), `updatedAt` (ISO) và `deletedAt` (xóa mềm). Không bao giờ xóa cứng khi đang đồng bộ, vì xóa mềm là cách lan truyền việc xóa.
+- Ghi chú tự do của tab Nhật ký dùng `habitId = 'journal-free-note'`. Thói quen loại `journal` chỉ là cách đọc lại dữ liệu này, tối đa một thói quen như vậy.
+- Dữ liệu cũ được chuẩn hóa khi đọc/nhập/đồng bộ (tâm trạng thang 1–5 sang 0–100, nâng cấp journal, công việc) bằng các hàm `normalize*` và `collect*Upgrades`. Khi đổi schema, thêm một `version(n)` mới vào `src/lib/db.ts` và nhớ áp dụng cùng phép chuẩn hóa cho đường nhập JSON và đồng bộ.
 
----
+## 5. Giao thức đồng bộ
 
-## 5. Hạn chế hiện tại & Việc có thể phát triển tiếp
-- **Đồng bộ:** Danh sách tự tạo (`customLists`), cài đặt, bộ hẹn giờ đang chạy và cache Health Connect chỉ nằm trên từng máy.
-- **Biểu mẫu tạo thói quen nhiều bước:** Hiện dùng hộp thoại `HabitFormModal` (gọn trên cả Web & Mobile); nếu muốn có thể nâng cấp thành giao diện nhiều bước toàn màn hình (chọn màu riêng cho từng thói quen, tần suất theo tuần/tháng, bộ chọn giờ bắt đầu từ bỏ dạng cuộn).
-- **Kích thước bundle JS:** Bản build Vite hiện tại (~522 kB) có cảnh báo chunk > 500 kB; có thể tách chunk (`manualChunks` / `React.lazy`) nếu cần tối ưu thêm tốc độ tải.
+Phía server, mỗi bản ghi có `server_seq` tăng dần. Máy khách nhớ `last_server_seq`, `last_push_at` và `last_server_id` trong bảng `meta`.
 
----
+| Endpoint | Tác dụng |
+|---|---|
+| `GET /api/health` | Kiểm tra sống và có cần PIN không (không cần PIN) |
+| `GET /api/status` | Số lượng bản ghi và `serverId` |
+| `POST /api/sync` | Đẩy bản ghi thay đổi và kéo bản ghi có `server_seq > sinceSeq` |
+| `GET /api/export` | Toàn bộ dữ liệu (dùng khi "lấy bản NAS ghi đè máy") |
+| `POST /api/sync/overwrite` | Thay toàn bộ dữ liệu server bằng dữ liệu máy, có sao lưu trước và `serverId` mới |
+| `POST /api/pin` | Đổi PIN (cần PIN hiện tại) |
 
-## 6. Cách chạy dự án & Các lệnh trong `package.json`
+- Xung đột theo từng bản ghi: bản có `updatedAt` mới hơn thắng.
+- `serverId` đổi khi DB bị tạo mới hoặc ghi đè. Máy khách thấy khác sẽ nhận `409 SERVER_ID_MISMATCH` và hiện hộp thoại xung đột. Lần kết nối đầu mà cả hai bên đều có dữ liệu sẽ nhận `409 FIRST_SYNC_CONFLICT`.
+- Xác thực bằng header `x-sync-pin`. PIN đặt qua app được băm bằng scrypt và lưu trong bảng `meta` của server, ưu tiên hơn biến môi trường `SYNC_PIN`. Giới hạn 15 lần sai mỗi 5 phút cho mỗi IP.
+- Client tự đồng bộ khi mở app và khi quay lại foreground (cách nhau tối thiểu 30 giây), xem `src/hooks/useLanSync.ts`.
 
-Yêu cầu: **Node.js 22 LTS** để chạy server (hỗ trợ `node:sqlite`); build APK (Capacitor 9) cần **Node.js 24**.
+## 6. Lệnh thường dùng
 
 ```bash
-# Cài đặt dependencies
-npm install
-
-# Chạy frontend dev server (http://localhost:5173, tự proxy /api -> localhost:1606)
-npm run dev
-
-# Chạy backend đồng bộ & phục vụ web tĩnh trên cổng 1606
-npm run server
-
-# Kiểm tra TypeScript và build production vào thư mục dist/
-npm run build
-
-# Chạy unit test đồng bộ SQLite + SYNC_PIN
-npm run test:sync
-
-# Build web và đồng bộ assets vào dự án Capacitor Android
-npm run cap:sync
+npm run dev        # server + Vite, cổng 3000
+npm run server     # server đồng bộ + web tĩnh, cổng 1606
+npm test           # test src/** và server/sync.test.mjs (167 test)
+npm run lint       # tsc --noEmit (bật noUnusedLocals, noUnusedParameters)
+npm run build      # tsc -b && vite build
+npm run cap:sync   # build rồi `cap sync android`
 ```
+
+Build APK cần Node.js 24 (`@capacitor/cli` 9 yêu cầu), Java 21. Server chạy được trên Node.js 22.13 trở lên.
+
+## 7. Giới hạn đã biết
+
+- **Không đồng bộ:** danh sách tự tạo (`customLists`), cài đặt, bộ hẹn giờ đang chạy và bộ nhớ đệm Health Connect chỉ nằm trên từng máy.
+- **Bản web không phải PWA:** không có service worker hay manifest, nên chỉ tải được khi server truy cập được. Dữ liệu IndexedDB tách riêng theo từng origin (IP LAN và IP Tailscale là hai origin khác nhau).
+- **Chuỗi i18n thừa:** `src/lib/i18n.tsx` còn nhiều khóa không còn được tham chiếu trực tiếp. Chưa dọn vì có khóa được ghép động, cần kiểm tra từng khóa.
+- **Test giao diện:** test chỉ phủ `lib/`, `integrations/` và server, chưa có test component hay end-to-end.
+- **APK chỉ ký debug:** `buildTypes.release` cũng dùng `signingConfigs.debug` và chưa bật R8. Chưa chuẩn bị cho Google Play.
+- **`App.tsx` còn lớn** (~1.9k dòng, nhiều `useState`). Logic đã được tách dần sang `src/hooks/`, tiếp tục theo hướng đó khi sửa.
